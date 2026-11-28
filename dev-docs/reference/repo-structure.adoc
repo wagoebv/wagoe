@@ -118,7 +118,7 @@ This document is the **canonical reference** for repository structure and paths 
 
 |`libs/push`
 |Push notifications
-|FCM and APNs adapters, `defpush` definitions
+|FCM, APNs and Web Push adapters, `defpush` definitions
 
 |`libs/audience`
 |Audience segmentation

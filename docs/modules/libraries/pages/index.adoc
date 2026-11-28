@@ -109,7 +109,7 @@ Before you commit to one: xref:architecture:other-stores.adoc[Other stores] cove
 | Outbound webhooks: bus events delivered as signed HTTP requests, one retried job per delivery, per-tenant subscriptions, SSRF refusal, delivery log in the admin.
 
 | xref:push.adoc[push]
-| Mobile push notifications via FCM and APNs: `defpush` macro, device token lifecycle, job-backed reliable delivery, delivery analytics.
+| Push notifications via FCM, APNs and Web Push: `defpush` macro, device token lifecycle, job-backed reliable delivery, delivery analytics.
 
 | xref:ai.adoc[ai]
 | Framework-aware AI tooling: NL scaffolding, error explainer, test generator, SQL copilot, docs wizard.

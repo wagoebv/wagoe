@@ -1,6 +1,6 @@
 # wagoe-push — Push Notification Library
 
-Multi-platform push notification delivery for FCM (Firebase) and APNs (Apple). Device token management, job-based async delivery, HMAC-secured analytics callbacks. Uses `defpush` macro for notification definitions.
+Multi-platform push notification delivery for FCM (Firebase), APNs (Apple) and Web Push (browsers and PWAs). Device token management, job-based async delivery, HMAC-secured analytics callbacks. Uses `defpush` macro for notification definitions.
 
 ## Key Namespaces
 
@@ -8,23 +8,25 @@ Multi-platform push notification delivery for FCM (Firebase) and APNs (Apple). D
 |-----------|-------|---------|
 | `wagoe.push.core.notification` | Core | Template rendering, `build-notification` |
 | `wagoe.push.shell.registry` | Shell | `defpush` macro and the definition registry |
-| `wagoe.push.core.delivery` | Core | Payload building (FCM/APNs), error classification, retry calc |
-| `wagoe.push.core.device` | Core | Token validation, platform detection, staleness |
+| `wagoe.push.core.delivery` | Core | Payload building (FCM/APNs/Web Push), error classification, retry calc |
+| `wagoe.push.core.device` | Core | Token validation, platform detection, staleness, Web Push endpoint allowlist |
 | `wagoe.push.core.analytics` | Core | Rate calculations |
-| `wagoe.push.ports` | Ports | IPushService, IFCMProvider, IAPNsProvider, IDeviceTokenStore, IPushAnalyticsStore |
+| `wagoe.push.ports` | Ports | IPushService, IFCMProvider, IAPNsProvider, IWebPushProvider, IDeviceTokenStore, IPushAnalyticsStore |
 | `wagoe.push.schema` | Schema | Malli schemas for all domain types |
 | `wagoe.push.shell.service` | Shell | IPushService impl, HMAC generation/verification |
 | `wagoe.push.shell.persistence` | Shell | HoneySQL stores for devices + analytics, on a db-context via `wagoe.platform.database` |
-| `wagoe.push.shell.adapters.mock` | Shell | Mock FCM + APNs (dev/test) |
+| `wagoe.push.shell.adapters.mock` | Shell | Mock FCM, APNs and Web Push (dev/test) |
 | `wagoe.push.shell.adapters.fcm` | Shell | Google FCM v1 API adapter |
 | `wagoe.push.shell.adapters.apns` | Shell | Apple APNs HTTP/2 adapter |
+| `wagoe.push.shell.adapters.web-push` | Shell | Web Push adapter: VAPID-signed, endpoint allowlist |
+| `wagoe.push.shell.web-push-crypto` | Shell | RFC 8291 encryption, VAPID JWT, key generation (JDK only) |
 | `wagoe.push.shell.handlers` | Shell | Ring handlers for device CRUD + callback |
 | `wagoe.push.shell.jobs` | Shell | Job handlers for async delivery |
 | `wagoe.push.shell.module-wiring` | Shell | Integrant lifecycle |
 
 ## Migrations
 
-Six, under `resources/wagoe/push/migrations/`, revealed to the runner by
+Eight, under `resources/wagoe/push/migrations/`, revealed to the runner by
 `resources/wagoe/migration-paths/push.edn`. Without that manifest the directory is never read —
 `bb migrate up` reports nothing pending and the first query fails on a missing table, which
 is how push shipped until BOU-423. `libs/tools/test/.../migration_manifests_test.clj` fails
@@ -61,6 +63,31 @@ when a library adds migrations and forgets the manifest.
 ```
 
 APNs uses ES256 JWT authentication (team-id + key-id + P8 private key). JWT is minted fresh per call. HTTP/2 client required — the APNs HTTP/2 client is built with `HttpClient$Version/HTTP_2`. No dry-run validation equivalent; token validity discovered at send time.
+
+## Protocol: IWebPushProvider
+
+```clojure
+(web-push-send! [this payload])
+;; payload: {:subscription {:endpoint str :keys {:p256dh str :auth str}}
+;;           :data map :ttl n :urgency "normal"|"high" :topic str}
+```
+
+A web device's token is its subscription endpoint; its keys are stored beside it
+(`web_push_key`, `web_push_auth`) and come back on the device as `:keys`. Each
+message gets a fresh key pair and salt, aes128gcm in one 4096-byte record, so
+the JSON `:data` is capped at 3993 bytes. One VAPID JWT (12 h) is minted per
+push service origin per batch. The adapter implements `IPerDeviceSend` too.
+
+The endpoint is browser input. The adapter sends only to https endpoints on
+`device/default-web-push-hosts` (FCM, Mozilla, WNS, Apple) or their subdomains,
+or the `:endpoint-hosts` configured instead, and follows no redirect; any other
+endpoint is refused and its device deactivated. An allowlist rather than
+webhooks' resolve-and-check SSRF guard: push must not depend on webhooks, and
+public push services' DNS is not the attacker's. Registration checks only
+https and the keys' shape.
+
+An endpoint has `/`, so a web device has no `Location` and the DELETE route
+cannot name it: the browser unsubscribes and the next push's 410 deactivates it.
 
 ## Protocol: IDeviceTokenStore
 
@@ -210,7 +237,7 @@ Built by the `:wagoe.push/route-contribution` Integrant key and contributed as `
 
 ## HMAC Callback Flow
 
-Every push's data carries `notification-id`, `provider-message-id` and `callback-token`; the app posts them back to `/api/v1/push/callback` with `device-token`, `platform` and `event-type` on delivery or open. Without `:callback-secret` pushes carry none of the three, every callback gets 403, and the service warns at boot unless both providers are mocks.
+Every push's data carries `notification-id`, `provider-message-id` and `callback-token`; the app posts them back to `/api/v1/push/callback` with `device-token`, `platform` and `event-type` on delivery or open. Without `:callback-secret` pushes carry none of the three, every callback gets 403, and the service warns at boot unless all providers are mocks.
 
 The `provider-message-id` a device gets is an id minted per device at send time (the provider's arrives only after the send). The token is `v2.<expires>.<hmac>`, an HMAC over that id, the notification, the device token and the platform, valid for `:callback-token-ttl-seconds` in `:wagoe/push` (default `core.callback/token-ttl-seconds`, 7 days). So it counts for one push to one device, once per event type (BOU-849). With a secret each device gets its own payload, sent through `IPerDeviceSend` where the provider implements it.
 
@@ -234,7 +261,7 @@ Callback payload schema:
  :event-type          #{:delivered :opened}
  :callback-token      str     ; v2.<expires>.<hmac>
  :notification-id     kw
- :platform            #{:fcm :apns}
+ :platform            #{:fcm :apns :web}
  :timestamp           inst?}  ; optional, defaults to now
 ```
 
@@ -251,7 +278,9 @@ FCM error codes mapped: `UNREGISTERED`/`INVALID_ARGUMENT` → `:token-invalid`, 
 
 APNs: `BadDeviceToken`/`Unregistered` → `:token-invalid`, `TooManyRequests` → `:rate-limited`, `ServiceUnavailable` → `:retryable`, `BadCertificate`/`Forbidden` → `:permanent`.
 
-Both adapters also set `:token-invalid? true` on the result map for `:token-invalid` errors. Job handler reads this flag directly to call `mark-token-invalid!` without re-classifying.
+Web Push, by HTTP status: `404`/`410` → `:token-invalid`, `429` → `:rate-limited`, `400`/`401`/`403`/`413` → `:permanent`.
+
+All three adapters also set `:token-invalid? true` on the result map for `:token-invalid` errors. Job handler reads this flag directly to call `mark-token-invalid!` without re-classifying.
 
 ## DB Tables
 
@@ -270,6 +299,8 @@ Three migrations under `libs/push/resources/wagoe/push/migrations/` create the t
 - Indexed on `(notification_id, event_type)` for stats queries and `(timestamp)` for cleanup
 - `callback_id` (migration `20261026140017`), unique with `event_type`: joins a sent row to its callbacks
 
+`push_device_tokens.web_push_key` and `web_push_auth` (migration `20261128100001`) hold a web device's subscription keys.
+
 ## Integrant Wiring
 
 ```clojure
@@ -277,6 +308,13 @@ Three migrations under `libs/push/resources/wagoe/push/migrations/` create the t
 :wagoe.push/fcm-provider  {:provider :fcm   ; or :mock
                                :project-id "my-project"
                                :credentials-path "/path/to/service-account.json"}
+
+:wagoe.push/web-push-provider {:provider :web   ; or :mock
+                               :subject "mailto:ops@example.com"
+                               :public-key  "B..."   ; base64url, 65-byte point
+                               :private-key "..."    ; base64url, 32 bytes
+                               ;; Optional: replaces the default push service hosts.
+                               :endpoint-hosts ["fcm.googleapis.com"]}
 
 :wagoe.push/apns-provider {:provider :apns  ; or :mock
                                :team-id  "TEAM123"
@@ -294,6 +332,7 @@ Three migrations under `libs/push/resources/wagoe/push/migrations/` create the t
                         :analytics-store #ig/ref :wagoe.push/analytics-store
                         :fcm-provider    #ig/ref :wagoe.push/fcm-provider
                         :apns-provider   #ig/ref :wagoe.push/apns-provider
+                        :web-push-provider #ig/ref :wagoe.push/web-push-provider
                         ;; Wired for you when :wagoe/jobs is enabled; omit it
                         ;; and schedule-push! has nowhere to enqueue (BOU-418).
                         :job-queue       #ig/ref :wagoe/job-queue
@@ -301,8 +340,8 @@ Three migrations under `libs/push/resources/wagoe/push/migrations/` create the t
                         ;; Optional: token lifetime, default 7 days.
                         :callback-token-ttl-seconds 604800
                         ;; Which providers are mocks; without a secret the
-                        ;; service warns at boot unless both are :mock.
-                        :providers {:fcm :fcm :apns :apns}}
+                        ;; service warns at boot unless all are :mock.
+                        :providers {:fcm :fcm :apns :apns :web :web}}
 
 ;; Job handlers — contributed to :wagoe/job-registry automatically when
 ;; :wagoe/jobs is enabled; nothing to register by hand (BOU-418)
@@ -334,7 +373,8 @@ block, not an Integrant key.
 7. **Upsert strategy** — persistence uses INSERT, catches the `{:type :conflict :constraint :unique}` the execution layer throws, then UPDATEs (no dialect-specific `ON CONFLICT`)
 8. **FCM "multicast" is concurrent single sends** — `fcm-send-multicast!` sends one per-token request via `sendAsync`, not FCM batch API
 9. **APNs JWT is minted per call** — `make-jwt` runs on every `apns-send!` and `apns-send-batch!` invocation; no caching. Fine for normal throughput; at broadcast scale (thousands of tokens) this becomes a known bottleneck — JWT caching with a ~45-min expiry window is the fix
-10. **Registry lives in the shell** — the definition registry (`defpush`, `register-push!`, `get-push`, `list-pushes`, `clear-registry!`) is in `wagoe.push.shell.registry`; `wagoe.push.core.notification` is pure (rendering only). Call `registry/clear-registry!` in test setup when testing notification lookup.
+10. **VAPID keys are checked at boot** — `:web-push-credentials` is all-or-nothing like the other providers; boot refuses a private key under 32 characters, a pair that does not match, a subject that is not `mailto:`/`https://`, and outside dev the example pairs (`module-wiring/example-vapid-private-keys`: the docs' and RFC 8291's)
+11. **Registry lives in the shell** — the definition registry (`defpush`, `register-push!`, `get-push`, `list-pushes`, `clear-registry!`) is in `wagoe.push.shell.registry`; `wagoe.push.core.notification` is pure (rendering only). Call `registry/clear-registry!` in test setup when testing notification lookup.
 
 ## REPL Smoke Checks
 

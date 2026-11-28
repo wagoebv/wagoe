@@ -16,6 +16,22 @@
     (and (string? token) (= 64 (count token)) (re-matches #"[a-fA-F0-9]+" token)) :apns
     :else nil))
 
+(def default-web-push-hosts
+  "The push services browsers subscribe to: Chrome, Edge, Firefox and Safari."
+  ["fcm.googleapis.com" "push.services.mozilla.com" "notify.windows.com" "push.apple.com"])
+
+(defn web-endpoint-allowed?
+  "Whether a subscription endpoint is https to one of `hosts` or a subdomain
+   of one. The endpoint comes from the browser, so this keeps sends off
+   internal addresses."
+  [endpoint hosts]
+  (let [uri  (try (java.net.URI. (str endpoint)) (catch java.net.URISyntaxException _ nil))
+        host (some-> uri .getHost .toLowerCase)]
+    (boolean (and host
+                  (= "https" (.getScheme uri))
+                  (nil? (.getUserInfo uri))
+                  (some #(or (= host %) (.endsWith ^String host (str "." %))) hosts)))))
+
 (defn stale-token?
   "Check if device token hasn't been used within max-age-days. Caller supplies current instant."
   [{:keys [last-used-at]} max-age-days now]
@@ -41,14 +57,15 @@
 (defn prepare-device-record
   "Pure: build device record from user-id and device-info. Caller supplies id and now."
   [user-id device-info id now]
-  {:id           id
-   :user-id      user-id
-   :token        (:token device-info)
-   :platform     (:platform device-info)
-   :app-id       (:app-id device-info)
-   :device-name  (:device-name device-info)
-   :os-version   (:os-version device-info)
-   :tenant-id    (:tenant-id device-info)
-   :active?      true
-   :created-at   now
-   :last-used-at now})
+  (cond-> {:id           id
+           :user-id      user-id
+           :token        (:token device-info)
+           :platform     (:platform device-info)
+           :app-id       (:app-id device-info)
+           :device-name  (:device-name device-info)
+           :os-version   (:os-version device-info)
+           :tenant-id    (:tenant-id device-info)
+           :active?      true
+           :created-at   now
+           :last-used-at now}
+    (:keys device-info) (assoc :keys (:keys device-info))))

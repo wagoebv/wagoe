@@ -26,7 +26,7 @@
                       :connection "scm:git:git://github.com/wagoebv/wagoe.git"
                       :developerConnection "scm:git:ssh://git@github.com/wagoebv/wagoe.git"
                       :tag version}
-                :pom-data [[:description "Push notification library for Wagoe framework: FCM and APNs support, device management, delivery analytics"]
+                :pom-data [[:description "Push notification library for Wagoe framework: FCM, APNs and Web Push support, device management, delivery analytics"]
                            [:url "https://github.com/wagoebv/wagoe"]
                            [:licenses
                             [:license

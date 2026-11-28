@@ -1,10 +1,11 @@
 = push
-:description: Multi-platform push notifications via FCM and APNs with declarative definitions and reliable delivery.
+:description: Multi-platform push notifications via FCM, APNs and Web Push with declarative definitions and reliable delivery.
 
-Multi-platform mobile push notifications. Notifications are declared
-with the `defpush` macro and delivered through Firebase Cloud Messaging
-(FCM) and the Apple Push Notification service (APNs) behind a unified
-service, with job-backed reliable delivery and delivery analytics.
+Multi-platform push notifications. Notifications are declared with the
+`defpush` macro and delivered through Firebase Cloud Messaging (FCM), the
+Apple Push Notification service (APNs) and Web Push (browsers and installed
+PWAs) behind a unified service, with job-backed reliable delivery and
+delivery analytics.
 
 == Key namespaces
 
@@ -28,7 +29,7 @@ service, with job-backed reliable delivery and delivery analytics.
 | Pure: delivery analytics aggregation
 
 | `wagoe.push.ports`
-| Protocols: `IPushService`, `IFCMProvider`, `IAPNsProvider`, `IDeviceTokenStore`, `IPushAnalyticsStore`
+| Protocols: `IPushService`, `IFCMProvider`, `IAPNsProvider`, `IWebPushProvider`, `IDeviceTokenStore`, `IPushAnalyticsStore`
 
 | `wagoe.push.shell.service`
 | Orchestrator dispatching to platform providers
@@ -38,6 +39,9 @@ service, with job-backed reliable delivery and delivery analytics.
 
 | `wagoe.push.shell.adapters.apns`
 | APNs provider — async parallel delivery via `sendAsync` + `CompletableFuture`
+
+| `wagoe.push.shell.adapters.web-push`
+| Web Push provider — RFC 8291 encryption and a VAPID (RFC 8292) signature, with the JDK only
 
 | `wagoe.push.shell.handlers`
 | REST endpoints (devices, callback, stats)
@@ -53,6 +57,108 @@ maps, deep links, priority, TTL, collapse keys, and retry configuration.
 Device token lifecycle is managed end to end — registration, rotation,
 soft-deactivation, and cleanup of stale tokens. Tokens are stored with
 multi-tenant support.
+
+== Web Push
+
+A browser subscription registers as a device of platform `web`: its endpoint
+is the token, sent with its `p256dh` and `auth` keys. Each push is encrypted to
+those keys (RFC 8291) and signed with the app's VAPID key (RFC 8292). A
+subscription the push service answers 404 or 410 for is deactivated, as FCM's
+unregistered tokens are.
+
+=== Keys
+
+Generate a VAPID pair once per app and keep the private key secret:
+
+[source,clojure]
+----
+(require '[wagoe.push.shell.web-push-crypto :as crypto])
+(crypto/generate-vapid-keys)
+;; => {:public-key "B...", :private-key "..."}
+----
+
+`npx web-push generate-vapid-keys` gives the same base64url form. Configure them:
+
+[source,clojure]
+----
+:wagoe/push
+{:web-push-credentials {:subject     "mailto:ops@example.com"
+                        :public-key  #env WAG_PUSH_VAPID_PUBLIC_KEY
+                        :private-key #env WAG_PUSH_VAPID_PRIVATE_KEY}}
+----
+
+Without the block the mock provider is used; a partial block refuses boot. Boot
+also refuses a pair that does not match or a subject that is not `mailto:` or
+`https://`. For local development this example pair works; outside dev, boot
+refuses it:
+
+----
+public  BJwNEHEibbtipohx9FHw1LxTrsSBspo-bSkQcuLxu2pzqKjPJ-3r3l0zI-TdKmrG70FCbjXQ9P7id96x6Y6I1jQ
+private LQFvhJDA9218vF-7vzx7E5ZJ-s4GVnEzrcs2UIbwFaM
+----
+
+=== Endpoints the server sends to
+
+The endpoint comes from the browser, so push sends only over https to the push
+services browsers use: `fcm.googleapis.com` (Chrome), `push.services.mozilla.com`
+(Firefox), `notify.windows.com` (Edge) and `push.apple.com` (Safari), and their
+subdomains. It follows no redirect. Another push service needs
+`:endpoint-hosts` in `:web-push-credentials`, which replaces that list. A
+send to any other endpoint is refused and its device deactivated.
+
+=== A minimal service worker
+
+[source,javascript]
+----
+// /sw.js
+self.addEventListener('push', (event) => {
+  const msg = event.data.json(); // {title, body, url?, data}
+  event.waitUntil(self.registration.showNotification(msg.title, { body: msg.body, data: msg }));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = event.notification.data.url;
+  if (url) event.waitUntil(clients.openWindow(url));
+});
+----
+
+Browsers require a visible notification for every push, so a `:silent?`
+definition is still shown. `msg.data` carries the callback fields; post them to
+`/api/v1/push/callback` with `device-token` set to the endpoint and `platform`
+`web` to count deliveries and opens.
+
+=== Subscribing from the page
+
+[source,javascript]
+----
+const VAPID_PUBLIC_KEY = 'B...'; // the configured :public-key
+
+function keyBytes(b64url) {
+  const b64 = (b64url + '='.repeat((4 - b64url.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+}
+
+async function subscribeToPush(csrfToken) {
+  const reg = await navigator.serviceWorker.register('/sw.js');
+  const sub = await reg.pushManager.subscribe({
+    userVisibleOnly: true,
+    applicationServerKey: keyBytes(VAPID_PUBLIC_KEY),
+  });
+  const { endpoint, keys } = sub.toJSON();
+  await fetch('/api/v1/push/devices', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+    body: JSON.stringify({ token: endpoint, keys, platform: 'web', 'app-id': 'web' }),
+  });
+}
+----
+
+Call it from a click: browsers ask permission only after a user gesture. An
+endpoint contains `/`, which a path cannot carry, so a web device gets no
+`Location` and `DELETE /push/devices/:token` cannot name it; call
+`sub.unsubscribe()` instead, and the next push's 410 deactivates the device.
 
 == Reliable delivery
 
@@ -73,7 +179,7 @@ them back with `device-token`, `platform` and `event-type` (`delivered` or
 notification, device and platform only; a repeat is answered but counted once.
 The sent row and its callbacks share `callback_id`. This needs
 `:callback-secret` in `:wagoe/push`: without it pushes carry no token, every
-callback is refused with 403, and push warns at boot unless both providers are
+callback is refused with 403, and push warns at boot unless all providers are
 mocks. Boot refuses one under 32 characters, or outside dev an example value.
 
 Two optional `:wagoe/push` keys tune the token:
@@ -107,7 +213,7 @@ signed-in user.
 |===
 | Table | Holds
 
-| `push_device_tokens` | Registered device tokens
+| `push_device_tokens` | Registered device tokens, and a web device's keys
 | `push_send_log` | Per-send delivery records
 | `push_analytics_events` | Client-reported delivery/open events
 |===

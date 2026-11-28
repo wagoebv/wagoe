@@ -1,5 +1,5 @@
 (ns wagoe.push.shell.adapters.concurrent
-  "Per-device sends over one HTTP client, shared by the FCM and APNs adapters."
+  "Per-device sends over one HTTP client, shared by the push adapters."
   (:require [wagoe.push.core.device :as device]
             [clojure.tools.logging :as log])
   (:import [java.net.http HttpClient HttpResponse$BodyHandlers]

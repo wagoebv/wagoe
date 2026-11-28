@@ -1,0 +1,5 @@
+;; push_device_tokens.web_push_key and web_push_auth: a browser subscription's keys,
+;; beside its endpoint in token (BOU-1125).
+{:ns      wagoe.push.shell.web-push-keys
+ :up-fn   "up"
+ :down-fn "down"}

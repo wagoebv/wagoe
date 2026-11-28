@@ -2,7 +2,7 @@
   (:require [malli.core :as m]))
 
 ;; --- Enums ---
-(def Platform [:enum :fcm :apns])
+(def Platform [:enum :fcm :apns :web])
 (def Priority [:enum :normal :high])
 (def BackoffStrategy [:enum :exponential :linear :fixed])
 (def AnalyticsEventType [:enum :sent :delivered :opened :failed])
@@ -31,13 +31,30 @@
    [:retry {:optional true} RetryConfig]])
 
 ;; --- Device ---
-(def DeviceInfo
+(def WebPushKeys
+  "A browser subscription's keys, as `PushSubscription.toJSON()` gives them."
   [:map
-   [:token [:string {:min 1 :max 512}]]
-   [:platform Platform]
-   [:app-id [:string {:min 1}]]
-   [:device-name {:optional true} :string]
-   [:os-version {:optional true} :string]])
+   [:p256dh [:re {:error/message "should be a base64url P-256 public key"} #"^[A-Za-z0-9_-]{86,88}=*$"]]
+   [:auth [:re {:error/message "should be a base64url 16-byte secret"} #"^[A-Za-z0-9_-]{22,24}=*$"]]])
+
+(defn- web-subscription-complete?
+  "A web device's token is its https endpoint, sent with its keys."
+  [{:keys [platform token keys]}]
+  (or (not= :web platform)
+      (and (some? keys) (string? token) (.startsWith ^String token "https://"))))
+
+(def DeviceInfo
+  [:and
+   [:map
+    [:token [:string {:min 1 :max 512}]]
+    [:platform Platform]
+    [:app-id [:string {:min 1}]]
+    [:device-name {:optional true} :string]
+    [:os-version {:optional true} :string]
+    ;; Only for :web, whose token is the subscription's endpoint (BOU-1125).
+    [:keys {:optional true} WebPushKeys]]
+   [:fn {:error/message "a :web device needs an https endpoint as its token, and :keys"}
+    web-subscription-complete?]])
 
 (def DeviceRecord
   [:map
@@ -89,7 +106,7 @@
    [:event-type [:enum :delivered :opened]]
    [:callback-token :string]
    [:notification-id :keyword]
-   [:platform [:enum :fcm :apns]]
+   [:platform Platform]
    [:timestamp {:optional true} inst?]])
 
 ;; --- Settings ---

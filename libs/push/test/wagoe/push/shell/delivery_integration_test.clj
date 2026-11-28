@@ -267,3 +267,59 @@
     (jobs/handle-broadcast {:device-store (p/->DeviceTokenStore pt/*db*) :callback-secret "s"}
                            {:notification-id :shadowed :data {:callback-token "mine"} :platform :fcm})
     (is (log-test/logged? 'wagoe.push.shell.jobs :warn #"callback-token"))))
+
+;; --- Web Push (BOU-1125) ---
+
+(def ^:private web-keys
+  {:p256dh "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4"
+   :auth   "BTBZMqHH6r4Tts7J_aSIgg"})
+
+(deftest ^:integration a-browser-subscription-registers-as-a-device
+  (let [store    (p/->DeviceTokenStore pt/*db*)
+        user-id  (random-uuid)
+        register #(handlers/register-device-handler {:device-store store}
+                                                    {:user {:id user-id} :uri "/api/v1/push/devices" :body-params %})
+        endpoint "https://fcm.googleapis.com/fcm/send/sub-1"]
+    (is (= 201 (:status (register {:token endpoint :keys web-keys :platform "web" :app-id "web"}))))
+    (is (= [{:token endpoint :platform :web :keys web-keys}]
+           (map #(select-keys % [:token :platform :keys]) (ports/get-user-devices store user-id))))
+    (testing "a web device needs its keys and an https endpoint"
+      (is (= 400 (:status (register {:token endpoint :platform "web" :app-id "web"}))))
+      (is (= 400 (:status (register {:token "http://fcm.googleapis.com/x" :keys web-keys :platform "web" :app-id "web"}))))
+      (is (= 400 (:status (register {:token endpoint :keys (assoc web-keys :auth "short") :platform "web" :app-id "web"})))))
+    (testing "a native device keeps no keys"
+      (is (= 201 (:status (register {:token "fcm:native" :platform "fcm" :app-id "com.test"}))))
+      (is (not (contains? (first (filter #(= "fcm:native" (:token %)) (ports/get-user-devices store user-id))) :keys))))))
+
+(deftest ^:integration an-expired-subscription-removes-the-device
+  ;; 404 or 410 from the push service: as FCM's UNREGISTERED, the device stops receiving.
+  (registry/register-push! {:id :web-gone :title "Hi" :body "There" :channels #{:web}})
+  (let [device-store (p/->DeviceTokenStore pt/*db*)
+        user-id      (random-uuid)
+        sent         (atom [])
+        gone         (reify ports/IWebPushProvider
+                       (web-push-send! [_ payload]
+                         (swap! sent conj payload)
+                         (let [endpoint (get-in payload [:subscription :endpoint])
+                               expired? (str/ends-with? endpoint "expired")]
+                           {:success?       (not expired?)
+                            :device-token   endpoint
+                            :platform       :web
+                            :token-invalid? expired?})))]
+    (ports/register-device! device-store user-id {:token "https://fcm.googleapis.com/fcm/send/expired"
+                                                  :keys web-keys :platform :web :app-id "web"})
+    (ports/register-device! device-store user-id {:token "https://web.push.apple.com/live"
+                                                  :keys web-keys :platform :web :app-id "web"})
+    (jobs/handle-send-push {:device-store      device-store
+                            :analytics-store   (p/->PushAnalyticsStore pt/*db*)
+                            :web-push-provider gone
+                            :callback-secret   "test-callback-secret-32chars!!!"}
+                           {:notification-id :web-gone :data {} :user-id user-id :locale :en})
+    (is (= #{web-keys} (set (map #(get-in % [:subscription :keys]) @sent))) "each send carries its device's keys")
+    (is (some #(get-in % [:data :data "callback-token"]) @sent) "a web push carries its callback token")
+    (is (= ["https://web.push.apple.com/live"] (map :token (ports/get-user-devices device-store user-id))))))
+
+(deftest ^:integration a-web-device-without-a-provider-fails-its-send
+  (let [results (service/deliver-to-platform! {} :web {:title "t" :body "b" :data {}}
+                                              [{:token "https://fcm.googleapis.com/x" :keys web-keys}])]
+    (is (= [:no-provider] (map #(get-in % [:error :type]) results)))))
