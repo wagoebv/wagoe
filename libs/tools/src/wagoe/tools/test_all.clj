@@ -190,11 +190,12 @@
 
 (defn changed-surfaces
   "What `bb check` runs for `libs`, the libraries a diff touches: their suites
-   plus :app, the :security tests of every other suite, and any standalone
-   surface they own. The app and security suites caught 5 of 12 real CI
-   failures (BOU-1023)."
+   plus :app, the :security tests of every other suite, :tools, and any
+   standalone surface they own. The app and security suites caught 5 of 12 real
+   CI failures (BOU-1023). :tools holds repo-wide gates that read every
+   library's source, so it runs whatever changed (BOU-1130)."
   [libs lib-suites]
-  (let [ids    (into #{} (mapcat standalone) libs)
+  (let [ids    (into #{:tools} (mapcat standalone) libs)
         run    (conj (set (keep lib-suites libs)) "app")
         suites (map #(str ":" %) (sort run))]
     (-> [{:id    :main

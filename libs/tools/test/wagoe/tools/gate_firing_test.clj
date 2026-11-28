@@ -1441,17 +1441,18 @@
 
 (deftest ^:unit tests-gate-fires-test
   (let [cmds (fn [libs] (map :cmd (test-all/changed-surfaces libs {"user" "user" "core" "core"})))]
-    (testing "a changed library runs its suite with :app, then the other suites' :security tests"
+    (testing "a changed library runs its suite with :app, the other suites' :security tests and :tools"
       (is (= [["clojure" "-M:test:test/all" ":app" ":user"]
-              ["clojure" "-M:test:test/all" "--focus-meta" ":security" "--skip" ":app" "--skip" ":user"]]
+              ["clojure" "-M:test:test/all" "--focus-meta" ":security" "--skip" ":app" "--skip" ":user"]
+              ["bb" "test:tools"]]
              (cmds #{"user"}))))
     (testing "a standalone library runs its own surfaces"
       (is (= [["bb" "test:tools"] ["bb" "test:agents"]] (drop 2 (cmds #{"tools"})))))
     (testing "a library with no suite still runs :app and :security"
       (is (= ["clojure" "-M:test:test/all" ":app"] (first (cmds #{"e2e"}))))
-      (is (= 2 (count (cmds #{"e2e"})))))
+      (is (= 3 (count (cmds #{"e2e"})))))
     (testing "when every suite runs, its :security tests ran with it"
-      (is (= [["clojure" "-M:test:test/all" ":app" ":core" ":user"]] (cmds #{"user" "core"}))))))
+      (is (= [["clojure" "-M:test:test/all" ":app" ":core" ":user"] ["bb" "test:tools"]] (cmds #{"user" "core"}))))))
 
 (deftest ^:unit css-gate-fires-test
   (let [result (atom nil)

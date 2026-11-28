@@ -110,7 +110,7 @@ When adding new functionality:
 - **Core Functions**: Pure unit tests, no mocks required
 - **Shell Services**: Integration tests with mock adapters
 - **Adapters**: Contract tests against actual external systems
-- `bb check` must pass; the merge queue runs everything else
+- `bb check --gates` and the touched suites must pass; PR CI and the merge queue run everything else
 
 ## Development Workflow
 
@@ -208,17 +208,21 @@ becoming public API (BOU-1033):
 
 Only `check:ports-diff` is automated; `^:no-doc` and the tiers rely on review.
 
-### 🔍 **Review before the pull request**
+### 🔍 **Review beside PR CI**
 
-Per ticket, before the PR opens:
+Per ticket (BOU-1130):
 
-1. Finish the work and run `simplify` on the diff against `origin/main`.
-2. Run `review-pr local` on the same diff, after simplify, so it sees the final code.
-3. Fix the blocking findings (CRITICAL, IMPORTANT, a failing gate). Fix each non-blocking one, file a Linear
-   ticket for it, or reject it with a reason. A fix that changes logic or structure gets `review-pr` again on
-   the changes since.
-4. Run `bb check` once, after the last fix, and open the PR. Post the review report as a PR comment, so the
-   approver reads it beside the diff. A trivial PR (a typo, a docs line) may skip the review and says so.
+1. Verify fast: `bb check --gates` and the suites of the touched libraries. Run PostgreSQL and MySQL locally
+   only when the diff touches SQL, a migration or persistence, and the full `bb check` when the change reaches
+   far (`platform`, `core`, the build). PR CI and the merge queue run the rest.
+2. Open the PR without auto-merge, so a docs-and-tests PR cannot merge before its review.
+3. While PR CI runs, review the diff: a code-quality reviewer always, and a security reviewer when it touches
+   authentication, sessions, tenancy, authorisation, crypto, secrets, outbound requests, SQL built from input
+   or dependencies. A large change across several libraries may use `review-pr local` instead.
+4. Fix the blocking findings (CRITICAL, IMPORTANT, a red check). Fix each non-blocking one, file a Linear
+   ticket for it, or reject it with a reason. The reviewer that found a fix re-reviews that fix only.
+5. Post the findings as a PR comment, so the approver reads them beside the diff, then enable auto-merge.
+   A trivial PR (a typo, a docs line) may skip the review and says so.
 
 ### 🚀 **Releases**
 

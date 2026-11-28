@@ -16,7 +16,8 @@ CONTRIBUTING.md "Core team: a pull request per ticket" describes; the
 
 - Claim the Linear ticket before writing code and never take one someone else
   holds. Work in its own worktree, one small PR per ticket.
-- Run `simplify` and `review-pr local` before opening the PR.
+- Verify fast before the PR (`bb check --gates` and the touched suites), then
+  review beside PR CI and enable auto-merge once the findings are handled.
 - Never push to `main`, tag, run `bb release`, pass `--no-verify` or add the
   `approved` label: that label is a human's approval.
 
@@ -128,7 +129,8 @@ bb check-full            # gates + bb test:all + bb e2e, what the merge queue ru
 clojure -M:clj-kondo --lint src test libs/*/src libs/*/test
 ```
 
-Run `bb check` before a PR, and `bb test:all` before claiming the whole codebase is green.
+Before a PR run `bb check --gates` and the touched suites (the full `bb check` when the change reaches far),
+and `bb test:all` before claiming the whole codebase is green.
 `clojure -M:test` alone misses standalone surfaces. `bb test:all --list` explains
 coverage; e2e is separate (`bb e2e`, requires Chromium) and runs in the merge queue only.
 Adapter sweeps fail if backing services are missing.

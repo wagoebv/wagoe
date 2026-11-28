@@ -1,6 +1,6 @@
 ---
 name: handle-linear-code-ticket
-description: Take a Linear code ticket to a reviewed pull request with auto-merge on - claim it, implement in its own worktree, simplify, review-pr local, fix, verify, open the PR - then pick the next ticket. Use when the user says "handle BOU-123", "pick up a ticket" or "next ticket".
+description: Take a Linear code ticket to a reviewed pull request with auto-merge on - claim it, implement in its own worktree, verify fast, open the PR, review beside CI, fix, enable auto-merge - then pick the next ticket. Use when the user says "handle BOU-123", "pick up a ticket" or "next ticket".
 argument-hint: "[Linear issue id, e.g. BOU-123 — picks the next Todo ticket when empty]"
 allowed-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, Skill
 ---
@@ -44,36 +44,52 @@ A `cd` may not carry over between shell calls: start every later command with `c
 
 Follow `AGENTS.md` and the guides it names for the task (scaffold first, FC/IS, i18n, migrations). Write the minimum change plus tests, and the `changes/<TICKET>.md` fragment for shipped code (CONTRIBUTING.md "Commits and the changelog"). Unfinished work follows "Unfinished work on main". One ticket, one PR: split a ticket that grows.
 
-## 3. Simplify, then review
+## 3. Verify fast
 
-1. Run the `simplify` skill on the diff against `origin/main` and keep its changes.
-2. Run the `review-pr` skill in `local` mode on the same diff.
-3. Fix the blocking findings (CRITICAL, IMPORTANT, a failing gate). Fix each non-blocking one, file a Linear ticket for it, or reject it with a reason for the PR description. If a fix is impossible or contradicts the ticket, stop and ask the user.
-4. A fix that changes logic or structure gets `review-pr local` again on the changes since.
+Local checks catch what CI would catch later, at a fraction of the wait. PR CI runs the touched libraries in parallel in minutes, and the merge queue runs everything, so do not run the full `bb check` after every fix.
 
-## 4. Verify
+```bash
+bb check --gates                                   # lint, FC/IS, ports, changelog, docs: under a minute
+clojure -M:test:test/all :<suite> [:<suite> …]     # the suites of the touched libraries
+bb test:tools                                      # repo-wide gates; when the change adds source in a new place
+```
 
-`bb check`, once, after the last fix: it runs the full kondo lint and the suites of the touched libraries. All green before the PR; the merge queue runs the rest.
+- Run the H2, PostgreSQL and MySQL runs locally only when the diff touches SQL, a migration or a persistence namespace: `WAGOE_TEST_DB=pg` (add `:test/pg-mac` on Apple Silicon) and `WAGOE_TEST_DB=mysql`. Otherwise CI covers the engines.
+- Run the full `bb check` when the change reaches far, such as `platform`, `core` or the build, or when you are unsure.
 
-## 5. Open the PR
+## 4. Open the PR
 
 ```bash
 git commit -m "<what changed> (BOU-123)"
+git fetch origin main && git rebase origin/main
 git push -u origin <gitBranchName>
 gh pr create --title "<what changed> (BOU-123)" --body "<what and why; Fixes BOU-123>"
-gh pr comment --body-file <review-pr report>
-gh pr merge --auto --merge
 ```
 
-Write short (AGENTS.md "Write short"); no attribution footer or `Co-Authored-By`. The review report goes on the PR as a comment, with the findings you ticketed or rejected. The description says so when the change is breaking, touches a stable port, is security-sensitive or adds a migration. If auto-merge is refused, report the PR and leave the merge to the developer.
+PR CI starts now and runs beside the review. Do not enable auto-merge yet: a PR of only docs and tests passes `approval-gate` and would merge before its review.
+
+Write short (AGENTS.md "Write short"); add no attribution footer or `Co-Authored-By`. The description says so when the change is breaking, touches a stable port, is security-sensitive or adds a migration.
+
+## 5. Review beside CI
+
+1. Write the diff to a file: `git diff origin/main...HEAD`. Launch the reviewers in parallel, in the background. Give each one the diff path, the ticket's "Done when", and the AGENTS.md files to read:
+   - `code-quality-reviewer`, always.
+   - `security-reviewer` as well, when the diff touches authentication, sessions or cookies, tenancy, authorisation, crypto or secrets, an outbound request to a host from input, SQL built from input, or dependencies.
+
+   A large change across several libraries may use the `review-pr local` skill instead. A trivial PR (a typo, one docs line) skips the review and says so in its description.
+2. Watch PR CI meanwhile: `gh pr checks <n>`. A red check is fixed like a finding.
+3. Fix the blocking findings (CRITICAL, IMPORTANT, a red check). Fix each non-blocking one, file a Linear ticket for it, or reject it with a reason. Push the fixes.
+4. Ask the reviewer that found it to re-review the fix only, through SendMessage with the diff since its review. Do not review the whole PR again.
+5. Post the findings and what became of them as a PR comment, with `gh pr comment --body-file`, so the approver reads them beside the diff.
+6. Then enable auto-merge with `gh pr merge --auto --merge`, and ask the developer for the `approved` label unless the PR is docs and tests only. A push after the label removes it, so ask once the fixes are in. If auto-merge is refused, report the PR and leave the merge to the developer.
 
 Never push to `main`, tag, run `bb release`, pass `--no-verify` or add the `approved` label.
 
 ## 6. While it is in the queue
 
-- Linear follows GitHub: the PR moves the ticket to In Review, the merge to Done. Until the integration is connected (BOU-1119), and whenever it did not, set the status by hand.
-- A red PR: fix it on the branch and push; auto-merge stays on. A PR the queue removed: fix or rerun, then queue it again with `gh pr merge --auto --merge`.
-- Review comments: answer or fix them on the branch.
+- Linear follows GitHub: `Fixes BOU-123` moves the ticket to Done on merge. Check it did.
+- The queue runs the full suite in about ten minutes. A PR the queue removed: fix it on the branch or rerun it, then queue it again with `gh pr merge --auto --merge`.
+- Answer review comments, or fix them on the branch.
 - After the merge, step 0 of the next round removes the worktree and its branch.
 
 ## 7. Next
