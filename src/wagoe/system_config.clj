@@ -150,12 +150,12 @@
    :events   {:keys [:wagoe/events-relay]}
 
    ;; Offered over RPC: sending a notification is a thing other services do,
-   ;; and the alternative is every one of them holding FCM and APNs
+   ;; and the alternative is every one of them holding FCM, APNs and VAPID
    ;; credentials.
    :push     {:rpc  {:protocol  'wagoe.push.ports/IPushService
                      :component :wagoe.push/service}
               :keys [:wagoe.push/device-store :wagoe.push/analytics-store
-                     :wagoe.push/fcm-provider :wagoe.push/apns-provider
+                     :wagoe.push/fcm-provider :wagoe.push/apns-provider :wagoe.push/web-push-provider
                      :wagoe.push/service :wagoe.push/routes :wagoe.push/route-contribution
                      :wagoe.push/job-handlers]}
 
