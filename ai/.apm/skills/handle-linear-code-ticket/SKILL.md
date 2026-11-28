@@ -73,7 +73,7 @@ Write short (AGENTS.md "Write short"); add no attribution footer or `Co-Authored
 ## 5. Review beside CI
 
 1. Write the diff to a file: `git diff origin/main...HEAD`. Launch the reviewers in parallel, in the background. Give each one the diff path, the ticket's "Done when", and the AGENTS.md files to read:
-   - `code-quality-reviewer`, always. It also names what could be simpler, the job `simplify` did.
+   - `code-quality-reviewer`, always. Ask it in the prompt to also name simpler forms of the new code as SUGGESTIONs, the job `simplify` did.
    - `test-coverage-reviewer`, when source files change: no CI job checks that changed behaviour has a test.
    - `security-reviewer`, when the diff touches authentication, sessions or cookies, tenancy, authorisation, crypto or secrets, an outbound request to a host from input, SQL built from input, dependencies or build files (`deps.edn`, `bb.edn`), or CI workflows (`.github/`).
 
