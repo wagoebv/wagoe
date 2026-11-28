@@ -7,6 +7,8 @@
             [wagoe.push.shell.adapters.mock :as mock]
             [wagoe.push.shell.adapters.fcm :as fcm]
             [wagoe.push.shell.adapters.apns :as apns]
+            [wagoe.push.shell.adapters.web-push :as web-push]
+            [wagoe.push.shell.web-push-crypto :as crypto]
             [wagoe.push.shell.handlers :as handlers]
             [wagoe.push.shell.jobs :as jobs]
             [clojure.tools.logging :as log]
@@ -30,6 +32,39 @@
               (mock/->MockAPNsProvider))
     :apns (do (log/info "Push: initializing APNs provider" {:team-id team-id :sandbox? sandbox?})
               (apns/make-apns-provider team-id key-id key-path bundle-id sandbox?))))
+
+(def example-vapid-private-keys
+  "Published private keys: the pair the push docs show and RFC 8291's test
+   vector. Fine for a dev box, refused elsewhere."
+  #{"LQFvhJDA9218vF-7vzx7E5ZJ-s4GVnEzrcs2UIbwFaM"
+    "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw"})
+
+(defn- vapid-problem
+  "Why the VAPID settings cannot sign, or nil."
+  [{:keys [public-key private-key subject]} dev-like?]
+  (let [what "The push :web-push-credentials :private-key"]
+    ;; weak-secret's own advice (openssl rand) makes no P-256 key, so name ours.
+    (or (when (or (secret-keys/weak-secret what private-key dev-like?)
+                  (and (not dev-like?) (contains? example-vapid-private-keys private-key)))
+          (str what " is too short or an example value. Generate a pair: "
+               "(wagoe.push.shell.web-push-crypto/generate-vapid-keys)"))
+        (when-not (re-find #"^(mailto:|https://)" (str subject))
+          "The push :web-push-credentials :subject must be a mailto: or https:// contact.")
+        (try (when-not (crypto/key-pair-matches? (crypto/raw->private-key (crypto/b64url-decode private-key))
+                                                 (crypto/raw->public-key (crypto/b64url-decode public-key)))
+               "The push :web-push-credentials :public-key is not the private key's.")
+             (catch Exception e
+               (str "The push :web-push-credentials keys do not decode as base64url P-256 keys: " (.getMessage e)))))))
+
+(defmethod ig/init-key :wagoe.push/web-push-provider
+  [_ {:keys [provider subject endpoint-hosts] :as config}]
+  (case (or provider :mock)
+    :mock (do (log/info "Push: using mock Web Push provider")
+              (mock/->MockWebPushProvider))
+    :web  (do (when-let [problem (vapid-problem config (wagoe-config/dev-like?))]
+                (throw (ex-info problem {:type :configuration-error :module :wagoe/push})))
+              (log/info "Push: initializing Web Push provider" {:subject subject})
+              (web-push/make-web-push-provider (assoc config :hosts endpoint-hosts)))))
 
 (defn- db-ctx
   "`:db-ctx`, the name geo and search use for `:wagoe/db-context`. `:db` is read
@@ -68,7 +103,7 @@
     (throw (ex-info problem {:type :configuration-error :module :wagoe/push}))))
 
 (defmethod ig/init-key :wagoe.push/service
-  [_ {:keys [device-store analytics-store fcm-provider apns-provider
+  [_ {:keys [device-store analytics-store fcm-provider apns-provider web-push-provider
              job-queue queue-name callback-secret callback-token-ttl-seconds providers]
       :as config}]
   ;; Again here: a hand-wired service never passes through `ig-config`.
@@ -84,6 +119,7 @@
                              :analytics-store            analytics-store
                              :fcm-provider               fcm-provider
                              :apns-provider              apns-provider
+                             :web-push-provider          web-push-provider
                              :job-queue                  job-queue
                              :queue-name                 (or queue-name :default)
                              :callback-secret            callback-secret
@@ -152,6 +188,8 @@
                                       [:project-id :credentials-path])
         apns       (provider-settings :apns "APNs" (:apns-credentials settings)
                                       [:team-id :key-id :key-path :bundle-id])
+        web        (provider-settings :web "Web Push" (:web-push-credentials settings)
+                                      [:subject :public-key :private-key])
         route-deps {:device-store                   (ig/ref :wagoe.push/device-store)
                     :analytics-store                (ig/ref :wagoe.push/analytics-store)
                     :callback-secret                (:callback-secret settings)
@@ -170,16 +208,19 @@
              ;; because nothing errors and nothing arrives (BOU-427 review).
              {:wagoe.push/fcm-provider    fcm
               :wagoe.push/apns-provider   apns
+              :wagoe.push/web-push-provider web
               :wagoe.push/device-store    {:db-ctx (ig/ref :wagoe/db-context)}
               :wagoe.push/analytics-store {:db-ctx (ig/ref :wagoe/db-context)}
               :wagoe.push/service         (cond-> {:device-store    (ig/ref :wagoe.push/device-store)
                                                    :analytics-store (ig/ref :wagoe.push/analytics-store)
                                                    :fcm-provider    (ig/ref :wagoe.push/fcm-provider)
                                                    :apns-provider   (ig/ref :wagoe.push/apns-provider)
+                                                   :web-push-provider (ig/ref :wagoe.push/web-push-provider)
                                                    :callback-secret (:callback-secret settings)
                                                    :callback-token-ttl-seconds (:callback-token-ttl-seconds settings)
                                                    :providers       {:fcm  (:provider fcm)
-                                                                     :apns (:provider apns)}}
+                                                                     :apns (:provider apns)
+                                                                     :web  (:provider web)}}
                                             jobs?
                                             (assoc :job-queue  (ig/ref :wagoe/job-queue)
                                                    ;; :default, because that is

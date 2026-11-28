@@ -44,7 +44,9 @@
         (update :platform keyword)
         ;; SQLite reads 0 back, which `boolean` calls true
         (assoc :active? (tc/int->boolean (:active row)))
-        (dissoc :active))))
+        ;; A web device's subscription keys, which its sends encrypt to (BOU-1125)
+        (cond-> (:web-push-key row) (assoc :keys {:p256dh (:web-push-key row) :auth (:web-push-auth row)}))
+        (dissoc :active :web-push-key :web-push-auth))))
 
 (defn- token-rows
   "Every registration of `token`: id, app-id and tenant, under any app-id."
@@ -72,6 +74,8 @@
                   :app-id       (:app-id record)
                   :device-name  (:device-name record)
                   :os-version   (:os-version record)
+                  :web-push-key  (get-in record [:keys :p256dh])
+                  :web-push-auth (get-in record [:keys :auth])
                   :tenant-id    (tc/string->uuid (:tenant-id record))
                   :active       true
                   :created-at   (->instant (:created-at record))
@@ -84,7 +88,8 @@
     ;; Keyed on the tenant too, so a racing registration in another tenant
     ;; matches no update and its insert meets the unique (token, app_id) index.
     (if (= :inserted (try (database/upsert! db :push-device-tokens row [:token :app-id :tenant-id]
-                                            {:update-columns [:user-id :active :last-used-at :device-name :os-version]})
+                                            {:update-columns [:user-id :active :last-used-at :device-name :os-version
+                                                              :web-push-key :web-push-auth]})
                           (catch clojure.lang.ExceptionInfo e
                             (throw (if (database/unique-conflict? e) (conflict row) e)))))
       (:id row)

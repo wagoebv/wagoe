@@ -27,9 +27,10 @@
     (let [sends (mapv (fn [device]
                         [(:token device)
                          (service/with-callback rendered notification-id callback-secret device
-                                                callback-token-ttl-seconds)])
+                           callback-token-ttl-seconds)
+                         device])
                       devices)]
-      (mapv (fn [[_ sent] result]
+      (mapv (fn [[_ sent _] result]
               (assoc result :callback-id (get-in sent [:data :provider-message-id])))
             sends
             (service/deliver-each! deps platform sends)))))

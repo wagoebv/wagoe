@@ -31,6 +31,13 @@
   (apns-send-batch! [this payload device-tokens]
     "Send to multiple APNs devices. Returns per-token results."))
 
+(defprotocol IWebPushProvider
+  "Web Push (RFC 8030) to browsers and installed PWAs, VAPID-signed."
+  (web-push-send! [this payload]
+    "payload: {:subscription {:endpoint str :keys {:p256dh str :auth str}}
+     :data map :ttl n :urgency str :topic str}. Returns {:success? bool
+     :device-token endpoint :error map :token-invalid? bool}."))
+
 (defprotocol IPerDeviceSend
   "Optional beside IFCMProvider and IAPNsProvider: each device its own payload,
    sent concurrently. Without it, push sends to each device in turn."

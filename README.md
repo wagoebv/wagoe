@@ -157,7 +157,7 @@ Wagoe is a monorepo of **34 independently publishable libraries**, application a
 | [geo](libs/geo/) | Geocoding (OSM/Google/Mapbox), DB cache, Haversine distance |
 | [ai](libs/ai/) | Framework-aware AI tooling: NL scaffolding, error explainer, test generator, SQL copilot, docs wizard |
 | [i18n](libs/i18n/) | Marker-based internationalisation with translation catalogues |
-| [push](libs/push/) | Multi-platform push notifications: FCM (Firebase) + APNs (Apple) |
+| [push](libs/push/) | Multi-platform push notifications: FCM (Firebase), APNs (Apple) and Web Push |
 | [audience](libs/audience/) | Rule-based audience segmentation with SQL + predicate pipeline |
 | [webhooks](libs/webhooks/) | Outbound webhooks: signed, retried, per-tenant delivery of bus events |
 | [ui-style](libs/ui-style/) | Shared UI style bundles, design tokens, CSS/JS assets |

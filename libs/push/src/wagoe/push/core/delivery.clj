@@ -35,6 +35,22 @@
    :deep-link (:deep-link notification)
    :data      (:data notification)})
 
+(defn build-web-payload
+  "Pure: the Web Push payload for one subscription; `:data` is what the
+   service worker reads from `event.data.json()`."
+  [notification {:keys [token keys]}]
+  (let [topic (some-> (:collapse-key notification) name)]
+    (cond-> {:subscription {:endpoint token :keys keys}
+             :data         (cond-> {:title (:title notification)
+                                    :body  (:body notification)
+                                    :data  (stringify-values (:data notification))}
+                             (:deep-link notification) (assoc :url (:deep-link notification))
+                             (:silent? notification)   (assoc :silent true))
+             :ttl          (:ttl notification 86400)
+             :urgency      (if (= :high (:priority notification)) "high" "normal")}
+      ;; A Topic is at most 32 base64url characters (RFC 8030 §5.4); others are left off.
+      (and topic (re-matches #"[A-Za-z0-9_-]{1,32}" topic)) (assoc :topic topic))))
+
 (def ^:private fcm-error-classification
   {"UNAVAILABLE"        :retryable
    "INTERNAL"           :retryable
@@ -52,12 +68,24 @@
    "BadCertificate"     :permanent
    "Forbidden"          :permanent})
 
+(def ^:private web-error-classification
+  ;; By HTTP status: 404 and 410 mean the subscription is gone (RFC 8030 §7.3).
+  {"404" :token-invalid
+   "410" :token-invalid
+   "429" :rate-limited
+   "400" :permanent
+   "401" :permanent
+   "403" :permanent
+   "413" :permanent})
+
 (defn classify-error
-  "Pure: classify provider error code into action category."
+  "Pure: classify provider error code into action category. A Web Push code is
+   the HTTP status, as a string."
   [platform error-code]
   (let [table (case platform
                 :fcm  fcm-error-classification
-                :apns apns-error-classification)]
+                :apns apns-error-classification
+                :web  web-error-classification)]
     (get table error-code :retryable)))
 
 (defn retry-delay-ms

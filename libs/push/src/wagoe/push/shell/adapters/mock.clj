@@ -60,3 +60,19 @@
 
   (send-each! [this sends]
     (ports/apns-send-batch! this nil (mapv first sends))))
+
+(defrecord MockWebPushProvider []
+  ports/IWebPushProvider
+
+  (web-push-send! [_ payload]
+    (let [endpoint (get-in payload [:subscription :endpoint])]
+      (log/infof "Mock Web Push: sent to %s" (device/token-preview endpoint))
+      {:success?     true
+       :message-id   (str "mock-web-" (UUID/randomUUID))
+       :device-token endpoint
+       :platform     :web}))
+
+  ports/IPerDeviceSend
+
+  (send-each! [this sends]
+    (mapv #(ports/web-push-send! this (second %)) sends)))

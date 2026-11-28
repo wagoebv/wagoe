@@ -5,7 +5,7 @@
 [![License](https://img.shields.io/badge/license-EPL--2.0-green)]()
 [![Clojars Project](https://img.shields.io/clojars/v/com.wagoe/wagoe-push.svg)](https://clojars.org/com.wagoe/wagoe-push)
 
-> Multi-platform push notifications for the Wagoe framework — FCM (Firebase) and APNs (Apple) with device token management, job-based async delivery, and HMAC-secured analytics callbacks.
+> Multi-platform push notifications for the Wagoe framework — FCM (Firebase), APNs (Apple) and Web Push (browsers and PWAs) with device token management, job-based async delivery, and HMAC-secured analytics callbacks.
 
 ---
 
@@ -56,8 +56,15 @@ below are assembled; providers without credentials fall back to the mock:
                                 :credentials-path #env WAG_PUSH_FCM_CREDENTIALS_PATH}
              :apns-credentials {:team-id #env WAG_PUSH_APNS_TEAM_ID :key-id #env WAG_PUSH_APNS_KEY_ID
                                 :key-path #env WAG_PUSH_APNS_KEY_PATH :bundle-id #env WAG_PUSH_APNS_BUNDLE_ID}
+             :web-push-credentials {:subject     "mailto:ops@example.com"
+                                    :public-key  #env WAG_PUSH_VAPID_PUBLIC_KEY
+                                    :private-key #env WAG_PUSH_VAPID_PRIVATE_KEY}
              :callback-secret  #env WAG_PUSH_CALLBACK_SECRET}
 ```
+
+Generate the VAPID pair with `(wagoe.push.shell.web-push-crypto/generate-vapid-keys)`.
+The [push docs page](../../docs/modules/libraries/pages/push.adoc) has the service worker
+and the page code that subscribes a browser.
 
 Two optional keys tune the callback token. `:callback-token-ttl-seconds` is how
 long it verifies, seven days by default; raise it when a push's own TTL is longer.
@@ -78,6 +85,11 @@ Wired by hand, add these to `resources/conf/{env}/config.edn` and require `wagoe
                                :bundle-id #env WAG_PUSH_APNS_BUNDLE_ID
                                :sandbox?  false}
 
+:wagoe.push/web-push-provider {:provider    :web
+                               :subject     "mailto:ops@example.com"
+                               :public-key  #env WAG_PUSH_VAPID_PUBLIC_KEY
+                               :private-key #env WAG_PUSH_VAPID_PRIVATE_KEY}
+
 :wagoe.push/device-store    {:db-ctx #ig/ref :wagoe/db-context}
 :wagoe.push/analytics-store {:db-ctx #ig/ref :wagoe/db-context}
 
@@ -85,6 +97,7 @@ Wired by hand, add these to `resources/conf/{env}/config.edn` and require `wagoe
                         :analytics-store #ig/ref :wagoe.push/analytics-store
                         :fcm-provider    #ig/ref :wagoe.push/fcm-provider
                         :apns-provider   #ig/ref :wagoe.push/apns-provider
+                        :web-push-provider #ig/ref :wagoe.push/web-push-provider
                         :job-queue       #ig/ref :wagoe/job-queue
                         :callback-secret #env WAG_PUSH_CALLBACK_SECRET}
 
@@ -95,7 +108,7 @@ Wired by hand, add these to `resources/conf/{env}/config.edn` and require `wagoe
                                 :callback-secret #env WAG_PUSH_CALLBACK_SECRET}
 ```
 
-Use `:provider :mock` for FCM and APNs in dev/test environments. With `:wagoe/push`
+Use `:provider :mock` for FCM, APNs and Web Push in dev/test environments. With `:wagoe/push`
 the module contributes `:wagoe.push/route-contribution` to the HTTP handler, under
 `/api/v1/push`; wired by hand, add its ref to `:wagoe/http-handler :module-routes`
 (see [AGENTS.md](AGENTS.md)). `:wagoe.push/routes`, the `/api/push` vector, is deprecated.
@@ -179,6 +192,8 @@ CREATE TABLE IF NOT EXISTS push_analytics_events (
 );
 -- 20261026140017-analytics-callback-id.edn adds callback_id VARCHAR(255),
 -- unique with event_type: a sent row and its callbacks share it.
+-- 20261128100001-device-web-push-keys.edn adds web_push_key VARCHAR(128) and
+-- web_push_auth VARCHAR(64) to push_device_tokens: a web device's keys.
 ```
 
 ---
@@ -189,6 +204,7 @@ CREATE TABLE IF NOT EXISTS push_analytics_events (
 |----------|----------------|-------------|-------|
 | Firebase Cloud Messaging | `:fcm` | Service account JSON file (`:credentials-path`) | Supports multicast, token validation |
 | Apple Push Notification service | `:apns` | Key ID + Team ID + P8 private key | Separate sandbox/production hosts; set `:sandbox?` per env |
+| Web Push | `:web` | VAPID key pair + `mailto:`/`https:` subject | Browsers and PWAs; token is the subscription endpoint, sent with its `keys` |
 | Mock (dev/test) | `:mock` | None | In-memory; use `wagoe.push.shell.adapters.mock` |
 
 ---

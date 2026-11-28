@@ -140,7 +140,7 @@ libs/{library}/
 | Outbound webhooks: signed, retried, per-tenant delivery of bus events
 
 | xref:libraries:push.adoc[push]
-| Push notifications via FCM and APNs
+| Push notifications via FCM, APNs and Web Push
 
 | xref:libraries:payments.adoc[payments]
 | Payment provider abstraction: Stripe, Mollie, Mock

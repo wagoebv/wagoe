@@ -121,10 +121,29 @@
                                                         :platform        platform
                                                         :expires-at      expires-at})))))
 
+(defn- no-provider
+  "Failed results for devices on a platform no provider is wired for."
+  [platform tokens]
+  (log/warnf "Push: no %s provider wired; %d devices skipped" (name platform) (count tokens))
+  (mapv (fn [token] {:success? false :device-token token :platform platform
+                     :error {:type :no-provider :message (str "No " (name platform) " provider")}})
+        tokens))
+
+(defn- web-send-each!
+  "Each `[device notification]` sent to its browser subscription."
+  [web-push-provider sends]
+  (let [payloads (mapv (fn [[device notification]]
+                         [(:token device) (delivery/build-web-payload notification device)])
+                       sends)]
+    (cond
+      (nil? web-push-provider) (no-provider :web (mapv first payloads))
+      (satisfies? ports/IPerDeviceSend web-push-provider) (ports/send-each! web-push-provider payloads)
+      :else (mapv #(ports/web-push-send! web-push-provider (second %)) payloads))))
+
 (defn deliver-to-platform!
   "Internal: send notification to devices on a specific platform.
    Returns vector of results, or empty vector if no devices."
-  [{:keys [fcm-provider apns-provider]} platform notification devices]
+  [{:keys [fcm-provider apns-provider web-push-provider]} platform notification devices]
   (if (empty? devices)
     []
     (case platform
@@ -136,20 +155,25 @@
       :apns (ports/apns-send-batch!
              apns-provider
              (delivery/build-apns-payload notification)
-             (mapv :token devices)))))
+             (mapv :token devices))
+      ;; Each subscription has its own keys, so each its own message.
+      :web  (web-send-each! web-push-provider (mapv (fn [d] [d notification]) devices)))))
 
 (defn deliver-each!
-  "Internal: each `[device-token notification]` sent on `platform`, concurrently
-   where the provider implements `IPerDeviceSend`. Per-token results, in order."
-  [{:keys [fcm-provider apns-provider]} platform sends]
-  (let [[provider build send-one]
-        (case platform
-          :fcm  [fcm-provider #(delivery/build-fcm-payload %2 %1) #(ports/fcm-send! fcm-provider %2)]
-          :apns [apns-provider #(delivery/build-apns-payload %2) #(ports/apns-send! apns-provider %2 %1)])
-        payloads (mapv (fn [[token notification]] [token (build token notification)]) sends)]
-    (if (satisfies? ports/IPerDeviceSend provider)
-      (ports/send-each! provider payloads)
-      (mapv (fn [[token payload]] (send-one token payload)) payloads))))
+  "Internal: each `[device-token notification device]` sent on `platform`,
+   concurrently where the provider implements `IPerDeviceSend`. `device` is
+   needed only on :web, for its subscription keys. Per-token results, in order."
+  [{:keys [fcm-provider apns-provider web-push-provider]} platform sends]
+  (if (= :web platform)
+    (web-send-each! web-push-provider (mapv (fn [[_ notification device]] [device notification]) sends))
+    (let [[provider build send-one]
+          (case platform
+            :fcm  [fcm-provider #(delivery/build-fcm-payload %2 %1) #(ports/fcm-send! fcm-provider %2)]
+            :apns [apns-provider #(delivery/build-apns-payload %2) #(ports/apns-send! apns-provider %2 %1)])
+          payloads (mapv (fn [[token notification]] [token (build token notification)]) sends)]
+      (if (satisfies? ports/IPerDeviceSend provider)
+        (ports/send-each! provider payloads)
+        (mapv (fn [[token payload]] (send-one token payload)) payloads)))))
 
 (defn- push-job
   "A complete job map for the queue.

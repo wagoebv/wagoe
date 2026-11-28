@@ -502,7 +502,7 @@ In deps.edn but not switched on. `wagoe add <module>` writes its config key.
 | reports | PDF/CSV export and scheduled report generation | `wagoe add reports` |
 | calendar | iCal, RRULE recurrence, conflict detection, Hiccup UI | `wagoe add calendar` |
 | geo | Multi-provider geocoding (OSM/Google/Mapbox), Haversine distance | `wagoe add geo` |
-| push | Multi-platform push notifications — FCM (Firebase) + APNs (Apple) | `wagoe add push` |
+| push | Multi-platform push notifications — FCM (Firebase), APNs (Apple) and Web Push (browsers) | `wagoe add push` |
 | events | Event bus for cross-process, asynchronous module communication — in-memory and Redis Streams | `wagoe add events` |
 | webhooks | Outbound webhooks: signed, retried, per-tenant delivery of bus events | `wagoe add webhooks` |
 | audience | Rule-based audience segmentation with SQL + predicate pipeline | `wagoe add audience` |

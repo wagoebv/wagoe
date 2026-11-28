@@ -1,7 +1,8 @@
 (ns wagoe.push.core.schema-test
   (:require [clojure.test :refer [deftest testing is]]
             [wagoe.push.schema :as schema]
-            [malli.core :as m]))
+            [malli.core :as m]
+            [malli.util :as mu]))
 
 (deftest ^:unit push-definition-validation
   (testing "valid push definition accepted"
@@ -58,3 +59,19 @@
                           :callback-token "x"
                           :notification-id :test
                           :platform :fcm})))))
+
+(deftest ^:unit device-info-stays-a-map-malli-util-builds-on
+  ;; Apps extend it with malli.util; the :web check lives in DeviceRegistration (BOU-1125).
+  (is (some #{:token} (mu/keys schema/DeviceInfo)))
+  (is (m/validate (mu/assoc schema/DeviceInfo :x :int)
+                  {:token "abc" :platform :fcm :app-id "com.example" :x 1})))
+
+(deftest ^:unit a-web-registration-needs-its-keys-in-bounds
+  (let [keys {:p256dh (apply str (repeat 87 "A")) :auth (apply str (repeat 22 "A"))}
+        web  {:token "https://fcm.googleapis.com/fcm/send/x" :platform :web :app-id "web"}]
+    (is (m/validate schema/DeviceRegistration (assoc web :keys keys)))
+    (is (m/validate schema/DeviceRegistration (assoc web :keys (update keys :p256dh str "="))))
+    (is (not (m/validate schema/DeviceRegistration web)) "no keys")
+    (is (not (m/validate schema/DeviceRegistration (assoc web :keys keys :token "http://x"))) "not https")
+    (is (not (m/validate schema/DeviceRegistration (assoc web :keys (update keys :p256dh str (apply str (repeat 50 "=")))))))
+    (is (not (m/validate schema/DeviceRegistration (assoc web :keys (update keys :auth str "===")))))))
