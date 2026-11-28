@@ -50,7 +50,9 @@
          nil]
         (catch Exception e
           ;; Keys that are not a P-256 point never will be: drop the subscription.
-          [nil (failure endpoint :invalid-subscription (.getMessage e) true)])))))
+          ;; The exception text goes to the log only; a result may reach a JSON body.
+          (log/warn e "Web Push: subscription keys do not decode" (device/token-preview endpoint))
+          [nil (failure endpoint :invalid-subscription "Subscription keys are not a valid P-256 key" true)])))))
 
 (defn- build-request
   [{:keys [subscription ttl urgency topic]} ^bytes body jwt-for public-key]
