@@ -29,7 +29,8 @@ Every change goes through a pull request again, built so it does not queue:
   tickets run side by side. The ticket is claimed in Linear before work starts.
 . *Before the PR opens*, the author runs `simplify` and `review-pr`, as before;
   the findings are fixed, ticketed or rejected in the PR. (Amended by BOU-1130: a
-  fast local check, then the review beside PR CI before auto-merge is enabled.)
+  fast local check, then targeted reviewers beside PR CI before auto-merge is
+  enabled; `simplify` is dropped, the code-quality reviewer names simplifications.)
 . *Auto-merge and a merge queue.* The author enables auto-merge. The queue tests
   each PR on top of the ones ahead of it, in groups, with the full suite, and
   merges it. Nobody rebases a green PR by hand, and `main` stays green.

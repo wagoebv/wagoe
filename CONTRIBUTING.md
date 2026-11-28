@@ -216,9 +216,10 @@ Per ticket (BOU-1130):
    only when the diff touches SQL, a migration or persistence, and the full `bb check` when the change reaches
    far (`platform`, `core`, the build). PR CI and the merge queue run the rest.
 2. Open the PR without auto-merge, so a docs-and-tests PR cannot merge before its review.
-3. While PR CI runs, review the diff: a code-quality reviewer always, and a security reviewer when it touches
-   authentication, sessions, tenancy, authorisation, crypto, secrets, outbound requests, SQL built from input
-   or dependencies. A large change across several libraries may use `review-pr local` instead.
+3. While PR CI runs, review the diff in parallel: a code-quality reviewer always, a test-coverage reviewer when
+   source changes, and a security reviewer when it touches authentication, sessions, tenancy, authorisation,
+   crypto, secrets, outbound requests, SQL built from input, dependencies, build files or CI workflows. A large
+   change across several libraries may use `review-pr local` instead.
 4. Fix the blocking findings (CRITICAL, IMPORTANT, a red check). Fix each non-blocking one, file a Linear
    ticket for it, or reject it with a reason. The reviewer that found a fix re-reviews that fix only.
 5. Post the findings as a PR comment, so the approver reads them beside the diff, then enable auto-merge.

@@ -2,7 +2,7 @@
 name: handle-linear-code-ticket
 description: Take a Linear code ticket to a reviewed pull request with auto-merge on - claim it, implement in its own worktree, verify fast, open the PR, review beside CI, fix, enable auto-merge - then pick the next ticket. Use when the user says "handle BOU-123", "pick up a ticket" or "next ticket".
 argument-hint: "[Linear issue id, e.g. BOU-123 — picks the next Todo ticket when empty]"
-allowed-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, Skill
+allowed-tools: Bash, Read, Edit, Write, Grep, Glob, Agent, SendMessage, Skill
 ---
 
 # Handle a Linear code ticket
@@ -35,7 +35,7 @@ A worktree with uncommitted changes is refused: report it, never `--force`. A cl
 ```bash
 git fetch origin main
 git worktree add ../wagoe-<ticket> -b <gitBranchName> origin/main
-cd ../wagoe-<ticket> && npm ci   # node_modules for bb check's CSS build
+cd ../wagoe-<ticket> && npm ci   # node_modules for the CSS build of a full bb check
 ```
 
 A `cd` may not carry over between shell calls: start every later command with `cd ../wagoe-<ticket> &&` or use `git -C`.
@@ -54,7 +54,7 @@ clojure -M:test:test/all :<suite> [:<suite> …]     # the suites of the touched
 bb test:tools                                      # repo-wide gates; when the change adds source in a new place
 ```
 
-- Run the H2, PostgreSQL and MySQL runs locally only when the diff touches SQL, a migration or a persistence namespace: `WAGOE_TEST_DB=pg` (add `:test/pg-mac` on Apple Silicon) and `WAGOE_TEST_DB=mysql`. Otherwise CI covers the engines.
+- Add the PostgreSQL and MySQL runs only when the diff touches SQL, a migration or a persistence namespace: `WAGOE_TEST_DB=pg` (add `:test/pg-mac` on Apple Silicon) and `WAGOE_TEST_DB=mysql`. Otherwise the merge queue covers them.
 - Run the full `bb check` when the change reaches far, such as `platform`, `core` or the build, or when you are unsure.
 
 ## 4. Open the PR
@@ -73,13 +73,14 @@ Write short (AGENTS.md "Write short"); add no attribution footer or `Co-Authored
 ## 5. Review beside CI
 
 1. Write the diff to a file: `git diff origin/main...HEAD`. Launch the reviewers in parallel, in the background. Give each one the diff path, the ticket's "Done when", and the AGENTS.md files to read:
-   - `code-quality-reviewer`, always.
-   - `security-reviewer` as well, when the diff touches authentication, sessions or cookies, tenancy, authorisation, crypto or secrets, an outbound request to a host from input, SQL built from input, or dependencies.
+   - `code-quality-reviewer`, always. It also names what could be simpler, the job `simplify` did.
+   - `test-coverage-reviewer`, when source files change: no CI job checks that changed behaviour has a test.
+   - `security-reviewer`, when the diff touches authentication, sessions or cookies, tenancy, authorisation, crypto or secrets, an outbound request to a host from input, SQL built from input, dependencies or build files (`deps.edn`, `bb.edn`), or CI workflows (`.github/`).
 
    A large change across several libraries may use the `review-pr local` skill instead. A trivial PR (a typo, one docs line) skips the review and says so in its description.
 2. Watch PR CI meanwhile: `gh pr checks <n>`. A red check is fixed like a finding.
 3. Fix the blocking findings (CRITICAL, IMPORTANT, a red check). Fix each non-blocking one, file a Linear ticket for it, or reject it with a reason. Push the fixes.
-4. Ask the reviewer that found it to re-review the fix only, through SendMessage with the diff since its review. Do not review the whole PR again.
+4. Ask the reviewer that found it to re-review the fix only, through SendMessage with the diff since its review; if it cannot be resumed, launch a fresh reviewer of the same type on that diff. Do not review the whole PR again.
 5. Post the findings and what became of them as a PR comment, with `gh pr comment --body-file`, so the approver reads them beside the diff.
 6. Then enable auto-merge with `gh pr merge --auto --merge`, and ask the developer for the `approved` label unless the PR is docs and tests only. A push after the label removes it, so ask once the fixes are in. If auto-merge is refused, report the PR and leave the merge to the developer.
 

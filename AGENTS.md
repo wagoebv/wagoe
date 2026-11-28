@@ -124,7 +124,7 @@ Incubating ports may change in a minor release; document under `### Changed`.
 ```bash
 bb test:services up       # Redis + MySQL; PostgreSQL suites use embedded PG
 bb test:all               # main, tools, agents, wagoe-cli and wagoe-mcp
-bb check                 # before a PR: quality gates, CSS build, tests of what changed
+bb check                 # quality gates, CSS build, tests of what changed; before a PR that reaches far
 bb check-full            # gates + bb test:all + bb e2e, what the merge queue runs
 clojure -M:clj-kondo --lint src test libs/*/src libs/*/test
 ```
