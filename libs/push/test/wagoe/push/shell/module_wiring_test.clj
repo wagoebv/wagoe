@@ -96,6 +96,15 @@
         service    (ig/init-key :wagoe.push/service
                                 (dissoc (:wagoe.push/service components) :job-queue))]
     (is (= 86400 (:callback-token-ttl-seconds service)))
+    (is (= (ig/ref :wagoe.push/web-push-provider)
+           (get-in components [:wagoe.push/service :web-push-provider])))
+    (is (= :mock (get-in components [:wagoe.push/web-push-provider :provider])))
+    (let [web (mock/->MockWebPushProvider)]
+      (is (identical? web (:web-push-provider
+                           (ig/init-key :wagoe.push/service
+                                        (assoc (dissoc (:wagoe.push/service components) :job-queue)
+                                               :web-push-provider web))))
+          "the service carries its Web Push provider"))
     (is (true? (get-in components [:wagoe.push/route-contribution :refuse-legacy-callback-tokens?])))
     (is (true? (get-in components [:wagoe.push/routes :refuse-legacy-callback-tokens?]))))
   (testing "off and seven days unless set"

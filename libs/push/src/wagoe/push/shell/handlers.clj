@@ -12,11 +12,11 @@
             [ring.util.codec :as codec]
             [ring.util.response :as resp]))
 
-(def ^:private device-info-explainer (m/explainer schema/DeviceInfo))
+(def ^:private device-info-explainer (m/explainer schema/DeviceRegistration))
 (def ^:private callback-payload-explainer (m/explainer schema/CallbackPayload))
 
 ;; A JSON body carries its enums as strings; the schemas want keywords.
-(def ^:private decode-device-info (m/decoder schema/DeviceInfo mt/json-transformer))
+(def ^:private decode-device-info (m/decoder schema/DeviceRegistration mt/json-transformer))
 (def ^:private decode-callback-payload (m/decoder schema/CallbackPayload mt/json-transformer))
 
 (defn- error-response
@@ -187,7 +187,7 @@
   (let [deps (with-capabilities deps)]
     [["/push/devices" {:authorization :self
                        :post {:handler    (partial register-device-handler deps)
-                              :parameters {:body schema/DeviceInfo}}
+                              :parameters {:body schema/DeviceRegistration}}
                        :get  {:handler (partial list-devices-handler deps)}}]
      ["/push/devices/:token" {:authorization :self
                               :openapi {:parameters [{:name "token" :in "path" :required true

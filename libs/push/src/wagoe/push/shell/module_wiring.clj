@@ -43,9 +43,10 @@
   "Why the VAPID settings cannot sign, or nil."
   [{:keys [public-key private-key subject]} dev-like?]
   (let [what "The push :web-push-credentials :private-key"]
-    (or (secret-keys/weak-secret what private-key dev-like?)
-        (when (and (not dev-like?) (contains? example-vapid-private-keys private-key))
-          (str what " is the example from the docs. Generate a pair: "
+    ;; weak-secret's own advice (openssl rand) makes no P-256 key, so name ours.
+    (or (when (or (secret-keys/weak-secret what private-key dev-like?)
+                  (and (not dev-like?) (contains? example-vapid-private-keys private-key)))
+          (str what " is too short or an example value. Generate a pair: "
                "(wagoe.push.shell.web-push-crypto/generate-vapid-keys)"))
         (when-not (re-find #"^(mailto:|https://)" (str subject))
           "The push :web-push-credentials :subject must be a mailto: or https:// contact.")
@@ -187,7 +188,7 @@
                                       [:project-id :credentials-path])
         apns       (provider-settings :apns "APNs" (:apns-credentials settings)
                                       [:team-id :key-id :key-path :bundle-id])
-        web        (provider-settings :web "Web Push" (dissoc (:web-push-credentials settings) :endpoint-hosts)
+        web        (provider-settings :web "Web Push" (:web-push-credentials settings)
                                       [:subject :public-key :private-key])
         route-deps {:device-store                   (ig/ref :wagoe.push/device-store)
                     :analytics-store                (ig/ref :wagoe.push/analytics-store)
@@ -207,9 +208,7 @@
              ;; because nothing errors and nothing arrives (BOU-427 review).
              {:wagoe.push/fcm-provider    fcm
               :wagoe.push/apns-provider   apns
-              :wagoe.push/web-push-provider (cond-> web
-                                              (get-in settings [:web-push-credentials :endpoint-hosts])
-                                              (assoc :endpoint-hosts (get-in settings [:web-push-credentials :endpoint-hosts])))
+              :wagoe.push/web-push-provider web
               :wagoe.push/device-store    {:db-ctx (ig/ref :wagoe/db-context)}
               :wagoe.push/analytics-store {:db-ctx (ig/ref :wagoe/db-context)}
               :wagoe.push/service         (cond-> {:device-store    (ig/ref :wagoe.push/device-store)

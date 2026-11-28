@@ -87,7 +87,9 @@ public push services' DNS is not the attacker's. Registration checks only
 https and the keys' shape.
 
 An endpoint has `/`, so a web device has no `Location` and the DELETE route
-cannot name it: the browser unsubscribes and the next push's 410 deactivates it.
+cannot name it yet: the browser unsubscribes and the next push's 410 deactivates it.
+So the page must call `PushSubscription.unsubscribe()` on logout, or a shared
+browser keeps getting the previous user's pushes.
 
 ## Protocol: IDeviceTokenStore
 
