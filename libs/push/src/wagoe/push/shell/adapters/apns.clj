@@ -31,7 +31,8 @@
         payload (json/generate-string {:iss team-id :iat now})
         signing-input (str (base64url (.getBytes header StandardCharsets/UTF_8))
                            "." (base64url (.getBytes payload StandardCharsets/UTF_8)))
-        sig     (let [signer (java.security.Signature/getInstance "SHA256withECDSA")]
+        ;; P1363: the raw 64-byte R||S that ES256 requires, not DER (BOU-1128).
+        sig     (let [signer (java.security.Signature/getInstance "SHA256withECDSAinP1363Format")]
                   (.initSign signer private-key)
                   (.update signer (.getBytes signing-input StandardCharsets/UTF_8))
                   (.sign signer))]
