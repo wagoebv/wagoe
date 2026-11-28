@@ -223,7 +223,7 @@
    :task (apply test-all/-main *command-line-args*)}
 
   test:changed
-  {:doc "Tests of the libraries changed since origin/main, plus :app and :security; `bb check` runs it (bb test:changed [base-ref])"
+  {:doc "Tests of the libraries changed since origin/main, plus :app, :security and :tools; `bb check` runs it (bb test:changed [base-ref])"
    :task (apply test-all/changed-main *command-line-args*)}
 
   test:services
