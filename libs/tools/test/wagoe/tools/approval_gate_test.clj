@@ -63,7 +63,8 @@ jq -r \"$expr\" \"$F/$f.json\"
      (fs/set-posix-file-permissions (fs/path dir "gh") "rwxr-xr-x")
      (write "files" (for [f files :let [[new old] (str/split f #"\t")]]
                       (cond-> {:filename new} old (assoc :previous_filename old))))
-     (write "pull" {:changed_files (or total (count files))})
+     (write "pull" {:changed_files (or total (count files))
+                    :head {:sha "abc" :ref "feature" :repo {:full_name "wagoebv/wagoe"}}})
      (write "events" (or events []))
      (write "labels" (or labels []))
      (write "runs" {:workflow_runs (or runs [])})
@@ -79,7 +80,8 @@ jq -r \"$expr\" \"$F/$f.json\"
                                                   "FAKE_DELETE" "ok"}
                                                  env)}
                               "bash" "scripts/approval-gate.sh")]
-         (assoc r :calls (str/split-lines (slurp (str (fs/path dir "gh.log"))))))
+         (assoc r :calls (let [log (fs/path dir "gh.log")]
+                           (if (fs/exists? log) (str/split-lines (slurp (str log))) []))))
        (finally (fs/delete-tree dir))))))
 
 (def ^:private code ["src/x.clj"])
@@ -161,3 +163,22 @@ jq -r \"$expr\" \"$F/$f.json\"
                 {"EVENT" "synchronize" "FAKE_DELETE" "500"})]
     (is (= 1 (:exit r)) "pushed after the label: the label left behind does not count")
     (is (str/includes? (:out r) "needs the 'approved' label"))))
+
+(def ^:private queued
+  "The merge queue's environment for PR 7's entry: no PR fields, only its ref."
+  {"MERGE_GROUP_REF" "refs/heads/gh-readonly-queue/main/pr-7-0123456789abcdef0123456789abcdef01234567"
+   "PR" "" "HEAD_SHA" "" "HEAD_REF" "" "HEAD_REPO" "" "EVENT" "checks_requested" "BASE_CHANGED" "true"})
+
+(deftest ^:unit ^:security a-queue-entry-is-checked-as-its-pull-request
+  ;; The queue took a PR before its gate ran on the push that voided its label (BOU-1134).
+  (let [r (gate code approved queued)]
+    (is (zero? (:exit r)) "labelled after its head")
+    (is (some #(str/includes? % "head_sha=abc") (:calls r)) "dated by the PR's head from the API")
+    (is (not-any? #(str/includes? % "DELETE") (:calls r)) "the queue removes no label"))
+  (is (= 1 (:exit (gate code (assoc approved :runs [(run-of "2026-11-26T12:00:00Z")]) queued)))
+      "pushed after the label")
+  (is (= 1 (:exit (gate code {} queued))) "no label")
+  (is (zero? (:exit (gate ["docs/x.adoc"] {} queued))) "docs only")
+  (let [r (gate code approved (assoc queued "MERGE_GROUP_REF" "refs/heads/main"))]
+    (is (= 1 (:exit r)) "a ref that names no pull request fails closed")
+    (is (str/includes? (:out r) "no pull request"))))

@@ -125,8 +125,9 @@ Since 26 November 2026 (ADR-045):
 2. Keep it small: one ticket, one PR. Two tickets that change the same stable
    port run one after the other, or as a stacked PR.
 3. Review it before the PR opens ("Review before the pull request" below).
-4. Push the branch, open the PR with `Fixes BOU-123` in the description, and
-   enable auto-merge: `gh pr merge --auto --merge`.
+4. Push the branch and open the PR with `Fixes BOU-123` in the description.
+   Enable auto-merge (`gh pr merge --auto --merge`) after the review, once
+   `approval-gate` on the current head is green.
 5. The PR runs CI's fast layer. The merge queue then tests it on top of the PRs
    ahead of it with the full suite, and merges it. Nobody rebases a green PR by
    hand.
@@ -222,7 +223,8 @@ Per ticket (BOU-1130):
    change across several libraries may use `review-pr local` instead.
 4. Fix the blocking findings (CRITICAL, IMPORTANT, a red check). Fix each non-blocking one, file a Linear
    ticket for it, or reject it with a reason. The reviewer that found a fix re-reviews that fix only.
-5. Post the findings as a PR comment, so the approver reads them beside the diff, then enable auto-merge.
+5. Post the findings as a PR comment, so the approver reads them beside the diff. Enable auto-merge once
+   `approval-gate` on the current head is green, never straight after a push (BOU-1134).
    A trivial PR (a typo, a docs line) may skip the review and says so.
 
 ### 🚀 **Releases**
