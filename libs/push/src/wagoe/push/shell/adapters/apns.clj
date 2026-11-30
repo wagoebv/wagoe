@@ -1,5 +1,6 @@
 (ns wagoe.push.shell.adapters.apns
   (:require [wagoe.push.ports :as ports]
+            [wagoe.push.schema :as schema]
             [wagoe.push.shell.adapters.concurrent :as concurrent]
             [cheshire.core :as json]
             [clojure.tools.logging :as log])
@@ -92,23 +93,44 @@
        :error          {:type :provider-rejected :message reason}
        :token-invalid? (contains? #{"BadDeviceToken" "Unregistered"} reason)})))
 
+(defn- hex-token?
+  "Registration checks it too; this covers rows stored before (BOU-1131)."
+  [token]
+  (and (string? token) (some? (re-matches schema/apns-token-pattern token))))
+
+(defn- bad-token [token]
+  {:success?       false
+   :device-token   token
+   :platform       :apns
+   :error          {:type :provider-rejected :message "BadDeviceToken"}
+   :token-invalid? true})
+
 (defn- send-all
+  "Per-token results, in order; a token that is not hex is never sent."
   [{:keys [bundle-id sandbox? http-client] :as provider} sends]
   (let [jwt  (provider-jwt provider (epoch-now))
-        host (apns-host sandbox?)]
-    (concurrent/send-all http-client :apns
+        host (apns-host sandbox?)
+        sent (volatile! (concurrent/send-all
+                         http-client :apns
                          (fn [token payload] (build-apns-request host bundle-id jwt payload token))
-                         parse-apns-response sends)))
+                         parse-apns-response (filterv (comp hex-token? first) sends)))]
+    (mapv (fn [[token]]
+            (if (hex-token? token)
+              (let [r (first @sent)] (vswap! sent subvec 1) r)
+              (bad-token token)))
+          sends)))
 
 (defrecord APNsProvider [team-id key-id private-key bundle-id sandbox? http-client]
   ports/IAPNsProvider
 
   (apns-send! [this payload device-token]
-    (let [jwt     (provider-jwt this (epoch-now))
-          host    (apns-host sandbox?)
-          request (build-apns-request host bundle-id jwt payload device-token)
-          response (.send ^HttpClient http-client request (HttpResponse$BodyHandlers/ofString))]
-      (parse-apns-response response device-token)))
+    (if-not (hex-token? device-token)
+      (bad-token device-token)
+      (let [jwt     (provider-jwt this (epoch-now))
+            host    (apns-host sandbox?)
+            request (build-apns-request host bundle-id jwt payload device-token)
+            response (.send ^HttpClient http-client request (HttpResponse$BodyHandlers/ofString))]
+        (parse-apns-response response device-token))))
 
   (apns-send-batch! [this payload device-tokens]
     (send-all this (mapv (fn [token] [token payload]) device-tokens)))

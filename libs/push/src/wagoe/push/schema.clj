@@ -46,11 +46,14 @@
   (or (not= :web platform)
       (and (some? keys) (string? token) (.startsWith ^String token "https://"))))
 
-(defn- apns-token-hex?
+(def apns-token-pattern
   "An APNs token goes into the request path to Apple, so only hex (BOU-1131)."
+  #"[0-9a-fA-F]{64,200}")
+
+(defn- apns-token-hex?
   [{:keys [platform token]}]
   (or (not= :apns platform)
-      (and (string? token) (some? (re-matches #"[0-9a-fA-F]{64,200}" token)))))
+      (and (string? token) (some? (re-matches apns-token-pattern token)))))
 
 (def DeviceInfo
   [:map
