@@ -213,7 +213,7 @@
 
     (testing "unauthenticated /web page GET mints a pre-session cookie and a token"
       (let [ctx (run-csrf-full cfg {:request-method :get :uri "/web/login"})
-            cookie (get-in ctx [:response :cookies "csrf-session"])]
+            cookie (get-in ctx [:response :cookies "__Host-csrf-session"])]
         (is (string? (get-in ctx [:request :anti-forgery-token])) "form token issued")
         (is (string? (:value cookie)) "pre-session cookie set")
         (is (= :strict (:same-site cookie)))
@@ -224,10 +224,10 @@
       ;; The GET mints the binding (delivered as the csrf-session cookie); a token
       ;; bound to that value, submitted with the cookie, validates on POST.
       (let [get-ctx   (run-csrf-full cfg {:request-method :get :uri "/web/login"})
-            cookie-id (get-in get-ctx [:response :cookies "csrf-session" :value])
+            cookie-id (get-in get-ctx [:response :cookies "__Host-csrf-session" :value])
             token     (csrf/generate-token csrf-secret cookie-id (nonce/random-bytes 16))
             post      {:request-method :post :uri "/web/login"
-                       :cookies {"csrf-session" {:value cookie-id}}
+                       :cookies {"__Host-csrf-session" {:value cookie-id}}
                        :form-params {"__anti-forgery-token" token}}]
         (is (string? cookie-id))
         (is (nil? (:response (run-csrf cfg post))))))
@@ -238,10 +238,10 @@
       (let [token (csrf/generate-token csrf-secret "pre-1" (nonce/random-bytes 16))
             post  {:request-method :post :uri "/web/login"
                    :reitit.core/match {:data {:public true}}
-                   :cookies {"session-token" {:value csrf-session} "csrf-session" {:value "pre-1"}}
+                   :cookies {"session-token" {:value csrf-session} "__Host-csrf-session" {:value "pre-1"}}
                    :form-params {"__anti-forgery-token" token}}]
         (is (nil? (:response (run-csrf cfg post))))
-        (is (= 403 (get-in (run-csrf cfg (assoc-in post [:cookies "csrf-session" :value] "pre-2"))
+        (is (= 403 (get-in (run-csrf cfg (assoc-in post [:cookies "__Host-csrf-session" :value] "pre-2"))
                            [:response :status]))
             "but not one bound to another pre-session")
         (is (= 403 (get-in (run-csrf cfg (assoc post :uri "/web/admin/users" :reitit.core/match {:data {}}))
@@ -254,17 +254,26 @@
                                     :cookies {"session-token" {:value csrf-session}}})]
         (is (csrf/valid-token? csrf-secret csrf-session (get-in ctx [:request :anti-forgery-token]))
             "the page's token is bound to the session")
-        (is (nil? (get-in ctx [:response :cookies "csrf-session"])) "no pre-session minted")))
+        (is (nil? (get-in ctx [:response :cookies "__Host-csrf-session"])) "no pre-session minted")))
+
+    (testing "under secure cookies the unprefixed cookie no longer binds (BOU-1127)"
+      ;; A sibling subdomain can plant it. A form open across the upgrade posts once with a 403.
+      (let [token (csrf/generate-token csrf-secret "pre-1" (nonce/random-bytes 16))
+            post  {:request-method :post :uri "/web/login"
+                   :cookies {"csrf-session" {:value "pre-1"}}
+                   :form-params {"__anti-forgery-token" token}}]
+        (is (= 403 (get-in (run-csrf cfg post) [:response :status])))
+        (is (nil? (:response (run-csrf (assoc cfg :secure-cookies? false) post))) "without secure cookies it is the name")))
 
     (testing "login POST without a token is rejected"
       (is (= 403 (get-in (run-csrf cfg {:request-method :post :uri "/web/login"
-                                        :cookies {"csrf-session" {:value "abc"}}})
+                                        :cookies {"__Host-csrf-session" {:value "abc"}}})
                          [:response :status]))))
 
     (testing "login POST with a token bound to a different pre-session is rejected"
       (let [token (csrf/generate-token csrf-secret "other-pre-session" (nonce/random-bytes 16))]
         (is (= 403 (get-in (run-csrf cfg {:request-method :post :uri "/web/login"
-                                          :cookies {"csrf-session" {:value "abc"}}
+                                          :cookies {"__Host-csrf-session" {:value "abc"}}
                                           :form-params {"__anti-forgery-token" token}})
                            [:response :status])))))
 
@@ -357,10 +366,15 @@
                                                       (assoc :scheme :https)
                                                       (assoc-in [:headers "x-forwarded-proto"] "https")))
                                          [:headers "Set-Cookie"])
-                                 (filter #(str/starts-with? % "csrf-session="))
+                                 (filter #(re-find #"csrf-session=" %))
                                  first)))]
     (is (re-find #"(?i);\s*Secure" (set-cookie true)))
-    (is (not (re-find #"(?i);\s*Secure" (set-cookie false))) "dev over plain HTTP")))
+    (is (not (re-find #"(?i);\s*Secure" (set-cookie false))) "dev over plain HTTP")
+    ;; A sibling subdomain cannot set a __Host- cookie: Secure, Path=/, no Domain (BOU-1127).
+    (is (str/starts-with? (set-cookie true) "__Host-csrf-session="))
+    (is (re-find #"(?i);\s*Path=/(;|$)" (set-cookie true)))
+    (is (not (re-find #"(?i)Domain=" (set-cookie true))))
+    (is (str/starts-with? (set-cookie false) "csrf-session=") "a __Host- cookie needs Secure")))
 
 (deftest ^:security ^:unit csrf-skip-interceptors-flag-test
   (testing ":skip-interceptors? routes bypass the stack (health/internal endpoints)"

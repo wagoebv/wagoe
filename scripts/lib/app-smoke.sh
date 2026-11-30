@@ -37,7 +37,7 @@ login_token() {
     || echo "POST /api/v1/auth/login answered: $body" >&2
 }
 
-# The CSRF token the page at $2 carries, its csrf-session cookie kept in jar $1;
+# The CSRF token the page at $2 carries, its pre-session cookie kept in jar $1;
 # further curl arguments follow. A new app checks it on every /web write
 # that carries no bearer token (BOU-940, BOU-952).
 web_csrf() {

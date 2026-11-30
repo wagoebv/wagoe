@@ -162,10 +162,12 @@
 
 (defn- request-csrf-binding
   "The binding a real token must be signed against for this request: the session
-   token, else the pre-session csrf-session cookie."
+   token, else the pre-session cookie (`__Host-csrf-session`, or
+   `csrf-session` without secure cookies)."
   [request]
   (or (get-in request [:headers "x-session-token"])
       (get-in request [:cookies "session-token" :value])
+      (get-in request [:cookies "__Host-csrf-session" :value])
       (get-in request [:cookies "csrf-session" :value])))
 
 (defn with-valid-csrf-token

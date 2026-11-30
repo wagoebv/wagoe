@@ -557,8 +557,9 @@ How a token reaches the browser and back:
   (added via `(wagoe.platform.core.csrf/hidden-field)`).
 
 Unauthenticated flows (login, register, MFA) have no session yet, so the token is bound
-to a `SameSite=Strict` `csrf-session` cookie minted on the page GET and validated on the
-subsequent POST. On these `:public` endpoints that token also passes beside a session
+to a `SameSite=Strict` pre-session cookie minted on the page GET and validated on the
+subsequent POST. With `:secure-cookies?` on (the default) it is `__Host-csrf-session`,
+which a sibling subdomain cannot set; over plain HTTP in dev it is `csrf-session`. On these `:public` endpoints that token also passes beside a session
 cookie, since a login page opened from another app renders before the session cookie
 arrives; elsewhere a signed-in request needs a session-bound token.
 

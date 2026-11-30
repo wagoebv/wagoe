@@ -191,9 +191,12 @@
   [{:keys [cookies]} headers]
   (let [binding (or (get headers "x-session-token")
                     (some-> (or (get @cookies "session-token")
+                                (get @cookies "__Host-csrf-session")
                                 (get @cookies "csrf-session")
+                                ;; Under both names: the server reads one,
+                                ;; per :secure-cookies? (BOU-1127).
                                 (let [id (str (random-uuid))]
-                                  (swap! cookies assoc "csrf-session" id)
+                                  (swap! cookies assoc "__Host-csrf-session" id "csrf-session" id)
                                   id))
                             (URLDecoder/decode "UTF-8")))
         nonce   (byte-array 16)]

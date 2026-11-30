@@ -115,8 +115,8 @@ ties a token to one client so a forged cross-site request cannot produce a match
 
 - **Authenticated** requests bind to the session (`session-token` cookie or
   `X-Session-Token` header).
-- **Unauthenticated `/web` flows** (login, register, MFA) bind to a `csrf-session`
-  cookie (`SameSite=Strict`, `HttpOnly`) minted on the page GET and validated on POST.
+- **Unauthenticated `/web` flows** (login, register, MFA) bind to a `__Host-csrf-session`
+  cookie (`csrf-session` when `:secure-cookies?` is off; `SameSite=Strict`, `HttpOnly`) minted on the page GET and validated on POST.
   On a `:public` endpoint such a token is also accepted beside a session cookie: a
   login page opened from another site renders before the `SameSite=Lax` session
   cookie is sent (BOU-1126).

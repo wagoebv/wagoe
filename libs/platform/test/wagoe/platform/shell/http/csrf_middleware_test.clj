@@ -114,7 +114,7 @@
   (testing "unauthenticated /web GET mints a pre-session cookie on the response"
     (let [handler (interceptors/wrap-csrf (ok-handler (atom [])) {:enabled? true :secret secret})
           resp    (handler {:request-method :get :uri "/web/login"})
-          cookie  (get-in resp [:cookies "csrf-session"])]
+          cookie  (get-in resp [:cookies "__Host-csrf-session"])]
       (is (= 200 (:status resp)))
       (is (string? (:value cookie)) "pre-session cookie set")
       (is (= :strict (:same-site cookie)))
@@ -125,10 +125,10 @@
   (let [handler (interceptors/wrap-csrf (ok-handler (atom [])) cfg)
         token   (csrf/generate-token secret "pre-1" (nonce/random-bytes 16))
         post    (-> (session-request :post "/web/login" :token token)
-                    (assoc-in [:cookies "csrf-session"] {:value "pre-1"})
+                    (assoc-in [:cookies "__Host-csrf-session"] {:value "pre-1"})
                     (assoc :reitit.core/match {:data {:post {:public true}}}))]
     (is (= 200 (:status (handler post))))
-    (is (= 403 (:status (handler (assoc-in post [:cookies "csrf-session" :value] "pre-2")))))
+    (is (= 403 (:status (handler (assoc-in post [:cookies "__Host-csrf-session" :value] "pre-2")))))
     (is (= 403 (:status (handler (assoc post :reitit.core/match {:data {}})))) "only on a public endpoint")))
 
 (deftest ^:security ^:unit wrap-csrf-skips-a-bearer-only-web-write
