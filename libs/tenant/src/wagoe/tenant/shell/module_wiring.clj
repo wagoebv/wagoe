@@ -331,11 +331,11 @@
       ;; Builds the tenant HTTP middleware seq (tenant resolution + membership).
       ;; The http-handler takes it as :extra-middleware rather than constructing
       ;; it, so it does not need to know this module exists.
-      :wagoe/tenant-http-middleware {:tenant-service     (ig/ref :wagoe/tenant-service)
-                                     :membership-service (ig/ref :wagoe/membership-service)
-                                     :db-context         (ig/ref :wagoe/db-context)
-                                     ;; false: the host names no tenant (BOU-1132)
-                                     :subdomains?        (:subdomains? settings)}}
+      :wagoe/tenant-http-middleware (cond-> {:tenant-service     (ig/ref :wagoe/tenant-service)
+                                             :membership-service (ig/ref :wagoe/membership-service)
+                                             :db-context         (ig/ref :wagoe/db-context)}
+                                      ;; false: the host names no tenant (BOU-1132)
+                                      (some? (:subdomains? settings)) (assoc :subdomains? (:subdomains? settings)))}
 
      ;; :tenant-service stays named — the handler reads it directly.
      ;; :extra-middleware joins every module's middleware in the pipeline.
