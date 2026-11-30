@@ -6,12 +6,16 @@ name: Approval gate
 #
 # pull_request_target, so the gate is main's version, never the pull request's:
 # a PR could otherwise edit the gate to pass itself. It checks out only main's
-# script and reads the PR through the API; no PR code runs here.
+# script and reads the PR through the API; no PR code runs here. In the merge
+# queue GitHub runs this file from the queued commit: the script is still
+# main's, but a queued change to this file would run (BOU-1134).
 on:
   pull_request_target:
     # edited: a retargeted base changes the diff.
     types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, edited]
-  # Each PR in a group passed the gate already; the queue needs the check too.
+  # The queue can take a PR before the gate ran on its latest push, so each
+  # entry is checked again against its PR's head (BOU-1134). One PR per entry
+  # holds because main's ruleset groups ALLGREEN: every entry's check counts.
   merge_group:
 
 permissions:
@@ -32,21 +36,19 @@ jobs:
     name: approval-gate
     runs-on: ubuntu-latest
     steps:
-      - name: Approved in the pull request
-        if: github.event_name == 'merge_group'
-        run: echo "Each pull request in this group passed approval-gate."
-
+      # main's script, in the queue too (BOU-1134).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'pull_request_target'
         with:
+          ref: ${{ github.event.merge_group.base_sha || '' }}
           persist-credentials: false
           sparse-checkout: scripts/approval-gate.sh
           sparse-checkout-cone-mode: false
 
+      # In the queue the script reads its PR from MERGE_GROUP_REF.
       - name: Docs and tests only, or labelled approved
-        if: github.event_name == 'pull_request_target'
         env:
           GH_TOKEN: ${{ github.token }}
+          MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
           PR: ${{ github.event.pull_request.number }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
