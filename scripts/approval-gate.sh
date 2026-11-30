@@ -6,8 +6,23 @@
 #
 # Env: GITHUB_REPOSITORY, PR (number), HEAD_SHA, HEAD_REF, HEAD_REPO (owner/name),
 # EVENT (the pull_request action), BASE_CHANGED (true on a retarget), GH_TOKEN.
+# In the merge queue, MERGE_GROUP_REF alone: the entry's ref names its PR.
 set -euo pipefail
-: "${GITHUB_REPOSITORY:?}" "${PR:?}" "${HEAD_SHA:?}" "${HEAD_REF:?}" "${HEAD_REPO:?}"
+: "${GITHUB_REPOSITORY:?}"
+
+# A queue entry is checked as its PR is, against the PR's head now: the queue
+# can take a PR before the gate for its latest push has run (BOU-1134).
+if [ -n "${MERGE_GROUP_REF:-}" ]; then
+  PR="$(sed -nE 's#^(refs/heads/)?gh-readonly-queue/.+/pr-([0-9]+)-[0-9a-f]+$#\2#p' <<<"$MERGE_GROUP_REF")"
+  if [ -z "$PR" ]; then
+    echo "approval-gate: no pull request in the queue ref $MERGE_GROUP_REF"
+    exit 1
+  fi
+  IFS=$'\t' read -r HEAD_SHA HEAD_REF HEAD_REPO < <(
+    gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '[.head.sha, .head.ref, .head.repo.full_name] | @tsv')
+  EVENT= BASE_CHANGED=
+fi
+: "${PR:?}" "${HEAD_SHA:?}" "${HEAD_REF:?}" "${HEAD_REPO:?}"
 export HEAD_REF HEAD_REPO
 repo=$GITHUB_REPOSITORY
 

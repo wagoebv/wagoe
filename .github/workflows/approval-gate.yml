@@ -32,16 +32,22 @@ jobs:
     name: approval-gate
     runs-on: ubuntu-latest
     steps:
-      - name: Approved in the pull request
-        if: github.event_name == 'merge_group'
-        run: echo "Each pull request in this group passed approval-gate."
-
+      # main's script in the queue too, not the queued change's (BOU-1134).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name == 'pull_request_target'
         with:
+          ref: ${{ github.event.merge_group.base_sha || '' }}
           persist-credentials: false
           sparse-checkout: scripts/approval-gate.sh
           sparse-checkout-cone-mode: false
+
+      # Each entry again, as the queue can take a PR before its gate ran on the
+      # latest push (BOU-1134).
+      - name: Its pull request is docs and tests only, or labelled approved
+        if: github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
+        run: ./scripts/approval-gate.sh
 
       - name: Docs and tests only, or labelled approved
         if: github.event_name == 'pull_request_target'

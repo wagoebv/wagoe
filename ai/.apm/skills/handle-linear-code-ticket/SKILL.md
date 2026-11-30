@@ -82,7 +82,7 @@ Write short (AGENTS.md "Write short"); add no attribution footer or `Co-Authored
 3. Fix the blocking findings (CRITICAL, IMPORTANT, a red check). Fix each non-blocking one, file a Linear ticket for it, or reject it with a reason. Push the fixes.
 4. Ask the reviewer that found it to re-review the fix only, through SendMessage with the diff since its review; if it cannot be resumed, launch a fresh reviewer of the same type on that diff. Do not review the whole PR again.
 5. Post the findings and what became of them as a PR comment, with `gh pr comment --body-file`, so the approver reads them beside the diff.
-6. Then enable auto-merge with `gh pr merge --auto --merge`, and ask the developer for the `approved` label unless the PR is docs and tests only. A push after the label removes it, so ask once the fixes are in. If auto-merge is refused, report the PR and leave the merge to the developer.
+6. Ask the developer for the `approved` label unless the PR is docs and tests only. A push after the label voids it, so ask once the fixes are in. Enable auto-merge with `gh pr merge --auto --merge` only when `approval-gate` on the current head is green (`gh pr checks <n>`), never straight after a push (BOU-1134). If auto-merge is refused, report the PR and leave the merge to the developer.
 
 Never push to `main`, tag, run `bb release`, pass `--no-verify` or add the `approved` label.
 
