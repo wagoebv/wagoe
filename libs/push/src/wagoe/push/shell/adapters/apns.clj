@@ -1,6 +1,7 @@
 (ns wagoe.push.shell.adapters.apns
   (:require [wagoe.push.ports :as ports]
             [wagoe.push.schema :as schema]
+            [wagoe.push.core.device :as device]
             [wagoe.push.shell.adapters.concurrent :as concurrent]
             [cheshire.core :as json]
             [clojure.tools.logging :as log])
@@ -98,11 +99,14 @@
   [token]
   (and (string? token) (some? (re-matches schema/apns-token-pattern token))))
 
-(defn- bad-token [token]
+(defn- bad-token
+  "Refused here, never sent to Apple."
+  [token]
+  (log/warnf "APNs token %s is not hex; not sent" (device/token-preview token))
   {:success?       false
    :device-token   token
    :platform       :apns
-   :error          {:type :provider-rejected :message "BadDeviceToken"}
+   :error          {:type :invalid-token :message "not a hex APNs token"}
    :token-invalid? true})
 
 (defn- send-all
@@ -110,15 +114,12 @@
   [{:keys [bundle-id sandbox? http-client] :as provider} sends]
   (let [jwt  (provider-jwt provider (epoch-now))
         host (apns-host sandbox?)
-        sent (volatile! (concurrent/send-all
-                         http-client :apns
-                         (fn [token payload] (build-apns-request host bundle-id jwt payload token))
-                         parse-apns-response (filterv (comp hex-token? first) sends)))]
-    (mapv (fn [[token]]
-            (if (hex-token? token)
-              (let [r (first @sent)] (vswap! sent subvec 1) r)
-              (bad-token token)))
-          sends)))
+        sent (.iterator ^java.util.List
+              (concurrent/send-all
+               http-client :apns
+               (fn [token payload] (build-apns-request host bundle-id jwt payload token))
+               parse-apns-response (filterv (comp hex-token? first) sends)))]
+    (mapv (fn [[token]] (if (hex-token? token) (.next sent) (bad-token token))) sends)))
 
 (defrecord APNsProvider [team-id key-id private-key bundle-id sandbox? http-client]
   ports/IAPNsProvider

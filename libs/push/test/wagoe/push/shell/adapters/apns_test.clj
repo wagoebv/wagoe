@@ -5,7 +5,8 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
             [wagoe.push.ports :as ports]
-            [wagoe.push.shell.adapters.apns :as apns])
+            [wagoe.push.shell.adapters.apns :as apns]
+            [wagoe.push.shell.adapters.concurrent :as concurrent])
   (:import [java.net.http HttpClient HttpHeaders HttpRequest HttpResponse]
            [java.nio.file Files]
            [java.nio.file.attribute FileAttribute]
@@ -48,7 +49,8 @@
 (defn- p8-file
   "A .p8 key as Apple issues it: PKCS#8 PEM."
   []
-  (let [f (Files/createTempFile "apns" ".p8" (make-array FileAttribute 0))]
+  (let [f (doto (Files/createTempFile "apns" ".p8" (make-array FileAttribute 0))
+            (-> .toFile .deleteOnExit))]
     (spit (str f) (str "-----BEGIN PRIVATE KEY-----\n"
                        (.encodeToString (Base64/getMimeEncoder) (.getEncoded (.getPrivate (ec-key-pair))))
                        "\n-----END PRIVATE KEY-----\n"))
@@ -81,3 +83,17 @@
     (is (= 4 (count @requests)) "nothing went out for the two bad tokens")
     (is (= 1 (count (set (map #(.get (.firstValue (.headers ^HttpRequest %) "Authorization")) @requests))))
         "one provider token for all sends")))
+
+(deftest ^:unit a-request-that-cannot-be-built-fails-alone
+  ;; Shared by FCM, APNs and Web Push: one bad token no longer ends the batch.
+  (let [requests (atom [])
+        request  (fn [token _]
+                   (if (= "bad" token)
+                     (throw (IllegalArgumentException. "Illegal character in path"))
+                     (.build (HttpRequest/newBuilder (java.net.URI/create (str "https://example.com/" token))))))
+        results  (concurrent/send-all (recording-client requests) :fcm request
+                                      (fn [_ token] {:success? true :device-token token})
+                                      [["a" {}] ["bad" {}] ["b" {}]])]
+    (is (= [["a" true] ["bad" false] ["b" true]] (mapv (juxt :device-token :success?) results)))
+    (is (= :fcm (:platform (second results))))
+    (is (= 2 (count @requests)))))
