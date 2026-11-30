@@ -16,11 +16,12 @@ on:
 
 permissions:
   contents: read
-  pull-requests: read
+  # Removes `approved` after a new push or retarget: a pull request's labels
+  # take pull-requests, not issues, though the endpoint is the issues one
+  # (BOU-1133). Safe under pull_request_target: only main's script runs.
+  pull-requests: write
   # When the head arrived: ci.yml's latest run for it.
   actions: read
-  # Removes `approved` after a new push or retarget.
-  issues: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}

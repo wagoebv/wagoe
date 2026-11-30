@@ -150,8 +150,14 @@ jq -r \"$expr\" \"$F/$f.json\"
     (is (= 1 (:exit r)) "the label is gone"))
   (is (not-any? #(str/includes? % "DELETE") (:calls (gate ["README.md"])))))
 
-(deftest ^:unit removing-the-label-fails-closed
+(deftest ^:unit a-label-left-by-a-failed-removal-is-still-stale
+  ;; Removing is tidying; the label's age is what counts (BOU-1133).
   (is (zero? (:exit (gate ["README.md"] {} {"EVENT" "synchronize" "FAKE_DELETE" "404"}))))
   (let [r (gate ["README.md"] {} {"EVENT" "synchronize" "FAKE_DELETE" "500"})]
-    (is (= 1 (:exit r)))
-    (is (str/includes? (:out r) "HTTP 500"))))
+    (is (zero? (:exit r)) "docs and tests need no label anyway")
+    (is (str/includes? (:out r) "::warning::"))
+    (is (str/includes? (:out r) "HTTP 500")))
+  (let [r (gate code (assoc approved :runs [(run-of "2026-11-26T12:00:00Z")])
+                {"EVENT" "synchronize" "FAKE_DELETE" "500"})]
+    (is (= 1 (:exit r)) "pushed after the label: the label left behind does not count")
+    (is (str/includes? (:out r) "needs the 'approved' label"))))
