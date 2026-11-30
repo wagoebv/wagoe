@@ -1,5 +1,6 @@
 (ns wagoe.push.shell.adapters.apns-test
-  "The APNs provider token is an ES256 JWT (BOU-1128)."
+  "The APNs provider token is an ES256 JWT (BOU-1128), reused for 45 minutes
+   (BOU-1131)."
   (:require [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is]]
@@ -8,12 +9,14 @@
            [java.security.spec ECGenParameterSpec]
            [java.util Base64]))
 
+(defn- ec-key-pair []
+  (.generateKeyPair (doto (KeyPairGenerator/getInstance "EC") (.initialize (ECGenParameterSpec. "secp256r1")))))
+
 (defn- b64url-decode [^String s] (.decode (Base64/getUrlDecoder) s))
 
 (deftest ^:unit ^:security the-provider-token-is-es256
-  (let [kpg     (doto (KeyPairGenerator/getInstance "EC") (.initialize (ECGenParameterSpec. "secp256r1")))
-        kp      (.generateKeyPair kpg)
-        jwt     (#'apns/make-jwt "TEAM123456" "KEY1234567" (.getPrivate kp))
+  (let [kp      (ec-key-pair)
+        jwt     (#'apns/make-jwt "TEAM123456" "KEY1234567" (.getPrivate kp) 1700000000)
         [h p s] (str/split jwt #"\.")
         sig     (b64url-decode s)]
     (is (= {:alg "ES256" :kid "KEY1234567"} (json/parse-string (String. ^bytes (b64url-decode h) "UTF-8") true)))
@@ -22,3 +25,16 @@
                    (.initVerify (.getPublic kp))
                    (.update (.getBytes (str h "." p) "UTF-8")))
                  sig))))
+
+(deftest ^:unit the-provider-token-is-reused-until-45-minutes-old
+  ;; Apple answers 429 TooManyProviderTokenUpdates to a new token per push.
+  (let [provider {:team-id "TEAM123456" :key-id "KEY1234567"
+                  :private-key (.getPrivate (ec-key-pair)) :jwt-cache (atom nil)}
+        jwt-at   #(#'apns/provider-jwt provider %)
+        iat      #(:iat (json/parse-string (String. ^bytes (b64url-decode (second (str/split % #"\."))) "UTF-8") true))
+        old      (jwt-at 1000)]
+    (is (= old (jwt-at 1001) (jwt-at (+ 1000 (* 45 60) -1))) "the same token within 45 minutes")
+    (let [fresh (jwt-at (+ 1000 (* 45 60)))]
+      (is (not= old fresh))
+      (is (= (+ 1000 (* 45 60)) (iat fresh)))
+      (is (= fresh (jwt-at (+ 1000 (* 50 60)))) "the new one is reused in turn"))))

@@ -25,9 +25,8 @@
 (defn- base64url [^bytes bs]
   (.encodeToString (.withoutPadding (Base64/getUrlEncoder)) bs))
 
-(defn- make-jwt [team-id key-id private-key]
+(defn- make-jwt [team-id key-id private-key now]
   (let [header  (json/generate-string {:alg "ES256" :kid key-id})
-        now     (.getEpochSecond (Instant/now))
         payload (json/generate-string {:iss team-id :iat now})
         signing-input (str (base64url (.getBytes header StandardCharsets/UTF_8))
                            "." (base64url (.getBytes payload StandardCharsets/UTF_8)))
@@ -37,6 +36,25 @@
                   (.update signer (.getBytes signing-input StandardCharsets/UTF_8))
                   (.sign signer))]
     (str signing-input "." (base64url sig))))
+
+(def ^:private jwt-max-age-seconds
+  "Apple refuses a token over an hour old and one refreshed within 20 minutes
+   (429 TooManyProviderTokenUpdates)."
+  (* 45 60))
+
+(defn- provider-jwt
+  "The cached token, or a new one once it is `jwt-max-age-seconds` old. A
+   provider built without :jwt-cache signs per call, as before (BOU-1131)."
+  [{:keys [team-id key-id private-key jwt-cache]} now]
+  (if-not jwt-cache
+    (make-jwt team-id key-id private-key now)
+    (:jwt (swap! jwt-cache
+                 (fn [{:keys [iat] :as c}]
+                   (if (and c (< (- now iat) jwt-max-age-seconds))
+                     c
+                     {:jwt (make-jwt team-id key-id private-key now) :iat now}))))))
+
+(defn- epoch-now [] (.getEpochSecond (Instant/now)))
 
 (defn- apns-host [sandbox?]
   (if sandbox?
@@ -75,8 +93,8 @@
        :token-invalid? (contains? #{"BadDeviceToken" "Unregistered"} reason)})))
 
 (defn- send-all
-  [team-id key-id private-key bundle-id sandbox? http-client sends]
-  (let [jwt  (make-jwt team-id key-id private-key)
+  [{:keys [bundle-id sandbox? http-client] :as provider} sends]
+  (let [jwt  (provider-jwt provider (epoch-now))
         host (apns-host sandbox?)]
     (concurrent/send-all http-client :apns
                          (fn [token payload] (build-apns-request host bundle-id jwt payload token))
@@ -85,21 +103,20 @@
 (defrecord APNsProvider [team-id key-id private-key bundle-id sandbox? http-client]
   ports/IAPNsProvider
 
-  (apns-send! [_ payload device-token]
-    (let [jwt     (make-jwt team-id key-id private-key)
+  (apns-send! [this payload device-token]
+    (let [jwt     (provider-jwt this (epoch-now))
           host    (apns-host sandbox?)
           request (build-apns-request host bundle-id jwt payload device-token)
           response (.send ^HttpClient http-client request (HttpResponse$BodyHandlers/ofString))]
       (parse-apns-response response device-token)))
 
-  (apns-send-batch! [_ payload device-tokens]
-    (send-all team-id key-id private-key bundle-id sandbox? http-client
-              (mapv (fn [token] [token payload]) device-tokens)))
+  (apns-send-batch! [this payload device-tokens]
+    (send-all this (mapv (fn [token] [token payload]) device-tokens)))
 
   ports/IPerDeviceSend
 
-  (send-each! [_ sends]
-    (send-all team-id key-id private-key bundle-id sandbox? http-client sends)))
+  (send-each! [this sends]
+    (send-all this sends)))
 
 (defn make-apns-provider [team-id key-id key-path bundle-id sandbox?]
   (let [pk     (load-p8-key key-path)
@@ -107,4 +124,6 @@
                    (.version HttpClient$Version/HTTP_2)
                    (.connectTimeout (Duration/ofSeconds 10))
                    (.build))]
-    (->APNsProvider team-id key-id pk bundle-id sandbox? client)))
+    ;; One provider token per process, reused across sends (BOU-1131).
+    (assoc (->APNsProvider team-id key-id pk bundle-id sandbox? client)
+           :jwt-cache (atom nil))))

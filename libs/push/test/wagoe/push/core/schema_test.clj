@@ -75,3 +75,18 @@
     (is (not (m/validate schema/DeviceRegistration (assoc web :keys keys :token "http://x"))) "not https")
     (is (not (m/validate schema/DeviceRegistration (assoc web :keys (update keys :p256dh str (apply str (repeat 50 "=")))))))
     (is (not (m/validate schema/DeviceRegistration (assoc web :keys (update keys :auth str "===")))))))
+
+(deftest ^:unit ^:security an-apns-registration-needs-a-hex-token
+  ;; The token goes into the request path to Apple (BOU-1131).
+  (let [apns {:platform :apns :app-id "com.example"}
+        hex  (apply str (repeat 32 "a1"))]
+    (is (m/validate schema/DeviceRegistration (assoc apns :token hex)))
+    (is (m/validate schema/DeviceRegistration (assoc apns :token (apply str (repeat 100 "AF")))) "200, upper case")
+    (doseq [[why token] {"too short"    (subs hex 1)
+                         "too long"     (apply str (repeat 201 "a"))
+                         "a slash"      (str hex "/../x")
+                         "a query"      (str hex "?a=b")
+                         "not hex"      (apply str (repeat 64 "g"))}]
+      (is (not (m/validate schema/DeviceRegistration (assoc apns :token token))) why))
+    (is (m/validate schema/DeviceRegistration {:platform :fcm :app-id "a" :token "not/hex"})
+        "other platforms keep their tokens")))

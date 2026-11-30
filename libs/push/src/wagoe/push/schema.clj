@@ -46,6 +46,12 @@
   (or (not= :web platform)
       (and (some? keys) (string? token) (.startsWith ^String token "https://"))))
 
+(defn- apns-token-hex?
+  "An APNs token goes into the request path to Apple, so only hex (BOU-1131)."
+  [{:keys [platform token]}]
+  (or (not= :apns platform)
+      (and (string? token) (some? (re-matches #"[0-9a-fA-F]{64,200}" token)))))
+
 (def DeviceInfo
   [:map
    [:token [:string {:min 1 :max 512}]]
@@ -57,11 +63,14 @@
    [:keys {:optional true} WebPushKeys]])
 
 (def DeviceRegistration
-  "What the register route takes: DeviceInfo, a :web device complete. Apart,
-   so DeviceInfo stays a :map that malli.util builds on."
+  "What the register route takes: DeviceInfo, a :web device complete and an
+   :apns token in hex. Apart, so DeviceInfo stays a :map that malli.util
+   builds on."
   [:and DeviceInfo
    [:fn {:error/message "a :web device needs an https endpoint as its token, and :keys"}
-    web-subscription-complete?]])
+    web-subscription-complete?]
+   [:fn {:error/message "an :apns token should be 64 to 200 hex characters"}
+    apns-token-hex?]])
 
 (def DeviceRecord
   [:map
