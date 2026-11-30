@@ -76,6 +76,15 @@
         response (handlers/register-device-handler deps request)]
     (is (= 400 (:status response)))))
 
+(deftest ^:integration ^:security an-apns-token-that-is-not-hex-is-refused
+  ;; It goes into the path of the request to Apple (BOU-1131).
+  (let [register #(:status (handlers/register-device-handler
+                            {:device-store (p/->DeviceTokenStore pt/*db*)}
+                            {:user {:id (random-uuid)} :uri "/api/v1/push/devices"
+                             :body-params {:token % :platform :apns :app-id "com.test"}}))]
+    (is (= 400 (register "abc/../def")))
+    (is (= 201 (register (apply str (repeat 64 "a")))))))
+
 (deftest ^:integration list-devices-handler-test
   (let [store   (p/->DeviceTokenStore pt/*db*)
         deps    {:device-store store}

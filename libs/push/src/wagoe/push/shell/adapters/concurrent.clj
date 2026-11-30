@@ -11,8 +11,10 @@
    send that throws is a failed result for `platform`, not an exception."
   [^HttpClient http-client platform request parse sends]
   (let [futures (mapv (fn [[token payload]]
-                        [token (.sendAsync http-client (request token payload)
-                                           (HttpResponse$BodyHandlers/ofString))])
+                        ;; A token no request can be built for fails alone.
+                        [token (try (.sendAsync http-client (request token payload)
+                                                (HttpResponse$BodyHandlers/ofString))
+                                    (catch Exception e (CompletableFuture/failedFuture e)))])
                       sends)]
     (mapv (fn [[token ^CompletableFuture future]]
             (try

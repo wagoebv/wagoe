@@ -62,7 +62,7 @@ when a library adds migrations and forgets the manifest.
 (apns-send-batch! [this payload tokens])    ;; Concurrent per-token sendAsync
 ```
 
-APNs uses ES256 JWT authentication (team-id + key-id + P8 private key). JWT is minted fresh per call. HTTP/2 client required — the APNs HTTP/2 client is built with `HttpClient$Version/HTTP_2`. No dry-run validation equivalent; token validity discovered at send time.
+APNs uses ES256 JWT authentication (team-id + key-id + P8 private key). One JWT per provider, reused for 45 minutes (Apple refuses a token refreshed within 20 minutes with 429, and one over an hour old); build the provider with `make-apns-provider`, which installs the cache — `->APNsProvider` alone signs per call. A token that is not 64–200 hex characters is never sent: registration refuses it, and the adapter answers `:token-invalid? true` for one stored earlier. HTTP/2 client required — the APNs HTTP/2 client is built with `HttpClient$Version/HTTP_2`. No dry-run validation equivalent; token validity discovered at send time.
 
 ## Protocol: IWebPushProvider
 
@@ -374,7 +374,7 @@ block, not an Integrant key.
 6. **`push_send_log` is legacy** — migration creates the table but current persistence shell writes to `push_analytics_events` only
 7. **Upsert strategy** — persistence uses INSERT, catches the `{:type :conflict :constraint :unique}` the execution layer throws, then UPDATEs (no dialect-specific `ON CONFLICT`)
 8. **FCM "multicast" is concurrent single sends** — `fcm-send-multicast!` sends one per-token request via `sendAsync`, not FCM batch API
-9. **APNs JWT is minted per call** — `make-jwt` runs on every `apns-send!` and `apns-send-batch!` invocation; no caching. Fine for normal throughput; at broadcast scale (thousands of tokens) this becomes a known bottleneck — JWT caching with a ~45-min expiry window is the fix
+9. **APNs JWT is cached for 45 minutes** — `make-apns-provider` adds a `:jwt-cache` atom; `provider-jwt` takes the clock as an argument, so tests fix it (BOU-1131)
 10. **VAPID keys are checked at boot** — `:web-push-credentials` is all-or-nothing like the other providers; boot refuses a private key under 32 characters, a pair that does not match, a subject that is not `mailto:`/`https://`, and outside dev the example pairs (`module-wiring/example-vapid-private-keys`: the docs' and RFC 8291's)
 11. **Registry lives in the shell** — the definition registry (`defpush`, `register-push!`, `get-push`, `list-pushes`, `clear-registry!`) is in `wagoe.push.shell.registry`; `wagoe.push.core.notification` is pure (rendering only). Call `registry/clear-registry!` in test setup when testing notification lookup.
 
