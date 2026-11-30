@@ -161,8 +161,8 @@
   "Whether `submitted` is valid for the request's binding: the session, else the
    pre-session cookie. On a public endpoint (login, register, MFA) the
    pre-session cookie counts beside a session too: such a form rendered while
-   the session cookie stayed away posts with it (BOU-1126). Nowhere else, as a
-   sibling subdomain can plant that cookie."
+   the session cookie stayed away posts with it (BOU-1126). Nowhere else: without
+   secure cookies a sibling subdomain can plant that cookie."
   [secret request session-binding pre-cookie submitted]
   (let [bindings (if (and session-binding (not (public-route? request)))
                    [session-binding]
@@ -781,44 +781,45 @@
   ;; time (config is fixed here), so disabled deployments pay zero per-request cost.
   (if-not (and enabled? secret)
     handler
-    (fn [request]
-      (let [method          (:request-method request)
-            uri             (or (:uri request) "")
-            state-changing? (contains? #{:post :put :delete :patch} method)
-            session-binding (request-session-binding request)
-            pre-cookie      (get-in request [:cookies (pre-session-cookie csrf-config) :value])
+    (let [cookie-name (pre-session-cookie csrf-config)]
+      (fn [request]
+        (let [method          (:request-method request)
+              uri             (or (:uri request) "")
+              state-changing? (contains? #{:post :put :delete :patch} method)
+              session-binding (request-session-binding request)
+              pre-cookie      (get-in request [:cookies cookie-name :value])
             ;; Bind *token* around the handler so any Hiccup rendered while
             ;; handling can emit it (re-using the request's still-valid token
             ;; when present, minting fresh otherwise).
-            render          (fn [bind-val]
-                              (binding [csrf/*token* (reuse-or-issue-csrf-token secret bind-val request)]
-                                (handler request)))]
-        (cond
+              render          (fn [bind-val]
+                                (binding [csrf/*token* (reuse-or-issue-csrf-token secret bind-val request)]
+                                  (handler request)))]
+          (cond
           ;; Protected: state-changing, not exempt, session-auth or /web route.
-          (csrf-checked? request state-changing? exempt-paths uri session-binding)
-          (let [submitted (csrf/extract-token request)]
-            (if (token-valid? secret request session-binding pre-cookie submitted)
+            (csrf-checked? request state-changing? exempt-paths uri session-binding)
+            (let [submitted (csrf/extract-token request)]
+              (if (token-valid? secret request session-binding pre-cookie submitted)
               ;; Valid — re-bind the just-validated token (still valid for this
               ;; binding) for any form re-rendered in the response.
-              (binding [csrf/*token* submitted]
-                (handler request))
-              csrf-reject-response))
+                (binding [csrf/*token* submitted]
+                  (handler request))
+                csrf-reject-response))
 
           ;; Authenticated safe/exempt request — issue a token for the page.
-          session-binding
-          (render session-binding)
+            session-binding
+            (render session-binding)
 
           ;; Unauthenticated /web page load — mint a pre-session binding + token and
           ;; set the cookie on the response so the login/register/MFA form carries one.
-          (and (web-route? uri) (not state-changing?))
-          (let [id   (or pre-cookie (mint-pre-session-id))
-                resp (render id)]
-            (if pre-cookie
-              resp
-              (assoc-in resp [:cookies (pre-session-cookie csrf-config)]
-                        (pre-session-cookie-value id csrf-config))))
+            (and (web-route? uri) (not state-changing?))
+            (let [id   (or pre-cookie (mint-pre-session-id))
+                  resp (render id)]
+              (if pre-cookie
+                resp
+                (assoc-in resp [:cookies cookie-name]
+                          (pre-session-cookie-value id csrf-config))))
 
-          :else (handler request))))))
+            :else (handler request)))))))
 ;; ==============================================================================
 ;; Client IP
 ;; ==============================================================================

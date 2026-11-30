@@ -221,7 +221,7 @@
         (is (true? (:secure cookie)) "Secure unless :secure-cookies? false")))
 
     (testing "login POST with a token bound to the pre-session cookie passes"
-      ;; The GET mints the binding (delivered as the csrf-session cookie); a token
+      ;; The GET mints the binding (delivered as the __Host-csrf-session cookie); a token
       ;; bound to that value, submitted with the cookie, validates on POST.
       (let [get-ctx   (run-csrf-full cfg {:request-method :get :uri "/web/login"})
             cookie-id (get-in get-ctx [:response :cookies "__Host-csrf-session" :value])
@@ -246,7 +246,7 @@
             "but not one bound to another pre-session")
         (is (= 403 (get-in (run-csrf cfg (assoc post :uri "/web/admin/users" :reitit.core/match {:data {}}))
                            [:response :status]))
-            "nor on an endpoint that is not public: a sibling subdomain can plant csrf-session")))
+            "nor on an endpoint that is not public")))
 
     (testing "a GET with the session cookie, as a SameSite=Lax link from another app sends, is served signed in (BOU-1126)"
       (let [ctx (run-csrf-full cfg {:request-method :get :uri "/web/admin"
