@@ -167,11 +167,14 @@ jq -r \"$expr\" \"$F/$f.json\"
 (def ^:private queued
   "The merge queue's environment for PR 7's entry: no PR fields, only its ref."
   {"MERGE_GROUP_REF" "refs/heads/gh-readonly-queue/main/pr-7-0123456789abcdef0123456789abcdef01234567"
-   "PR" "" "HEAD_SHA" "" "HEAD_REF" "" "HEAD_REPO" "" "EVENT" ""})
+   "PR" "" "HEAD_SHA" "" "HEAD_REF" "" "HEAD_REPO" "" "EVENT" "checks_requested" "BASE_CHANGED" "true"})
 
 (deftest ^:unit ^:security a-queue-entry-is-checked-as-its-pull-request
   ;; The queue took a PR before its gate ran on the push that voided its label (BOU-1134).
-  (is (zero? (:exit (gate code approved queued))) "labelled after its head")
+  (let [r (gate code approved queued)]
+    (is (zero? (:exit r)) "labelled after its head")
+    (is (some #(str/includes? % "head_sha=abc") (:calls r)) "dated by the PR's head from the API")
+    (is (not-any? #(str/includes? % "DELETE") (:calls r)) "the queue removes no label"))
   (is (= 1 (:exit (gate code (assoc approved :runs [(run-of "2026-11-26T12:00:00Z")]) queued)))
       "pushed after the label")
   (is (= 1 (:exit (gate code {} queued))) "no label")

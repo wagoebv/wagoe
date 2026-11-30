@@ -89,7 +89,7 @@ Never push to `main`, tag, run `bb release`, pass `--no-verify` or add the `appr
 ## 6. While it is in the queue
 
 - Linear follows GitHub: `Fixes BOU-123` moves the ticket to Done on merge. Check it did.
-- The queue runs the full suite in about ten minutes. A PR the queue removed: fix it on the branch or rerun it, then queue it again with `gh pr merge --auto --merge`.
+- The queue runs the full suite in about ten minutes. A PR the queue removed: fix it on the branch or rerun it, then queue it again with `gh pr merge --auto --merge` once `approval-gate` on the new head is green.
 - Answer review comments, or fix them on the branch.
 - After the merge, step 0 of the next round removes the worktree and its branch.
 
