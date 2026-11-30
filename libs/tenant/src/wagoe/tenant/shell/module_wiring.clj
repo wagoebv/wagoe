@@ -268,9 +268,7 @@
     (and ts db)
     (conj (fn [handler]
             (log/info "Adding multi-tenant middleware to HTTP pipeline")
-            (tenant-mw/wrap-multi-tenant handler ts db {:require-tenant? false
-                                                       ;; nil, unset: on (BOU-1132)
-                                                       :subdomains?     (not (false? subdomains?))})))
+            (tenant-mw/wrap-multi-tenant handler ts db {:require-tenant? false :subdomains? subdomains?})))
     ms
     (conj (fn [handler]
             (log/info "Adding tenant membership middleware to HTTP pipeline")

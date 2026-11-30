@@ -96,14 +96,14 @@
   ([v type] (when v {:type type :value v})))
 
 (defn- tenant-identifiers
-  "Where the request may name its tenant, first first: the subdomain (always a
-   slug) unless `subdomains?` is false, a JWT claim, the X-Tenant-Slug/X-Tenant-Id
+  "Where the request may name its tenant, in order: the subdomain (always a
+   slug) unless `subdomains?` is false (nil is on), a JWT claim, the X-Tenant-Slug/X-Tenant-Id
    header, then the signed-in user's own tenant. The user's comes last so a
    tenant named by header still reaches the scope gate, which refuses it or
    admits a member (BOU-982)."
   [request subdomains?]
   (keep identity
-        [(when subdomains? (as-identifier (extract-subdomain request) :slug))
+        [(when-not (false? subdomains?) (as-identifier (extract-subdomain request) :slug))
          (as-identifier (extract-jwt-tenant request))
          (as-identifier (extract-header-tenant request))
          (as-identifier (some-> (get-in request [:user :tenant-id]) str))]))
@@ -241,7 +241,6 @@
    (wrap-tenant-resolution handler tenant-service {}))
   ([handler tenant-service {:keys [require-tenant? subdomains? cache cache-ttl-ms]
                             :or {require-tenant? false
-                                 subdomains? true
                                  cache (create-tenant-cache)
                                  cache-ttl-ms default-cache-ttl-ms}}]
    (fn [request]

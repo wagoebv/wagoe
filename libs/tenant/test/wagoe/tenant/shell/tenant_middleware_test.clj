@@ -511,3 +511,12 @@
     (is (= 200 (:status (handler req))))
     (is (= 403 (:status (handler (assoc req :headers {"x-tenant-slug" (:slug test-tenant-2)})))))
     (is (= 403 (:status (handler (assoc req :server-name (str (:slug test-tenant-2) ".myapp.com"))))))))
+
+(deftest ^:unit ^:security without-the-host-a-header-still-meets-the-scope-gate
+  ;; With :subdomains? false a header may name the tenant first (BOU-1132).
+  (let [handler (tenant-mw/wrap-tenant-resolution
+                 (membership-mw/wrap-tenant-scope simple-handler) (create-mock-tenant-service) {:subdomains? false})
+        user    {:id (UUID/randomUUID) :role :user :tenant-id (:id test-tenant-1)}
+        req     {:server-name "acc.myapp.com" :user user :uri "/x" :request-method :get}]
+    (is (= "acme-corp" (get-in (handler req) [:body :tenant :slug])) "the user's own")
+    (is (= 403 (:status (handler (assoc req :headers {"x-tenant-slug" (:slug test-tenant-2)})))))))
