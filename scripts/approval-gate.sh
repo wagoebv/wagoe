@@ -20,12 +20,13 @@ export LOW_RISK='^((docs|dev-docs|changes)/.+|(libs/[^/]+/)?test/.+(_test\.clj[c
 export RISKY='(^|/)(AGENTS|CLAUDE|CONTRIBUTING)\.md$|^dev-docs/agents/'
 
 # Tidy only: the freshness check below is what makes an old label stale, since
-# a later event can cancel this run before it gets here.
+# a later event can cancel this run before it gets here. So a removal that
+# fails warns and the gate goes on (BOU-1133).
 if [ "${EVENT:-}" = synchronize ] || [ "${BASE_CHANGED:-}" = true ]; then
   if ! out="$(gh api -X DELETE "repos/$repo/issues/$PR/labels/approved" 2>&1)"; then
     case "$out" in
       *"HTTP 404"*) ;;
-      *) echo "approval-gate: could not remove the approved label: $out"; exit 1 ;;
+      *) echo "::warning::approval-gate: could not remove the stale approved label: $out" ;;
     esac
   fi
 fi

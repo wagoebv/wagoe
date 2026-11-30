@@ -126,14 +126,14 @@ jq -r \"$expr\" \"$F/$f.json\"
     (is (zero? (:exit (gate code (assoc approved :events (events "2026-11-26T12:00:00Z" "2026-11-26T11:00:00Z") :roles roles))))
         "listed last, but labelled first")))
 
-(deftest ^:unit the-head-must-have-arrived-before-the-label
+(deftest ^:unit ^:security the-head-must-have-arrived-before-the-label
   (doseq [[why runs] {"no run"                  []
                       "the head arrived later"  [(run-of "2026-11-26T10:00:00Z") (run-of "2026-11-26T12:00:00Z")]
                       "a run on another branch" [(run-of "2026-11-26T10:00:00Z" :branch "other")]
                       "a run from a fork"       [(run-of "2026-11-26T10:00:00Z" :repo "fork/wagoe")]}]
     (is (= 1 (:exit (gate code (assoc approved :runs runs) {"EVENT" "reopened"}))) why)))
 
-(deftest ^:unit a-retarget-or-force-push-after-the-label-needs-a-new-one
+(deftest ^:unit ^:security a-retarget-or-force-push-after-the-label-needs-a-new-one
   (doseq [event ["base_ref_changed" "head_ref_force_pushed"]]
     (let [moved {:event event :actor {:login "dev"} :created_at "2026-11-26T12:00:00Z"}]
       (is (= 1 (:exit (gate code (update approved :events conj moved)))) event))))
@@ -150,8 +150,14 @@ jq -r \"$expr\" \"$F/$f.json\"
     (is (= 1 (:exit r)) "the label is gone"))
   (is (not-any? #(str/includes? % "DELETE") (:calls (gate ["README.md"])))))
 
-(deftest ^:unit removing-the-label-fails-closed
+(deftest ^:unit ^:security a-label-left-by-a-failed-removal-is-still-stale
+  ;; Removing is tidying; the label's age is what counts (BOU-1133).
   (is (zero? (:exit (gate ["README.md"] {} {"EVENT" "synchronize" "FAKE_DELETE" "404"}))))
   (let [r (gate ["README.md"] {} {"EVENT" "synchronize" "FAKE_DELETE" "500"})]
-    (is (= 1 (:exit r)))
-    (is (str/includes? (:out r) "HTTP 500"))))
+    (is (zero? (:exit r)) "docs and tests need no label anyway")
+    (is (str/includes? (:out r) "::warning::"))
+    (is (str/includes? (:out r) "HTTP 500")))
+  (let [r (gate code (assoc approved :runs [(run-of "2026-11-26T12:00:00Z")])
+                {"EVENT" "synchronize" "FAKE_DELETE" "500"})]
+    (is (= 1 (:exit r)) "pushed after the label: the label left behind does not count")
+    (is (str/includes? (:out r) "needs the 'approved' label"))))
