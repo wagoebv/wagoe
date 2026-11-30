@@ -118,6 +118,30 @@
 ;; Tenant Resolution Tests
 ;; =============================================================================
 
+(deftest ^:unit subdomain-resolution-turned-off
+  ;; An app on acc.example.com that finds the tenant another way (BOU-1132).
+  (let [asked   (atom [])
+        service (let [m (create-mock-tenant-service)]
+                  (reify tenant-ports/ITenantService
+                    (get-tenant [_ id] (swap! asked conj [:id id]) (tenant-ports/get-tenant m id))
+                    (get-tenant-by-slug [_ slug] (swap! asked conj [:slug slug]) (tenant-ports/get-tenant-by-slug m slug))
+                    (list-tenants [_ o] (tenant-ports/list-tenants m o))
+                    (create-new-tenant [_ t] (tenant-ports/create-new-tenant m t))
+                    (update-existing-tenant [_ id d] (tenant-ports/update-existing-tenant m id d))
+                    (delete-existing-tenant [_ id] (tenant-ports/delete-existing-tenant m id))
+                    (suspend-tenant [_ id] (tenant-ports/suspend-tenant m id))
+                    (activate-tenant [_ id] (tenant-ports/activate-tenant m id))))
+        handler (tenant-mw/wrap-tenant-resolution simple-handler service {:subdomains? false})]
+    (testing "the host is not read as a slug"
+      (is (nil? (get-in (handler {:server-name "acme-corp.myapp.com" :uri "/hooks/x" :request-method :post})
+                        [:body :tenant])))
+      (is (empty? @asked) "nothing looked up, so nothing warned"))
+    (testing "the signed-in user's tenant still resolves"
+      (is (= "widgets-inc" (get-in (handler {:server-name "acme-corp.myapp.com" :uri "/web/x" :request-method :get
+                                             :user {:tenant-id (:id test-tenant-2)}})
+                                   [:body :tenant :slug])))
+      (is (not-any? #(= :slug (first %)) @asked)))))
+
 (deftest ^:unit wrap-tenant-resolution-subdomain-test
   (testing "resolves tenant from subdomain"
     (let [tenant-service (create-mock-tenant-service)

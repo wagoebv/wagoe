@@ -94,8 +94,14 @@ After the stack has run, the request map contains:
 ----
 (tm/wrap-multi-tenant handler tenant-service db-context
   {:require-tenant? true    ; return 404 when tenant cannot be resolved (default false)
+   :subdomains?     false   ; the host names no tenant (default true)
    :cache           cache}) ; atom-based cache, TTL 1 hour (default: a new one)
 ----
+
+An app that runs on a subdomain of its own, such as `acc.example.com`, and finds
+the tenant another way (the signed-in user's, a token) sets `:wagoe/tenant
+{:subdomains? false}`. Otherwise every public request looks up the tenant `acc`
+and logs "Tenant not found".
 
 == Step 3 — Protect routes with interceptors
 

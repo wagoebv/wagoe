@@ -9,7 +9,7 @@ Multi-tenancy with schema-per-tenant isolation on PostgreSQL. Provides:
 - **Schema provisioning** — per-tenant PostgreSQL schema creation
 - **Membership management** — invite users, accept invitations, manage roles and status (ADR-016)
 - **Email invite flow** — token-based external invites with expiry and revocation
-- **Tenant resolution** — subdomain, JWT, or header-based tenant detection (`wagoe.tenant.shell.tenant-middleware`)
+- **Tenant resolution** — subdomain, JWT, or header-based tenant detection (`wagoe.tenant.shell.tenant-middleware`); `:wagoe/tenant {:subdomains? false}` keeps the host out of it (BOU-1132)
 
 ---
 

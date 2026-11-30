@@ -256,7 +256,7 @@
 ;; =============================================================================
 
 (defmethod ig/init-key :wagoe/tenant-http-middleware
-  [_ {ts :tenant-service ms :membership-service db :db-context}]
+  [_ {ts :tenant-service ms :membership-service db :db-context subdomains? :subdomains?}]
   ;; Build the tenant HTTP middleware seq here, in the tenant lib, and let the
   ;; app inject it into platform's http-handler via :extra-middleware. Platform's
   ;; http-handler no longer dynamically requires the tenant lib (BOU-200) — the
@@ -268,7 +268,9 @@
     (and ts db)
     (conj (fn [handler]
             (log/info "Adding multi-tenant middleware to HTTP pipeline")
-            (tenant-mw/wrap-multi-tenant handler ts db {:require-tenant? false})))
+            (tenant-mw/wrap-multi-tenant handler ts db {:require-tenant? false
+                                                       ;; nil, unset: on (BOU-1132)
+                                                       :subdomains?     (not (false? subdomains?))})))
     ms
     (conj (fn [handler]
             (log/info "Adding tenant membership middleware to HTTP pipeline")
@@ -333,7 +335,9 @@
       ;; it, so it does not need to know this module exists.
       :wagoe/tenant-http-middleware {:tenant-service     (ig/ref :wagoe/tenant-service)
                                      :membership-service (ig/ref :wagoe/membership-service)
-                                     :db-context         (ig/ref :wagoe/db-context)}}
+                                     :db-context         (ig/ref :wagoe/db-context)
+                                     ;; false: the host names no tenant (BOU-1132)
+                                     :subdomains?        (:subdomains? settings)}}
 
      ;; :tenant-service stays named — the handler reads it directly.
      ;; :extra-middleware joins every module's middleware in the pipeline.
