@@ -342,6 +342,7 @@ adds every tenant key, and the platform's HTTP handler picks up
 ;; resources/conf/<profile>/config.edn, under :active
 :wagoe/tenant {:enabled? true}
 ;; the test profile on H2 also sets :allow-h2? true
+;; an app whose host names no tenant (acc.example.com) sets :subdomains? false
 ```
 
 ### Database Migrations

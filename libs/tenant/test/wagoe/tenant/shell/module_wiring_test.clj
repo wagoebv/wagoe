@@ -1,6 +1,6 @@
 (ns wagoe.tenant.shell.module-wiring-test
   (:require [wagoe.tenant.ports :as ports]
-            [wagoe.tenant.shell.module-wiring]
+            [wagoe.tenant.shell.module-wiring :as tenant-wiring]
             [wagoe.tenant.shell.http]
             [wagoe.tenant.shell.membership-http]
             [wagoe.tenant.shell.persistence]
@@ -126,6 +126,27 @@
                           {:tenant-service ::ts :membership-service ::ms :db-context ::db})]
       (is (= 3 (count mw)))
       (is (every? fn? mw))))
+  (testing ":subdomains? false from :wagoe/tenant: the host names no tenant (BOU-1132)"
+    (is (false? (get-in (tenant-wiring/ig-config {:subdomains? false} {})
+                        [:components :wagoe/tenant-http-middleware :subdomains?])))
+    (let [slugs   (atom [])
+          ts      (reify ports/ITenantService
+                    (get-tenant-by-slug [_ slug] (swap! slugs conj slug) nil)
+                    (get-tenant [_ _] nil)
+                    (list-tenants [_ _] [])
+                    (create-new-tenant [_ _] nil)
+                    (update-existing-tenant [_ _ _] nil)
+                    (delete-existing-tenant [_ _] nil)
+                    (suspend-tenant [_ _] nil)
+                    (activate-tenant [_ _] nil))
+          resolve (fn [subdomains?]
+                    (let [[wrap] (ig/init-key :wagoe/tenant-http-middleware
+                                              {:tenant-service ts :db-context ::db :subdomains? subdomains?})]
+                      ((wrap (constantly {:status 200})) {:server-name "acc.example.com" :uri "/" :request-method :get})))]
+      (resolve false)
+      (is (empty? @slugs))
+      (resolve nil)
+      (is (= ["acc"] @slugs) "unset: on, as before")))
   (testing "no services -> empty seq (platform pipeline gets no tenant middleware)"
     (is (empty? (ig/init-key :wagoe/tenant-http-middleware {}))))
   (testing "tenant needs db-context; membership stands alone"
