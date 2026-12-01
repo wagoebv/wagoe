@@ -27,9 +27,10 @@
   (cookie-name (:wagoe/secure-cookies? request)))
 
 (defn- header-names
-  "The cookie names in the raw Cookie header, as sent."
+  "The cookie names in the raw Cookie header, as sent. A segment without `=`
+   is a nameless cookie's value, not a name."
   [header]
-  (map #(first (str/split (str/trim %) #"=" 2)) (str/split header #";")))
+  (keep #(second (re-find #"^\s*([^=]*)=" %)) (str/split header #";")))
 
 (def ^:private ring-cookie
   "ring.middleware.cookies' own pattern (ring-core 1.15), so this counts the

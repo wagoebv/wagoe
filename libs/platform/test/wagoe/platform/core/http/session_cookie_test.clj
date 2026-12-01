@@ -29,7 +29,9 @@
                     ;; Inside a value Ring stops at a space or comma
                     "__Host-session-token=mine; a=b __Host-session-token=evil"
                     "__Host-session-token=mine; a=b,__Host-session-token=evil"
-                    "__Host-session-token=mine; a=b\"__Host-session-token=evil"]]
+                    "__Host-session-token=mine; a=b\"__Host-session-token=evil"
+                    ;; A nameless cookie's value is sent bare
+                    "__Host-session-token; a=b __Host-session-token=evil"]]
       (is (nil? (session-cookie/token (req header))) header))))
 
 (deftest ^:unit a-longer-name-that-ends-in-it-is-another-cookie
