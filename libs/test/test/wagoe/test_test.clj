@@ -49,7 +49,7 @@
       (testing "a planted session-token is no session under secure cookies (BOU-1137)"
         (let [planted (t/client sys)]
           (swap! (:cookies planted) assoc "session-token" (get @(:cookies c) "__Host-session-token"))
-          (is (not= 200 (:status (t/request planted :get "/web/admin/"))))))
+          (is (= 302 (:status (t/request planted :get "/web/admin/"))) "sent to sign in")))
       (testing "a signed-in, state-changing request carries a valid token"
         (is (= 302 (:status (t/request c :post "/web/logout"))))
         (is (not= 200 (:status (t/request c :get "/web/admin/"))) "logout did not end the session")))

@@ -732,7 +732,9 @@
         (is (false? (cookie-secure {:active {:wagoe/settings {:secure-cookies? false}}}))))
       (testing "defaults to secure when unset (fail-secure)"
         (is (true? (cookie-secure {:active {:wagoe/settings {}}})))
-        (is (true? (cookie-secure {})))))))
+        (is (true? (cookie-secure {})))
+        (is (true? (cookie-secure {:active {:wagoe/settings {:secure-cookies? nil}}}))
+            "nil: __Host- with Secure, never without (BOU-1137)")))))
 
 (deftest ^:contract ^:security login-cookie-hardening-test
   (testing "session-token cookie is HttpOnly and SameSite=Lax (XSS/CSRF hardening)"

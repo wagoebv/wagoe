@@ -31,21 +31,23 @@
   [header]
   (map #(first (str/split (str/trim %) #"=" 2)) (str/split header #";")))
 
-(defn- ring-reads-as
-  "The name Ring's parser takes from a raw `name`: its trailing run of token
-   characters, so `(__Host-session-token` reads as `__Host-session-token`."
-  [name]
-  (re-find #"[!#$%&'*+\-.0-9A-Z^_`a-z|~]+$" name))
+(def ^:private ring-cookie
+  "ring.middleware.cookies' own pattern (ring-core 1.15), so this counts the
+   pairs Ring reads, including any inside another cookie's value."
+  (let [octet "[!#$%&'()*+\\-./0-9:<=>?@A-Z\\[\\]\\^_`a-z\\{\\|\\}~]"]
+    (re-pattern (str "\\s*([!#$%&'*\\-+.0-9A-Z\\^_`a-z\\|~]+)=(\"" octet "*\"|" octet "*)\\s*[;,]?"))))
 
 (defn value
-  "The value of cookie `cookie-name`, or nil unless the Cookie header sends it
-   once, under that exact name. Ring reads `(__Host-session-token`, which a
-   sibling subdomain can set, as `__Host-session-token`, and a later pair wins
-   (BOU-1137)."
+  "The value of cookie `cookie-name`, or nil unless Ring reads it once from the
+   Cookie header and it is sent once under that exact name. Ring reads
+   `(__Host-session-token=x`, or `a=b __Host-session-token=x` (a value a sibling
+   subdomain can set), as `__Host-session-token`, and a later pair wins (BOU-1137)."
   [request cookie-name]
-  (let [header (get-in request [:headers "cookie"])]
+  (let [header (get-in request [:headers "cookie"])
+        once?  #(= 1 (count (filter #{cookie-name} %)))]
     (when (or (nil? header)
-              (= [cookie-name] (filter #(= cookie-name (ring-reads-as %)) (header-names header))))
+              (and (once? (map second (re-seq ring-cookie header)))
+                   (once? (header-names header))))
       (get-in request [:cookies cookie-name :value]))))
 
 (defn token

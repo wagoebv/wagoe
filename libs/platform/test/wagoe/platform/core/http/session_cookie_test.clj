@@ -25,7 +25,11 @@
     (doseq [header ["(__Host-session-token=evil"
                     "__Host-session-token=mine; (__Host-session-token=evil"
                     "__Host-session-token=mine;  __Host-session-token=evil"
-                    "__Host-session-token=mine; __Host-session-token=evil"]]
+                    "__Host-session-token=mine; __Host-session-token=evil"
+                    ;; Inside a value Ring stops at a space or comma
+                    "__Host-session-token=mine; a=b __Host-session-token=evil"
+                    "__Host-session-token=mine; a=b,__Host-session-token=evil"
+                    "__Host-session-token=mine; a=b\"__Host-session-token=evil"]]
       (is (nil? (session-cookie/token (req header))) header))))
 
 (deftest ^:unit a-longer-name-that-ends-in-it-is-another-cookie
@@ -33,3 +37,9 @@
   (is (= "x" (session-cookie/value {:headers {"cookie" "__Host-csrf-session=x; csrf-session=x"}
                                     :cookies {"csrf-session" {:value "x"}}}
                                    "csrf-session"))))
+
+(deftest ^:unit ^:security the-pattern-is-rings-own
+  ;; The count is only as good as the copy: a Ring upgrade that changes it shows here.
+  (require 'ring.middleware.cookies)
+  (is (= (str @(resolve 'ring.middleware.cookies/re-cookie))
+         (str @#'session-cookie/ring-cookie))))

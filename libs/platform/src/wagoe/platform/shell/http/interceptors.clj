@@ -785,7 +785,10 @@
     (let [cookie-name (pre-session-cookie csrf-config)]
       (fn [request]
         ;; In front of the router, so no reader would know the session cookie's name (BOU-1137)
-        (let [request         (session-cookie/mark request (:secure-cookies? csrf-config))
+        ;; A mark the router set stands
+        (let [request         (cond-> request
+                                (not (contains? request :wagoe/secure-cookies?))
+                                (session-cookie/mark (:secure-cookies? csrf-config)))
               method          (:request-method request)
               uri             (or (:uri request) "")
               state-changing? (contains? #{:post :put :delete :patch} method)
