@@ -81,8 +81,8 @@
       (is (some #(= "/tenants" (first %)) @captured-routes))
       (is (some #(= "/users" (first %)) @captured-routes)))
 
-    (testing "router config receives the injected extra middleware, i18n, and method override"
-      (is (= 4 (count (:middleware @captured-config))))
+    (testing "router config receives the injected extra middleware and i18n"
+      (is (= 3 (count (:middleware @captured-config))))
       (is (= {:logger ::logger
               :metrics-emitter ::metrics
               :tracer ::tracer
@@ -145,8 +145,9 @@
           (is (= mw (:middleware (mounted path))) (str path " lost its middleware"))
           (is (true? (:no-doc (mounted path))) (str path " would show up in the API docs")))))
 
-    (testing "only method override middleware is configured when tenant, membership, and i18n are absent"
-      (is (= 1 (count (:middleware @captured-config))))
+    (testing "no middleware is configured when tenant, membership, and i18n are absent"
+      ;; The _method override is gone: it never re-routed (BOU-1139).
+      (is (= 0 (count (:middleware @captured-config))))
       (is (= {:logger ::logger
               :metrics-emitter ::metrics
               :tracer ::tracer
@@ -157,20 +158,9 @@
       ;; Rate limiting is opt-in too: with no :rate-limit config block it defaults off.
       (is (false? (get-in @captured-config [:system :rate-limit :enabled?]))))
 
-    (testing "method override middleware rewrites POST requests to the requested verb"
-      (let [wrapped-handler ((first (:middleware @captured-config)) compiled-handler)]
-        (is (= {:status 200 :body {:request-method :delete
-                                   :form-params {"_method" "DELETE"}}}
-               (wrapped-handler {:request-method :post
-                                 :form-params {"_method" "DELETE"}})))
-        (doseq [[why req] {"the query string (in :params)" {:params {"_method" "PATCH"}}
-                           "a safe verb"                   {:form-params {"_method" "get"}}
-                           "a repeated field"              {:form-params {"_method" ["put" "put"]}}}]
-          (is (= :post (get-in (wrapped-handler (assoc req :request-method :post))
-                               [:body :request-method]))
-              (str "no override from " why " (BOU-1139)")))
-        (is (= {:status 200 :body {:request-method :get :client-ip nil}}
-               (handler {:request-method :get})))))))
+    (testing "the handler passes a request through"
+      (is (= {:status 200 :body {:request-method :get :client-ip nil}}
+             (handler {:request-method :get}))))))
 
 (deftest ^:security ^:unit http-handler-fails-loud-when-csrf-enabled-without-secret
   (testing "CSRF enabled with a blank secret throws at startup (fail closed, not fail open)"
@@ -593,17 +583,17 @@
 
     (testing "the new :i18n-middleware key is used as given"
       (let [mw (fn [h] h)]
-        (is (= 2 (count (:middleware (build {:i18n-middleware mw})))))))
+        (is (= 1 (count (:middleware (build {:i18n-middleware mw})))))))
 
     (testing "the legacy :i18n key still contributes middleware"
       ;; A real i18n component shape; wrap-i18n is resolved dynamically.
       (let [component {:catalogue {} :default-locale :en :dev? false}
             mws (:middleware (build {:i18n component}))]
-        (is (= 2 (count mws))
+        (is (= 1 (count mws))
             "an app passing :i18n lost its translation middleware")))
 
     (testing "neither key means no i18n middleware, and no error"
-      (is (= 1 (count (:middleware (build {}))))))))
+      (is (empty? (:middleware (build {})))))))
 
 (deftest ^:unit ^:security the-profile-reaches-the-interceptors-that-gate-on-environment
   ;; Interceptors decide what an error may say by environment, and they read it
@@ -721,8 +711,10 @@
   ;; Counted, not compared: request-middleware closes over its arguments, so
   ;; two calls give equal-length stacks of non-identical functions.
   (let [mine      (fn [h] h)
-        stack     (:middleware (router-config-for {:middleware [mine]}))
-        framework (:middleware (router-config-for {}))]
+        ;; i18n stands in for the framework's pipeline, which is empty without it.
+        with-i18n #(:middleware (router-config-from {:router % :i18n-middleware (fn [h] h)}))
+        stack     (with-i18n {:middleware [mine]})
+        framework (with-i18n {})]
     (is (= mine (last stack)))
     (is (= (inc (count framework)) (count stack))
         "the app's middleware is appended to the framework's pipeline, not substituted for it")

@@ -392,11 +392,11 @@
     (is (str/starts-with? (set-cookie false) "csrf-session=") "a __Host- cookie needs Secure")))
 
 (deftest ^:security ^:unit csrf-a-method-override-cannot-skip-the-check-test
-  ;; _method=get turned a POST into a GET before the CSRF check (BOU-1139).
+  ;; A _method=get override turned a POST into a GET before the CSRF check; the
+  ;; override never re-routed, so it is gone (BOU-1139).
   (let [handler (reitit-router/compile-routes
                  [["/web/profile/update" {:no-doc true
-                                          :post   {:handler (fn [_] {:status 200 :body "ok"})}
-                                          :delete {:handler (fn [_] {:status 200 :body "ok"})}}]]
+                                          :post {:handler (fn [_] {:status 200 :body "ok"})}}]]
                  {:swagger-enabled false
                   :middleware      (#'wagoe.platform.shell.system.wiring/request-middleware {})
                   :system          {:csrf {:enabled? true :secret csrf-secret}}})
@@ -408,8 +408,7 @@
         token   (csrf/generate-token csrf-secret csrf-session (nonce/random-bytes 16))]
     (is (= 403 (post :query "_method=get")) "in the query")
     (is (= 403 (post :form "_method=get")) "in the body")
-    (is (= 403 (post :form "_method=delete")) "a real override is still checked")
-    (is (= 200 (post :form "_method=delete" :token token)) "and passes with a token")))
+    (is (= 200 (post :form "_method=get" :token token)) "a token still passes")))
 
 (deftest ^:security ^:unit csrf-skip-interceptors-flag-test
   (testing ":skip-interceptors? routes bypass the stack (health/internal endpoints)"
