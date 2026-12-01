@@ -225,6 +225,7 @@
   ;; for :push/read or :push/write, which no ordinary user holds.
   (is (= {["/push/devices" :get]                [:self []]
           ["/push/devices" :post]               [:self []]
+          ["/push/devices" :delete]             [:self []]
           ["/push/devices/:token" :get]         [:self []]
           ["/push/devices/:token" :delete]      [:self []]
           ["/push/callback" :post]              [:public []]

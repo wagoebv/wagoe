@@ -86,9 +86,9 @@ webhooks' resolve-and-check SSRF guard: push must not depend on webhooks, and
 public push services' DNS is not the attacker's. Registration checks only
 https and the keys' shape.
 
-An endpoint has `/`, so a web device has no `Location` and the DELETE route
-cannot name it yet: the browser unsubscribes and the next push's 410 deactivates it.
-So the page must call `PushSubscription.unsubscribe()` on logout, or a shared
+An endpoint has `/`, so a web device has no `Location`; `DELETE /push/devices?token=`
+removes it, with the same owner and tenant scope as the `:token` route (BOU-1129).
+On logout the page calls it and `PushSubscription.unsubscribe()`, or a shared
 browser keeps getting the previous user's pushes.
 
 ## Protocol: IDeviceTokenStore
@@ -234,6 +234,7 @@ Built by the `:wagoe.push/route-contribution` Integrant key and contributed as `
 | `GET` | `/api/v1/push/devices` | List user's active devices |
 | `GET` | `/api/v1/push/devices/:token` | One of the user's devices, by token (the `Location` of a registration); `?app-id=` picks one when the token is under several, else 409 |
 | `DELETE` | `/api/v1/push/devices/:token` | Unregister device token |
+| `DELETE` | `/api/v1/push/devices?token=` | Unregister by query, for a Web Push endpoint |
 | `POST` | `/api/v1/push/callback` | Delivery/open analytics callback (HMAC-secured) |
 | `GET` | `/api/v1/push/stats/:notification-id` | Aggregate stats with delivery/open rates |
 

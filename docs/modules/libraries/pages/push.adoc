@@ -157,17 +157,24 @@ async function subscribeToPush(csrfToken) {
 
 Call it from a click: browsers ask permission only after a user gesture. An
 endpoint contains `/`, which a path cannot carry, so a web device gets no
-`Location` and `DELETE /push/devices/:token` cannot name it yet; call
-`sub.unsubscribe()` instead, and the next push's 410 deactivates the device.
+`Location`; `DELETE /api/v1/push/devices?token=<endpoint>` removes it.
 
-IMPORTANT: Call `PushSubscription.unsubscribe()` on logout. The device stays
-registered to the user who subscribed, so on a shared browser the next user
-would otherwise keep receiving the previous user's pushes.
+IMPORTANT: On logout, remove the device and call `PushSubscription.unsubscribe()`,
+before the session ends. The device stays registered to the user who subscribed,
+so on a shared browser the next user would otherwise keep receiving the previous
+user's pushes.
 
 [source,javascript]
 ----
 const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
-if (sub) await sub.unsubscribe();
+if (sub) {
+  await fetch('/api/v1/push/devices?token=' + encodeURIComponent(sub.endpoint), {
+    method: 'DELETE',
+    credentials: 'same-origin',
+    headers: { 'X-CSRF-Token': csrfToken },
+  });
+  await sub.unsubscribe();
+}
 ----
 
 == Reliable delivery
@@ -208,7 +215,7 @@ Two optional `:wagoe/push` keys tune the token:
 |===
 | Endpoint | Purpose
 
-| `/api/v1/push/devices` | Register and list the caller's device tokens; 409 when another tenant holds the token and app-id
+| `/api/v1/push/devices` | Register and list the caller's device tokens; 409 when another tenant holds the token and app-id. `DELETE ?token=` unregisters one, as a Web Push endpoint needs
 | `/api/v1/push/devices/:token` | Read or unregister one; a registration's `Location`. `?app-id=` picks one when a token is registered under several
 | `/api/v1/push/callback` | HMAC-secured delivery/open analytics callback (public)
 | `/api/v1/push/stats/:notification-id` | Per-notification delivery stats (`:push/read`)
