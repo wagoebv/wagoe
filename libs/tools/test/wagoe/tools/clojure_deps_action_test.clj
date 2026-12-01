@@ -52,6 +52,26 @@
           (str "key is " (version-of (:key cache))
                ", restore-keys is " (version-of (:restore-keys cache)))))))
 
+(deftest ^:unit an-alias-a-job-resolves-in-a-library-is-warmed-there
+  ;; warm-deps warmed each library's base deps only. A job running
+  ;; `clojure -M:test` inside libs/wagoe-cli then fetched that alias's tree from
+  ;; Central, and a rate-limited runner failed all five retries (BOU-1046).
+  (let [jobs      (:jobs (yaml/parse-string (slurp (ci-file))))
+        deps-step (fn [job] (filter #(str/includes? (str (:uses %)) "clojure-deps") (:steps job)))
+        warm      (:with (first (deps-step (:warm-deps jobs))))
+        warmed    (set (str/split (str (:also-warm-aliases warm)) #"\s+"))
+        in-dirs   (for [[job-name job] jobs
+                        step (deps-step job)
+                        :let [dir (get-in step [:with :working-directory])]
+                        :when (and dir (not= "." dir))
+                        alias (str/split (str (get-in step [:with :aliases])) #"\s+")
+                        :when (not= "-" alias)]
+                    [job-name dir alias])]
+    (is (seq in-dirs) "no job resolves in a library: the check would pass vacuously")
+    (doseq [[job-name dir alias] in-dirs]
+      (is (contains? warmed alias)
+          (str (name job-name) " resolves " alias " in " dir ", which warm-deps does not warm")))))
+
 (deftest ^:unit every-library-the-matrix-builds-is-warmed-first
   (testing "a library in the isolation matrix but not in warm-deps' also-warm
             resolves its own deps from Central, in 30 cells at once, with

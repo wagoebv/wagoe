@@ -19,6 +19,16 @@ inputs:
       fetched them from Central concurrently, uncached (BOU-441).
     required: false
     default: ""
+  also-warm-aliases:
+    description: >-
+      Space-separated -M alias strings to resolve in each `also-warm` directory
+      too, beside its base deps. A job that runs `clojure -M:test` inside a
+      library resolves that library's own :test alias; the root closures do not
+      hold it, so it came from Central uncached and a rate-limited runner failed
+      all five retries (BOU-1046). An alias a directory does not declare only
+      warns.
+    required: false
+    default: ""
   working-directory:
     description: >-
       Where to resolve. A job that runs its command in a library directory
@@ -78,6 +88,7 @@ runs:
     # v4: warm-deps also resolves the coverage aliases for coverage.yml (BOU-451).
     # v5: those now include kaocha-cloverage (BOU-620).
     # v7: PostgreSQL 19 binaries (BOU-1053); a restore of v6 kept 18's ~120 MB too.
+    # v8: each library's and example's own :test and :run aliases (BOU-1046).
     - name: Cache dependencies
       id: cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -85,8 +96,8 @@ runs:
         path: |
           ~/.m2/repository
           ~/.gitlibs
-        key: ${{ runner.os }}-clojure-v7-${{ hashFiles('**/deps.edn') }}
-        restore-keys: ${{ runner.os }}-clojure-v7-
+        key: ${{ runner.os }}-clojure-v8-${{ hashFiles('**/deps.edn') }}
+        restore-keys: ${{ runner.os }}-clojure-v8-
 
     # Resolve deps single-threaded BEFORE any concurrent resolution. On a cold
     # ~/.m2, tools.deps parses many JDBC-driver POMs in parallel and intermittently
@@ -127,5 +138,8 @@ runs:
             [ -f "$dir/deps.edn" ] || continue
             echo "Warming $dir"
             resolve_with_retry "$dir" "" || exit 1
+            for alias in ${{ inputs.also-warm-aliases }}; do
+              resolve_with_retry "$dir" "$alias" || exit 1
+            done
           done
         done
