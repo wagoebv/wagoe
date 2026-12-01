@@ -333,7 +333,7 @@
     (let [service (create-mock-service {:sessions {"valid-token" {:user-id (UUID/randomUUID)
                                                                   :expires-at (.plusSeconds (Instant/now) 3600)}}})
           handler (web-handlers/web-root-page-handler service {})
-          request {:cookies {"session-token" {:value "valid-token"}}}
+          request {:cookies {"__Host-session-token" {:value "valid-token"}}}
           response (handler request)]
       (is (= 302 (:status response)))
       (is (= "/web/admin/" (get-in response [:headers "Location"]))))))
@@ -713,9 +713,13 @@
           request  {:form-params {"email" "user@example.com" "password" "password123"}
                     :remote-addr "127.0.0.1"
                     :headers {"user-agent" "test-agent"}}
+          ;; The name follows the mode too: __Host- needs Secure (BOU-1137)
           cookie-secure (fn [config]
-                          (-> ((web-handlers/login-submit-handler auth-svc config) request)
-                              (get-in [:cookies "session-token" :secure])))]
+                          (let [cookies (:cookies ((web-handlers/login-submit-handler auth-svc config) request))
+                                secure  (get-in cookies ["__Host-session-token" :secure])]
+                            (if (some? secure)
+                              (and secure (not (contains? cookies "session-token")))
+                              (get-in cookies ["session-token" :secure]))))]
       ;; The shape the system actually supplies: `:wagoe/user-routes` is handed
       ;; the whole loaded config, `:active` and all. This test used to pass a
       ;; bare `{:wagoe/settings ...}` — the shape the function happened to read
@@ -741,11 +745,23 @@
                     :remote-addr "127.0.0.1"
                     :headers {"user-agent" "test-agent"}}
           cookie   (-> ((web-handlers/login-submit-handler auth-svc {}) request)
-                       (get-in [:cookies "session-token"]))]
+                       (get-in [:cookies "__Host-session-token"]))]
       (is (true? (:http-only cookie)) "HttpOnly blocks JS access to the session token")
       (is (= :lax (:same-site cookie))
           "Lax: a link from another app arrives signed in, a cross-site POST carries no session (BOU-1126)")
-      (is (= "/" (:path cookie)) "cookie scoped to the whole app"))))
+      (is (= "/" (:path cookie)) "cookie scoped to the whole app")
+      (is (not (contains? cookie :domain)) "a __Host- cookie has no Domain"))))
+
+(deftest ^:contract ^:security logout-clears-the-session-cookie-it-set
+  ;; A __Host- cookie is only replaced by one that is Secure with Path=/ (BOU-1137).
+  (let [svc    (reify ports/IUserService (logout-user [_ _] true))
+        logout (fn [secure? cookie]
+                 (:cookies ((web-handlers/logout-handler svc {:active {:wagoe/settings {:secure-cookies? secure?}}})
+                            {:wagoe/secure-cookies? secure? :cookies {cookie {:value "tok"}}})))]
+    (is (= {:value "" :max-age 0 :secure true :path "/"}
+           (select-keys (get (logout true "__Host-session-token") "__Host-session-token")
+                        [:value :max-age :secure :path])))
+    (is (contains? (logout false "session-token") "session-token") "over plain HTTP")))
 
 (defn- policy-service
   "The real UserService on in-memory repositories, with a 12-character minimum."

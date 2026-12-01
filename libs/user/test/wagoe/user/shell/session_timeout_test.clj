@@ -86,7 +86,7 @@
             token   (:session-token (sign-in svc ada))
             reauth  (web-handlers/session-reauth-handler svc {})
             request (fn [pw] {:request-method :post :uri session-core/reauth-path
-                              :user ada :cookies {"session-token" {:value token}}
+                              :user ada :cookies {"__Host-session-token" {:value token}}
                               :form-params {"reauth-password" pw} :headers {}})]
         (testing "a wrong password is refused, and the session stays"
           (let [r (reauth (request "wrong-password"))]
@@ -95,7 +95,7 @@
             (is (some? (ports/find-session-by-token sessions token)))))
         (testing "the right one: a new session in the cookie, the old one ended"
           (let [r     (reauth (request password))
-                fresh (get-in r [:cookies "session-token" :value])]
+                fresh (get-in r [:cookies "__Host-session-token" :value])]
             (is (= 204 (:status r)))
             (is (and fresh (not= token fresh)))
             (is (some? (ports/find-session-by-token sessions fresh)))
@@ -111,9 +111,9 @@
             r      ((web-handlers/session-reauth-handler svc {})
                     {:request-method :post :uri session-core/reauth-path
                      :user ada :viewing-as {:admin admin}
-                     :cookies {"session-token" {:value token}}
+                     :cookies {"__Host-session-token" {:value token}}
                      :form-params {"reauth-password" password} :headers {}})
-            fresh  (get-in r [:cookies "session-token" :value])]
+            fresh  (get-in r [:cookies "__Host-session-token" :value])]
         (is (= 204 (:status r)))
         (is (= (:id admin) (:user-id (ports/find-session-by-token sessions fresh))))
         (is (zero? (or (:failed-login-count (ports/find-user-by-id users (:id ada))) 0))
@@ -221,6 +221,6 @@
   (let [ok {:authenticated true :user {:id #uuid "00000000-0000-0000-0000-000000000001"}
             :session {:session-token "new"}}]
     (is (= (* 30 24 60 60) (get-in (reauth-with ok {:cookies {"remembered-email" {:value "a@b.c"}}})
-                                   [:cookies "session-token" :max-age])))
-    (is (nil? (get-in (reauth-with ok {}) [:cookies "session-token" :max-age])))))
+                                   [:cookies "__Host-session-token" :max-age])))
+    (is (nil? (get-in (reauth-with ok {}) [:cookies "__Host-session-token" :max-age])))))
 

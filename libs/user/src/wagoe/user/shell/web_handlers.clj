@@ -24,6 +24,7 @@
             [wagoe.platform.core.csrf :as csrf]
             [wagoe.platform.core.http.access :as access]
             [wagoe.platform.core.http.client-ip :as client-ip]
+            [wagoe.platform.core.http.session-cookie :as session-cookie]
             [wagoe.platform.shell.web.table :as web-table]
             [wagoe.user.core.authentication :as auth-core]
             [wagoe.user.core.oidc :as oidc-core]
@@ -452,6 +453,9 @@
   "How long a remembered sign-in's cookie lasts."
   (* 30 24 60 60))
 
+(defn- session-cookie-name [config]
+  (session-cookie/cookie-name (secure-cookies? config)))
+
 (defn- session-cookie
   "Lax, so a link from another site or app arrives signed in; a cross-site POST
    still carries no session, and the CSRF token stays (BOU-1126)."
@@ -547,7 +551,7 @@
                            :user-role (:role user)})
                   ;; Set session-token cookie and redirect to original URL or default
                 (-> (response/redirect return-to)
-                    (assoc-in [:cookies "session-token"]
+                    (assoc-in [:cookies (session-cookie-name config)]
                               (cond-> (session-cookie config session-token)
                                   ;; Only set max-age if remember-me is checked
                                   ;; Without max-age, cookie is a session cookie (expires when browser closes)
@@ -644,21 +648,21 @@
                          (login-context request)))]
       (cond
         (and (:authenticated result) (= (str (:id user)) (str (get-in result [:user :id]))))
-        (do (some->> (get-in request [:cookies "session-token" :value]) (user-ports/logout-user user-service))
+        (do (some->> (session-cookie/token request) (user-ports/logout-user user-service))
             {:status  204
              ;; Remembered as at sign-in, which leaves the email cookie then
-             :cookies {"session-token" (cond-> (session-cookie config (get-in result [:session :session-token]))
-                                         (get-in request [:cookies "remembered-email" :value])
-                                         (assoc :max-age remember-seconds))}})
+             :cookies {(session-cookie-name config) (cond-> (session-cookie config (get-in result [:session :session-token]))
+                                                      (get-in request [:cookies "remembered-email" :value])
+                                                      (assoc :max-age remember-seconds))}})
 
         (:requires-mfa? result) {:status 401 :headers {"X-Session-Reauth" "mfa"}}
         :else                   {:status 401 :headers {"X-Session-Reauth" "refused"}}))))
 
 (defn logout-handler
   "POST /web/logout - clear session cookie and redirect to home."
-  [user-service _config]
+  [user-service config]
   (fn [request]
-    (let [session-token (or (get-in request [:cookies "session-token" :value])
+    (let [session-token (or (session-cookie/token request)
                             (get-in request [:headers "x-session-token"]))]
       (when session-token
         (try
@@ -669,8 +673,9 @@
           (catch Exception e
             (log/error e "Error during logout"))))
       (-> (response/redirect "/")
-          (assoc :cookies {"session-token"
-                           {:value "" :max-age 0 :path "/"}})))))
+          ;; With its sign-in attributes: a __Host- cookie needs Secure to be replaced
+          (assoc :cookies {(session-cookie-name config)
+                           (assoc (session-cookie config "") :max-age 0)})))))
 
 ;; =============================================================================
 ;; Second-factor setup before signing in
@@ -799,7 +804,7 @@
   (let [location (safe-return-url return-to (landing-path config user request))]
     (-> (html-response request (user-ui/oidc-continue-page location (sign-in-opts config request)) 200
                        {"Refresh" (str "0;url=" location)})
-        (assoc-in [:cookies "session-token"] (session-cookie config (:session-token session)))
+        (assoc-in [:cookies (session-cookie-name config)] (session-cookie config (:session-token session)))
         clear-oidc-cookies)))
 
 (defn- oidc-outcome [request config result]
@@ -974,7 +979,7 @@
                                                  "Your account has been created successfully. "
                                                  "Take a moment to review your profile and set up "
                                                  "Multi-Factor Authentication for enhanced security.")})
-                    (assoc-in [:cookies "session-token"] (session-cookie config session-token))))
+                    (assoc-in [:cookies (session-cookie-name config)] (session-cookie config session-token))))
               (if (enrolment-needed? auth-result)
                 (start-enrolment config auth-result raw-return-to)
                 (response/redirect "/web/login"))))

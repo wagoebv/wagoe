@@ -83,7 +83,8 @@
                        {:request-method :post :uri uri :scheme :http :server-name "localhost" :server-port 80
                         :remote-addr "127.0.0.1"
                         :headers {"host" "localhost" "content-type" "application/x-www-form-urlencoded"
-                                  "cookie" (str "session-token=" (get @(:cookies signed-in) "session-token")
+                                  "cookie" (str (some (fn [n] (some->> (get @(:cookies signed-in) n) (str n "=")))
+                                                      ["__Host-session-token" "session-token"])
                                                 ;; The name the server set, per :secure-cookies? (BOU-1127).
                                                 (some (fn [n] (some->> (get @(:cookies page) n) (str "; " n "=")))
                                                       ["__Host-csrf-session" "csrf-session"]))}

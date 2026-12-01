@@ -50,6 +50,7 @@
             [wagoe.observability.errors.ports :as error-ports]
             [wagoe.observability.core.sql-redaction :as redaction]
             [wagoe.platform.core.csrf :as csrf]
+            [wagoe.platform.core.http.session-cookie :as session-cookie]
             [wagoe.platform.core.http.access :as access]
             [wagoe.platform.core.http.client-ip :as client-ip]
             [wagoe.platform.core.http.error-pages :as error-pages]
@@ -74,12 +75,12 @@
 
 (defn- request-session-binding
   "Raw session identifier the CSRF token is bound to: the X-Session-Token header
-   or session-token cookie value, verbatim. Token generation (form/HTMX emission)
+   or session cookie value, verbatim. Token generation (form/HTMX emission)
    and validation must use the identical value, so no decoding is applied here.
    Returns nil when no session is present (request is then not CSRF-protected)."
   [request]
   (or (get-in request [:headers "x-session-token"])
-      (get-in request [:cookies "session-token" :value])))
+      (session-cookie/token request)))
 
 (defn- header-credential-only?
   "A bearer token, or an X-Session-Token header, and no session cookie. A
@@ -89,7 +90,7 @@
   [request]
   (and (or (some-> (get-in request [:headers "authorization"]) (str/starts-with? "Bearer "))
            (some? (get-in request [:headers "x-session-token"])))
-       (nil? (get-in request [:cookies "session-token" :value]))))
+       (nil? (session-cookie/token request))))
 
 (defn- path-exempt?
   "True when uri matches any exempt pattern. A pattern ending in \"/*\" matches the

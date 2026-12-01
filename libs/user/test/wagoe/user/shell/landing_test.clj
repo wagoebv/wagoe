@@ -91,7 +91,7 @@
         handler (web-handlers/web-root-page-handler
                  svc (config {:login-redirect {:user "/web/overzicht"}}))]
     (is (= "/web/overzicht"
-           (get-in (handler {:cookies {"session-token" {:value "t"}}}) [:headers "Location"])))))
+           (get-in (handler {:cookies {"__Host-session-token" {:value "t"}}}) [:headers "Location"])))))
 
 (deftest ^:unit bad-settings-fail-boot
   (doseq [settings [{:login-redirect {:user "https://evil.example"}}
@@ -188,7 +188,7 @@
   ((web-handlers/web-root-page-handler
     (reify ports/IUserService (validate-session [_ _] session))
     (landing/prepare (config settings)))
-   {:cookies {"session-token" {:value "t"}}}))
+   {:cookies {"__Host-session-token" {:value "t"}}}))
 
 (defn- root-location [settings]
   (let [routes (:static (http/user-routes (reify ports/IUserService) nil (landing/prepare (config settings))))]

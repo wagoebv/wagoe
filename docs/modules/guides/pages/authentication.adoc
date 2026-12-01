@@ -72,7 +72,8 @@ standard shape (`{"error": {"type", "message", "correlation-id"}}`):
 
 == Protected routes
 
-Every route requires a signed-in user, by session cookie or `Authorization: Bearer`
+Every route requires a signed-in user, by session cookie (`__Host-session-token`, or
+`session-token` with `:secure-cookies? false`, so a sibling subdomain cannot plant one) or `Authorization: Bearer`
 JWT, unless its route data says `:public true`. Which permission it needs is in
 xref:authorization.adoc[Authorization].
 

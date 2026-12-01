@@ -24,7 +24,7 @@
   [method uri & {:keys [token]}]
   (cond-> {:request-method method
            :uri uri
-           :cookies {"session-token" {:value session}}}
+           :cookies {"__Host-session-token" {:value session}}}
     token (assoc :form-params {"__anti-forgery-token" token})))
 
 (defn- ok-handler

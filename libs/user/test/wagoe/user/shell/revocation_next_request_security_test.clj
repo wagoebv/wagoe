@@ -123,7 +123,7 @@
   (let [st (stores) svc (replica st)
         [user token] (sign-in! svc st)
         root (web-handlers/web-root-page-handler svc {})
-        hit  #(root {:uri "/web" :cookies {"session-token" {:value token}}})]
+        hit  #(root {:uri "/web" :cookies {"__Host-session-token" {:value token}}})]
     (is (= 302 (:status (hit))))
     (deactivate-in-store! st user)
     (is (= 200 (:status (hit))) "the landing page, not a redirect")))

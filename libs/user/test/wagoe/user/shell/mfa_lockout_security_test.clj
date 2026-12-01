@@ -70,7 +70,7 @@
     (is (some? (:lockout-until (stored f))))
     (let [resp (form-login handler (totp f))]
       (is (= 401 (:status resp)))
-      (is (nil? (get-in resp [:cookies "session-token"])) "locked: the right code is refused too"))))
+      (is (nil? (get-in resp [:cookies "__Host-session-token"])) "locked: the right code is refused too"))))
 
 (deftest ^:contract ^:security the-right-code-resets-the-count
   (let [{:keys [svc] :as f} (fixture)

@@ -228,7 +228,7 @@
   (let [response (*handler* {:request-method :get
                              :uri            (str "/workflow/instances/" (:id (new-instance)))
                              :headers        {}
-                             :cookies        {"session-token" {:value session-token}}})]
+                             :cookies        {"__Host-session-token" {:value session-token}}})]
     (is (= 200 (:status response)))))
 
 (deftest ^:unit a-permissioned-transition-is-refused-for-a-caller-without-the-role

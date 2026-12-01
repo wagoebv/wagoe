@@ -998,7 +998,10 @@
                     (wrap-asset-versions)
                     (wrap-gzip)
                     (wrap-static-resources)
-                    (wrap-cookies))]
+                    (wrap-cookies)
+                    ;; Which session cookie every reader takes (BOU-1137)
+                    (as-> h (let [secure? (get config :secure-cookies? true)]
+                              (fn [request] (h (assoc request :wagoe/secure-cookies? secure?))))))]
 
       ;; Store the Reitit router in metadata so devtools can extract route info
       ;; from the wrapped handler without needing to unwrap middleware layers.
