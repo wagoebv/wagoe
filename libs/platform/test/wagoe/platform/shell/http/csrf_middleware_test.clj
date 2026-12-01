@@ -114,21 +114,39 @@
   (testing "unauthenticated /web GET mints a pre-session cookie on the response"
     (let [handler (interceptors/wrap-csrf (ok-handler (atom [])) {:enabled? true :secret secret})
           resp    (handler {:request-method :get :uri "/web/login"})
-          cookie  (get-in resp [:cookies "csrf-session"])]
+          cookie  (get-in resp [:cookies "__Host-csrf-session"])]
       (is (= 200 (:status resp)))
       (is (string? (:value cookie)) "pre-session cookie set")
       (is (= :strict (:same-site cookie)))
       (is (true? (:http-only cookie))))))
+
+(deftest ^:security ^:unit wrap-csrf-names-the-pre-session-cookie-by-secure-cookies
+  ;; __Host-, which a sibling subdomain cannot set, needs Secure (BOU-1127).
+  (let [mint  (fn [c] (:cookies ((interceptors/wrap-csrf (ok-handler (atom [])) c)
+                                 {:request-method :get :uri "/web/login"})))
+        token (csrf/generate-token secret "pre-1" (nonce/random-bytes 16))
+        post  (fn [c name]
+                ((interceptors/wrap-csrf (ok-handler (atom [])) c)
+                 {:request-method :post :uri "/web/login"
+                  :cookies {name {:value "pre-1"}}
+                  :form-params {"__anti-forgery-token" token}}))
+        plain (assoc cfg :secure-cookies? false)]
+    (let [cookie (get (mint cfg) "__Host-csrf-session")]
+      (is (= [true "/" nil] [(:secure cookie) (:path cookie) (:domain cookie)])))
+    (is (= ["csrf-session"] (keys (mint plain))))
+    (is (= 200 (:status (post cfg "__Host-csrf-session"))))
+    (is (= 403 (:status (post cfg "csrf-session"))) "the unprefixed name no longer binds")
+    (is (= 200 (:status (post plain "csrf-session"))))))
 
 (deftest ^:security ^:unit wrap-csrf-takes-a-pre-session-token-beside-a-session
   ;; As the interceptor (BOU-1126).
   (let [handler (interceptors/wrap-csrf (ok-handler (atom [])) cfg)
         token   (csrf/generate-token secret "pre-1" (nonce/random-bytes 16))
         post    (-> (session-request :post "/web/login" :token token)
-                    (assoc-in [:cookies "csrf-session"] {:value "pre-1"})
+                    (assoc-in [:cookies "__Host-csrf-session"] {:value "pre-1"})
                     (assoc :reitit.core/match {:data {:post {:public true}}}))]
     (is (= 200 (:status (handler post))))
-    (is (= 403 (:status (handler (assoc-in post [:cookies "csrf-session" :value] "pre-2")))))
+    (is (= 403 (:status (handler (assoc-in post [:cookies "__Host-csrf-session" :value] "pre-2")))))
     (is (= 403 (:status (handler (assoc post :reitit.core/match {:data {}})))) "only on a public endpoint")))
 
 (deftest ^:security ^:unit wrap-csrf-skips-a-bearer-only-web-write

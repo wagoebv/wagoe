@@ -115,8 +115,8 @@ ties a token to one client so a forged cross-site request cannot produce a match
 
 - **Authenticated** requests bind to the session (`session-token` cookie or
   `X-Session-Token` header).
-- **Unauthenticated `/web` flows** (login, register, MFA) bind to a `csrf-session`
-  cookie (`SameSite=Strict`, `HttpOnly`) minted on the page GET and validated on POST.
+- **Unauthenticated `/web` flows** (login, register, MFA) bind to a `__Host-csrf-session`
+  cookie (`csrf-session` when `:secure-cookies?` is off; `SameSite=Strict`, `HttpOnly`) minted on the page GET and validated on POST.
   On a `:public` endpoint such a token is also accepted beside a session cookie: a
   login page opened from another site renders before the `SameSite=Lax` session
   cookie is sent (BOU-1126).
@@ -180,8 +180,9 @@ form of the interceptor (same binding model, same opt-in/exempt/safe-method rule
 ```clojure
 (require '[wagoe.platform.shell.http.interceptors :as interceptors])
 
-;; csrf-config is the same {:enabled? :secret :exempt-paths} map read from
-;; [:active :wagoe/http :security :csrf]; thread it in from system config.
+;; csrf-config is the map read from [:active :wagoe/http :security :csrf],
+;; plus :secure-cookies? from :wagoe/settings as the interceptor gets it: it names
+;; the pre-session cookie, so both layers must agree (BOU-1127).
 (def app-web-handler
   (interceptors/wrap-csrf my-web-routes-handler csrf-config))
 ```

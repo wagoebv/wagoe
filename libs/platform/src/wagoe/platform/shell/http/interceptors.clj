@@ -125,11 +125,13 @@
       submitted
       (issue-csrf-token secret binding))))
 
-(def ^:private pre-session-cookie
-  "Cookie holding the pre-session CSRF binding for unauthenticated flows (login,
-   register, MFA), where no session token exists yet. SameSite=Strict so it is not
-   sent on cross-site navigations."
-  "csrf-session")
+(defn- pre-session-cookie
+  "Name of the cookie holding the pre-session CSRF binding for unauthenticated
+   flows (login, register, MFA), where no session token exists yet. Under
+   `:secure-cookies?` (the default) it is `__Host-csrf-session`, which a sibling
+   subdomain cannot set (BOU-1127); `csrf-session` over plain HTTP in dev."
+  [{:keys [secure-cookies?] :or {secure-cookies? true}}]
+  (if secure-cookies? "__Host-csrf-session" "csrf-session"))
 
 (defn- mint-pre-session-id
   "Random opaque value used as the CSRF binding before a session exists."
@@ -159,8 +161,8 @@
   "Whether `submitted` is valid for the request's binding: the session, else the
    pre-session cookie. On a public endpoint (login, register, MFA) the
    pre-session cookie counts beside a session too: such a form rendered while
-   the session cookie stayed away posts with it (BOU-1126). Nowhere else, as a
-   sibling subdomain can plant that cookie."
+   the session cookie stayed away posts with it (BOU-1126). Nowhere else: without
+   secure cookies a sibling subdomain can plant that cookie."
   [secret request session-binding pre-cookie submitted]
   (let [bindings (if (and session-binding (not (public-route? request)))
                    [session-binding]
@@ -177,8 +179,9 @@
   "On :leave, set the pre-session cookie when :enter minted one."
   [ctx]
   (if-let [id (::pre-session-id ctx)]
-    (update-in ctx [:response :cookies] assoc pre-session-cookie
-               (pre-session-cookie-value id (get-in ctx [:system :csrf])))
+    (let [csrf-config (get-in ctx [:system :csrf])]
+      (update-in ctx [:response :cookies] assoc (pre-session-cookie csrf-config)
+                 (pre-session-cookie-value id csrf-config)))
     ctx))
 
 (defn- csrf-403
@@ -676,7 +679,7 @@
    binding so a forged cross-site request cannot produce a matching token:
    - Authenticated requests bind to the session (session-token cookie / header).
    - Unauthenticated /web flows (login, register, MFA) bind to a pre-session cookie
-     (csrf-session, SameSite=Strict) minted on the page GET. On a `:public`
+     (`__Host-csrf-session`, SameSite=Strict) minted on the page GET. On a `:public`
      endpoint a token bound to it is also accepted beside a session (BOU-1126).
 
    A state-changing request is validated (403 on failure) when CSRF is enabled, the
@@ -712,7 +715,7 @@
                       uri             (or (:uri request) "")
                       state-changing? (contains? #{:post :put :delete :patch} method)
                       session-binding (request-session-binding request)
-                      pre-cookie      (get-in request [:cookies pre-session-cookie :value])
+                      pre-cookie      (get-in request [:cookies (pre-session-cookie (:csrf system)) :value])
                       expose          (fn [ctx binding]
                                         (assoc-in ctx [:request :anti-forgery-token]
                                                   (reuse-or-issue-csrf-token secret binding request)))]
@@ -765,7 +768,7 @@
      the handler, so form hidden-fields and the page `<meta>` tag emit it without
      per-handler threading.
    - An unauthenticated /web page load mints a pre-session binding and sets the
-     `csrf-session` cookie on the response (for login/register/MFA forms).
+     `__Host-csrf-session` cookie on the response (for login/register/MFA forms).
    - Safe methods (GET/HEAD/OPTIONS) and bearer-token clients with no session
      cookie (not CSRF-vulnerable, /web included) are never blocked.
 
@@ -778,44 +781,45 @@
   ;; time (config is fixed here), so disabled deployments pay zero per-request cost.
   (if-not (and enabled? secret)
     handler
-    (fn [request]
-      (let [method          (:request-method request)
-            uri             (or (:uri request) "")
-            state-changing? (contains? #{:post :put :delete :patch} method)
-            session-binding (request-session-binding request)
-            pre-cookie      (get-in request [:cookies pre-session-cookie :value])
+    (let [cookie-name (pre-session-cookie csrf-config)]
+      (fn [request]
+        (let [method          (:request-method request)
+              uri             (or (:uri request) "")
+              state-changing? (contains? #{:post :put :delete :patch} method)
+              session-binding (request-session-binding request)
+              pre-cookie      (get-in request [:cookies cookie-name :value])
             ;; Bind *token* around the handler so any Hiccup rendered while
             ;; handling can emit it (re-using the request's still-valid token
             ;; when present, minting fresh otherwise).
-            render          (fn [bind-val]
-                              (binding [csrf/*token* (reuse-or-issue-csrf-token secret bind-val request)]
-                                (handler request)))]
-        (cond
+              render          (fn [bind-val]
+                                (binding [csrf/*token* (reuse-or-issue-csrf-token secret bind-val request)]
+                                  (handler request)))]
+          (cond
           ;; Protected: state-changing, not exempt, session-auth or /web route.
-          (csrf-checked? request state-changing? exempt-paths uri session-binding)
-          (let [submitted (csrf/extract-token request)]
-            (if (token-valid? secret request session-binding pre-cookie submitted)
+            (csrf-checked? request state-changing? exempt-paths uri session-binding)
+            (let [submitted (csrf/extract-token request)]
+              (if (token-valid? secret request session-binding pre-cookie submitted)
               ;; Valid — re-bind the just-validated token (still valid for this
               ;; binding) for any form re-rendered in the response.
-              (binding [csrf/*token* submitted]
-                (handler request))
-              csrf-reject-response))
+                (binding [csrf/*token* submitted]
+                  (handler request))
+                csrf-reject-response))
 
           ;; Authenticated safe/exempt request — issue a token for the page.
-          session-binding
-          (render session-binding)
+            session-binding
+            (render session-binding)
 
           ;; Unauthenticated /web page load — mint a pre-session binding + token and
           ;; set the cookie on the response so the login/register/MFA form carries one.
-          (and (web-route? uri) (not state-changing?))
-          (let [id   (or pre-cookie (mint-pre-session-id))
-                resp (render id)]
-            (if pre-cookie
-              resp
-              (assoc-in resp [:cookies pre-session-cookie]
-                        (pre-session-cookie-value id csrf-config))))
+            (and (web-route? uri) (not state-changing?))
+            (let [id   (or pre-cookie (mint-pre-session-id))
+                  resp (render id)]
+              (if pre-cookie
+                resp
+                (assoc-in resp [:cookies cookie-name]
+                          (pre-session-cookie-value id csrf-config))))
 
-          :else (handler request))))))
+            :else (handler request)))))))
 ;; ==============================================================================
 ;; Client IP
 ;; ==============================================================================

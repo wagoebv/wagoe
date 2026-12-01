@@ -460,7 +460,7 @@
                             :secret       (or (System/getenv "CSRF_SECRET")
                                               (System/getenv "JWT_SECRET"))
                             :exempt-paths []
-                            ;; For the csrf-session cookie (BOU-819).
+                            ;; For the pre-session cookie: Secure, and its __Host- name (BOU-819, BOU-1127).
                             :secure-cookies? (get-in config [:active :wagoe/settings :secure-cookies?] true)}
                            (get-in config [:active :wagoe/http :security :csrf]))
         ;; Fail-loud guard: an enabled CSRF interceptor with no secret cannot validate

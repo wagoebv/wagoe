@@ -51,9 +51,20 @@
       (is (thrown? clojure.lang.ExceptionInfo
                    (t/sign-in! (t/client sys) "signer@example.com" "wrong"))))))
 
+(deftest ^:integration signs-in-with-csrf-and-secure-cookies-off
+  ;; The pre-session cookie is then csrf-session, not __Host-csrf-session (BOU-1127).
+  (t/with-test-system [sys {:ig-config app/ig-config
+                            :config #(-> %
+                                         (assoc-in [:active :wagoe/http :security :csrf :enabled?] true)
+                                         (assoc-in [:active :wagoe/settings :secure-cookies?] false))}]
+    (user-ports/register-user (:wagoe/user-service sys)
+                              {:email "plain@example.com" :name "Kit" :role :user
+                               :password "Kit-Passw0rd-469!"})
+    (is (= 302 (:status (t/sign-in! (t/client sys) "plain@example.com" "Kit-Passw0rd-469!"))))))
+
 (deftest ^:integration ^:security a-login-form-opened-from-another-app-posts
   ;; From WhatsApp the login page rendered without the session cookie, so its
-  ;; token was bound to csrf-session; the same-site POST then carried the
+  ;; token was bound to the pre-session cookie; the same-site POST then carried the
   ;; session cookie and got 403 (BOU-1126).
   (t/with-test-system [sys {:ig-config app/ig-config
                             :config #(assoc-in % [:active :wagoe/http :security :csrf :enabled?] true)}]
@@ -63,15 +74,19 @@
     (let [signed-in (t/client sys)
           _         (t/sign-in! signed-in "linked@example.com" "Kit-Passw0rd-469!")
           page      (t/client sys)
+          resp      (t/request page :get "/web/login")
+          _         (is (some @(:cookies page) ["__Host-csrf-session" "csrf-session"]) "the page set a pre-session cookie")
           token     (second (re-find #"name=\"__anti-forgery-token\"[^>]*value=\"([^\"]+)\""
-                                     (:body (t/request page :get "/web/login"))))
+                                     (:body resp)))
           post      (fn [uri form]
                       ((:wagoe/http-handler sys)
                        {:request-method :post :uri uri :scheme :http :server-name "localhost" :server-port 80
                         :remote-addr "127.0.0.1"
                         :headers {"host" "localhost" "content-type" "application/x-www-form-urlencoded"
                                   "cookie" (str "session-token=" (get @(:cookies signed-in) "session-token")
-                                                "; csrf-session=" (get @(:cookies page) "csrf-session"))}
+                                                ;; The name the server set, per :secure-cookies? (BOU-1127).
+                                                (some (fn [n] (some->> (get @(:cookies page) n) (str "; " n "=")))
+                                                      ["__Host-csrf-session" "csrf-session"]))}
                         :body (java.io.ByteArrayInputStream.
                                (.getBytes (str "__anti-forgery-token=" (java.net.URLEncoder/encode ^String token "UTF-8")
                                                form)))}))]
