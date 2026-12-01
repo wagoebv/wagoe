@@ -166,13 +166,15 @@ user's pushes.
 
 [source,javascript]
 ----
-const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
-if (sub) {
-  await fetch('/api/v1/push/devices?token=' + encodeURIComponent(sub.endpoint), {
+async function unsubscribeFromPush(csrfToken) {
+  const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+  if (!sub) return;
+  const res = await fetch('/api/v1/push/devices?token=' + encodeURIComponent(sub.endpoint), {
     method: 'DELETE',
     credentials: 'same-origin',
     headers: { 'X-CSRF-Token': csrfToken },
   });
+  if (!res.ok) console.warn('push device not removed', res.status); // the next push's 410 still will
   await sub.unsubscribe();
 }
 ----

@@ -266,6 +266,7 @@
     (is (= 204 (delete! owner tenant-b {"token" endpoint})))
     (is (= [tenant-a] (rows endpoint)) "the owner in another tenant reaches nothing")
     (is (= 400 (delete! owner tenant-a {})))
+    (is (= 400 (delete! owner tenant-a {"token" " "})))
     (is (= 400 (delete! owner tenant-a {"token" [endpoint endpoint]})) "a repeated ?token=")
     (is (= 204 (delete! owner tenant-a {"token" endpoint})))
     (is (empty? (rows endpoint)))))

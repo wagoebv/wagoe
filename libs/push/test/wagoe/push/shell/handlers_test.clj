@@ -239,4 +239,5 @@
     (is (= ["/devices" "/devices/:token" "/callback" "/stats/:notification-id"]
            (map first children)))
     (is (not-any? :parameters (mapcat (comp (juxt :get :post :delete) second) children))
-        "an app's own router may not coerce with malli")))
+        "an app's own router may not coerce with malli")
+    (is (fn? (get-in (second (first children)) [:delete :handler])) "DELETE ?token= on /devices (BOU-1129)")))

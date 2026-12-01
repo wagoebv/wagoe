@@ -141,7 +141,7 @@
     ;; A repeated ?token= arrives as a vector.
     (if (and (string? token) (not (str/blank? token)))
       (unregister-device-handler deps (assoc-in request [:path-params :token] token))
-      (error-response 400 "bad-request" "Name the device with ?token="))))
+      (error-response 400 "validation-error" "Name the device with ?token="))))
 
 (defn list-devices-handler
   [{:keys [device-store]} request]
