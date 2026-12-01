@@ -426,15 +426,14 @@
      (when i18n-mw [i18n-mw])
      ;; HTML forms can only GET and POST, so a POST carrying _method=delete is
      ;; how a form issues a DELETE. Applied innermost, after the app's own.
+     ;; Only from the body and only to a write: _method=get made a POST skip the
+     ;; CSRF check (BOU-1139).
      [(fn [handler]
         (fn [request]
-          (if (= :post (:request-method request))
-            (let [method (or (get-in request [:form-params "_method"])
-                             (get-in request [:params "_method"]))]
-              (if method
-                (handler (assoc request :request-method (keyword (text/lower-case method))))
-                (handler request)))
-            (handler request))))])))
+          (let [m      (get-in request [:form-params "_method"])
+                method (when (and (= :post (:request-method request)) (string? m))
+                         (some-> (#{"put" "patch" "delete"} (text/lower-case m)) keyword))]
+            (handler (cond-> request method (assoc :request-method method))))))])))
 
 (defn- security-config
   "CSRF, rate-limit and trusted-proxy settings, and the guards that refuse to

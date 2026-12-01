@@ -163,10 +163,12 @@
                                    :form-params {"_method" "DELETE"}}}
                (wrapped-handler {:request-method :post
                                  :form-params {"_method" "DELETE"}})))
-        (is (= {:status 200 :body {:request-method :patch
-                                   :params {"_method" "PATCH"}}}
-               (wrapped-handler {:request-method :post
-                                 :params {"_method" "PATCH"}})))
+        (doseq [[why req] {"the query string (in :params)" {:params {"_method" "PATCH"}}
+                           "a safe verb"                   {:form-params {"_method" "get"}}
+                           "a repeated field"              {:form-params {"_method" ["put" "put"]}}}]
+          (is (= :post (get-in (wrapped-handler (assoc req :request-method :post))
+                               [:body :request-method]))
+              (str "no override from " why " (BOU-1139)")))
         (is (= {:status 200 :body {:request-method :get :client-ip nil}}
                (handler {:request-method :get})))))))
 
