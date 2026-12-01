@@ -164,12 +164,17 @@
   ports/IScopedTokenInvalidation
 
   (mark-device-invalid! [_ device-token platform tenant-id]
-    (database/execute-update! db
-                              (-> (h/update :push-device-tokens)
-                                  (h/set {:active false})
-                                  ;; [:= :tenant-id nil] is IS NULL: the rows of no tenant
-                                  (h/where [:= :token device-token] [:= :platform (name platform)]
-                                           [:= :tenant-id (tc/string->uuid tenant-id)])))))
+    ;; An unreadable tenant must not become nil, which names the rows of no tenant
+    (let [tenant (when (some? tenant-id)
+                   (or (tc/string->uuid tenant-id)
+                       (throw (ex-info "Push: the tenant is not a UUID"
+                                       {:type :validation-error :tenant-id tenant-id}))))]
+      (database/execute-update! db
+                                (-> (h/update :push-device-tokens)
+                                    (h/set {:active false})
+                                    ;; [:= :tenant-id nil] is IS NULL
+                                    (h/where [:= :token device-token] [:= :platform (name platform)]
+                                             [:= :tenant-id tenant]))))))
 
 ;; =============================================================================
 ;; PushAnalyticsStore

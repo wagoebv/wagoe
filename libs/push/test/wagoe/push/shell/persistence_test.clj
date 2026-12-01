@@ -78,7 +78,10 @@
     (ports/mark-device-invalid! store "same" :apns (str tenant))
     (is (= #{:fcm} (active user)) "only the platform's row")
     (ports/mark-device-invalid! store "no-tenant" :apns nil)
-    (is (empty? (active loner)) "nil names the rows of no tenant")))
+    (is (empty? (active loner)) "nil names the rows of no tenant")
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"not a UUID"
+                          (ports/mark-device-invalid! store "no-tenant" :apns "not-a-uuid"))
+        "an unreadable tenant is refused, not read as no tenant")))
 
 (deftest ^:contract duplicate-token-upserts
   (let [store   (p/->DeviceTokenStore *db*)
