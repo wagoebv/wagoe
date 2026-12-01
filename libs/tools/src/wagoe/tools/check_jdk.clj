@@ -65,10 +65,8 @@
    "docker-compose.yml"                  "the dev-tools container"
    ".github/actions/clojure-deps/action.yml"
    "every CI job that resolves deps"
-   ;; Not covered by the action above: example-smoke boots the generated app
-   ;; and sets up its own JDK. Without this entry that pin could be deleted and
-   ;; the job would silently return to the runner default.
-   ".github/workflows/ci.yml"            "the CI jobs with their own setup-java"
+   ;; example-smoke set up its own JDK in ci.yml; it uses the action since
+   ;; BOU-1046, so ci.yml pins none.
    ".github/workflows/publish.yml"       "the release build"
    "BUILD.md"                            "what a user is told to install"
    ;; The pages a newcomer actually reads. BUILD.md was in this set from the

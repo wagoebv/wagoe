@@ -60,6 +60,9 @@ echo "[1/3] wagoe new on $ENGINE"
 cd "$WORK"
 step "$WORK/new.log" "wagoe new" wagoe new my-app --skip-git
 pin_to_worktree "$WORK/my-app" "$REPO_ROOT"
+# Retried, as the CI jobs resolve: a fresh app's tree otherwise met Central's
+# rate limit unretried in `bb setup` (BOU-1046)
+"$REPO_ROOT/scripts/ci-resolve-deps.sh" "$WORK/my-app" "-M:run" || fail "resolving the app's dependencies"
 cd "$WORK/my-app"
 step "$WORK/setup.log" "bb setup --database $ENGINE" bb setup --database "$ENGINE" </dev/null
 case "$ENGINE" in

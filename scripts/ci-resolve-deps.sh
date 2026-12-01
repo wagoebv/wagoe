@@ -23,7 +23,8 @@ resolve_with_retry() {
     status=$?
     [ "$status" -eq 0 ] && return 0
     if [ "$attempt" -eq "$ATTEMPTS" ]; then
-      echo "::error::dependency resolution failed for $label in $where after $ATTEMPTS attempts"
+      # Names the usual cause, so it is not read as the tests failing (BOU-1046)
+      echo "::error::dependency resolution failed for $label in $where after $ATTEMPTS attempts. Usually Maven Central or the network: rerun the job. If this change edits a deps.edn, check the coordinate above."
       return "$status"
     fi
     delay=$((attempt * attempt * ${RESOLVE_RETRY_DELAY:-10}))
