@@ -159,6 +159,16 @@
     (is (= 201 (:status created)) (pr-str (rt/decoded created)))
     (is (= ["device-token-1"] (map :token (:devices (rt/decoded listed)))))
     (is (= "device-token-1" (:token (rt/decoded located))) "Location names a resource that answers"))
+  (testing "a Web Push endpoint, which a path cannot carry, is removed by ?token= (BOU-1129)"
+    (let [endpoint "https://fcm.googleapis.com/fcm/send/abc/def"
+          web      {:token endpoint :platform "web" :app-id "web"
+                    :keys {:p256dh (apply str (repeat 87 "A")) :auth (apply str (repeat 22 "A"))}}
+          tokens   #(set (map :token (:devices (rt/decoded (rt/call :get "/api/v1/push/devices" "" (:user callers))))))]
+      (is (= 201 (:status (rt/call :post "/api/v1/push/devices" (json/generate-string web) (:user callers)))))
+      (is (contains? (tokens) endpoint))
+      (is (= 204 (:status (rt/call :delete (str "/api/v1/push/devices?token=" (java.net.URLEncoder/encode endpoint "UTF-8"))
+                                   "" (:user callers)))))
+      (is (not (contains? (tokens) endpoint)))))
   (testing "a body the route declares is refused in the platform's shape"
     (let [r     (rt/call :post "/api/v1/push/devices" (json/generate-string {:platform "fcm"}) (:user callers))
           error (:error (rt/decoded r))]
