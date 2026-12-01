@@ -87,6 +87,9 @@
     (is (= "form" (csrf/extract-token {:form-params {"__anti-forgery-token" "form"}
                                        :headers {"x-csrf-token" "hdr"}}))))
 
+  (testing "never from :params, which carries the query string (BOU-1138)"
+    (is (nil? (csrf/extract-token {:params {:__anti-forgery-token "tok"}}))))
+
   (testing "nil when absent"
     (is (nil? (csrf/extract-token {})))
     (is (nil? (csrf/extract-token {:headers {} :form-params {}})))))

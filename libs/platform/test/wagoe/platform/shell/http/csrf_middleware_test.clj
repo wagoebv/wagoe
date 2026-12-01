@@ -66,6 +66,14 @@
       (is (= 403 (:status (handler (session-request :post "/web/profile/update"
                                                     :token "bogus.token"))))))))
 
+(deftest ^:security ^:unit wrap-csrf-refuses-a-token-in-the-url-test
+  ;; ring-defaults' wrap-keyword-params puts the query string in :params (BOU-1138).
+  (let [handler (interceptors/wrap-csrf (ok-handler (atom [])) cfg)
+        token   (valid-token)]
+    (is (= 403 (:status (handler (assoc (session-request :post "/web/profile/update")
+                                        :query-params {"__anti-forgery-token" token}
+                                        :params {:__anti-forgery-token token})))))))
+
 (deftest ^:security ^:unit wrap-csrf-binds-token-during-render-test
   (testing "csrf/*token* is bound while the handler renders a safe GET (so forms/meta emit it)"
     (let [calls   (atom [])
