@@ -25,7 +25,6 @@
      (ig/halt! system)"
   (:require [wagoe.config :as wagoe-config]
             [wagoe.core.utils.secret-keys :as secret-keys]
-            [wagoe.core.utils.text :as text]
             [wagoe.platform.shell.adapters.database.factory :as db-factory]
             [wagoe.platform.shell.database.migrations :as migrations]
             [wagoe.observability.logging.shell.adapters.no-op :as logging-no-op]
@@ -423,18 +422,7 @@
      ;; `sequential?`, not `fn?`: a var or multimethod is a middleware too.
      (mapcat #(if (or (nil? %) (sequential? %)) % [%]) module-middleware)
      (or extra-middleware [])
-     (when i18n-mw [i18n-mw])
-     ;; HTML forms can only GET and POST, so a POST carrying _method=delete is
-     ;; how a form issues a DELETE. Applied innermost, after the app's own.
-     [(fn [handler]
-        (fn [request]
-          (if (= :post (:request-method request))
-            (let [method (or (get-in request [:form-params "_method"])
-                             (get-in request [:params "_method"]))]
-              (if method
-                (handler (assoc request :request-method (keyword (text/lower-case method))))
-                (handler request)))
-            (handler request))))])))
+     (when i18n-mw [i18n-mw]))))
 
 (defn- security-config
   "CSRF, rate-limit and trusted-proxy settings, and the guards that refuse to
