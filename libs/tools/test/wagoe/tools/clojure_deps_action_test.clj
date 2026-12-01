@@ -18,15 +18,20 @@
                         (io/file cwd ".." ".." ".github" "actions" "clojure-deps" "action.yml")]))
         (throw (ex-info "clojure-deps action not found" {:cwd cwd})))))
 
-(defn- prefetch-script []
+(defn- prefetch-step []
   (->> (get-in (yaml/parse-string (slurp (action-file))) [:runs :steps])
        (filter #(str/includes? (or (:name %) "") "Prefetch"))
-       first
-       :run))
+       first))
 
 (deftest ^:unit the-prefetch-step-retries-through-the-script
   (testing "the retry is the tested script, not an untested copy in the YAML"
-    (is (str/includes? (str (prefetch-script)) "scripts/ci-resolve-deps.sh"))))
+    (let [step (prefetch-step)]
+      (is (str/includes? (str (get-in step [:env :RESOLVE_SCRIPT])) "scripts/ci-resolve-deps.sh"))
+      (is (str/includes? (str (:run step)) "\"$RESOLVE_SCRIPT\"")))))
+
+(deftest ^:unit ^:security the-prefetch-script-reads-its-inputs-from-the-environment
+  ;; ${{ inputs.x }} in a run: script is pasted in as shell (BOU-1046).
+  (is (not (str/includes? (str (:run (prefetch-step))) "${{"))))
 
 (defn- ci-file []
   (let [cwd (System/getProperty "user.dir")]
@@ -68,6 +73,15 @@
                         :when (not= "-" alias)]
                     [job-name dir alias])]
     (is (seq in-dirs) "no job resolves in a library: the check would pass vacuously")
+    (testing "and what a job warms beside its directories, warm-deps warms too"
+      (doseq [[job-name job] (dissoc jobs :warm-deps)
+              step (deps-step job)
+              alias (remove str/blank? (str/split (str (get-in step [:with :also-warm-aliases])) #"\s+"))]
+        (is (contains? warmed alias)
+            (str (name job-name) " warms " alias ", which warm-deps does not"))
+        (is (every? (set (str/split (str (:also-warm warm)) #"\s+"))
+                    (str/split (str (get-in step [:with :also-warm])) #"\s+"))
+            (str (name job-name) " warms directories warm-deps does not"))))
     (doseq [[job-name dir alias] in-dirs]
       (is (contains? warmed alias)
           (str (name job-name) " resolves " alias " in " dir ", which warm-deps does not warm")))))

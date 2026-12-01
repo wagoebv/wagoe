@@ -120,8 +120,9 @@ jobs:
           # cached behind it (BOU-441).
           also-warm: libs/* examples/*
           # The aliases jobs run inside those directories: config, wagoe-cli and
-          # wagoe-mcp test from their own; the examples run and test (BOU-1046).
-          also-warm-aliases: -M:test -M:run
+          # wagoe-mcp test from their own; the examples run, test and build an
+          # uberjar (BOU-1046).
+          also-warm-aliases: -M:test -M:run -T:build
           skip-on-hit: "true"
 
   # =============================================================================
@@ -374,9 +375,10 @@ jobs:
       - name: Setup Clojure + warm deps
         uses: ./.github/actions/clojure-deps
         with:
+          # Required by the action; the root's base deps, cheap on a hit
           aliases: "-"
           also-warm: examples/*
-          also-warm-aliases: -M:test -M:run
+          also-warm-aliases: -M:test -M:run -T:build
 
       - name: Setup bb
         uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 # 13.7.0
