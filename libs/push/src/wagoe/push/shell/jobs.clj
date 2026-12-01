@@ -39,11 +39,20 @@
   "Deactivate the token a provider rejected: on `platform` and in the tenant of
    the device it was sent to, where the store can scope it (BOU-1136)."
   [device-store platform devices {token :device-token}]
-  (log/infof "Push: marking invalid token %s" (device/token-preview token))
-  (if (satisfies? ports/IScopedTokenInvalidation device-store)
-    (ports/mark-device-invalid! device-store token platform
-                                (:tenant-id (some #(when (= token (:token %)) %) devices)))
-    (ports/mark-token-invalid! device-store token)))
+  (let [sent-to (some #(when (= token (:token %)) %) devices)]
+    (cond
+      (not (satisfies? ports/IScopedTokenInvalidation device-store))
+      (do (log/infof "Push: marking invalid token %s" (device/token-preview token))
+          (ports/mark-token-invalid! device-store token))
+
+      ;; A nil tenant would name the rows of no tenant, not this device's
+      (nil? sent-to)
+      (log/warnf "Push: rejected token %s matches no device sent to; left active"
+                 (device/token-preview token))
+
+      :else
+      (do (log/infof "Push: marking invalid token %s" (device/token-preview token))
+          (ports/mark-device-invalid! device-store token platform (:tenant-id sent-to))))))
 
 (defn- sent-event
   [notification-id result tenant-id]

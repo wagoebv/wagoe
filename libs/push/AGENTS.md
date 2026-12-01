@@ -287,7 +287,7 @@ APNs: `BadDeviceToken`/`Unregistered` → `:token-invalid`, `TooManyRequests` �
 
 Web Push, by HTTP status: `404`/`410` → `:token-invalid`, `429` → `:rate-limited`, `400`/`401`/`403`/`413` → `:permanent`.
 
-All three adapters also set `:token-invalid? true` on the result map for `:token-invalid` errors. Job handler reads this flag directly to call `mark-token-invalid!` without re-classifying.
+All three adapters also set `:token-invalid? true` on the result map for `:token-invalid` errors. Job handler reads this flag directly to call `mark-device-invalid!` (else `mark-token-invalid!`) without re-classifying.
 
 ## DB Tables
 

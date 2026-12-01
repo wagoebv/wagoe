@@ -174,7 +174,95 @@
                             :apns-provider   (mock/->MockAPNsProvider)}
                            {:notification-id :scoped-invalid :data {} :user-id user-id
                             :tenant-id tenant-id :locale :en})
+    (is (= [:apns] (map :platform (ports/get-user-devices device-store user-id))))
+    (is (= 2 (:n (jdbc/execute-one! (:datasource pt/*db*)
+                                    ["SELECT COUNT(*) AS n FROM push_device_tokens WHERE token = 'same-token'"]
+                                    {:builder-fn rs/as-unqualified-lower-maps})))
+        "deactivated, not deleted")))
+
+(def ^:private rejecting-fcm
+  (reify ports/IFCMProvider
+    (fcm-send! [_ _])
+    (fcm-validate-token [_ _])
+    (fcm-send-multicast! [_ _ tokens]
+      (mapv (fn [t] {:success? false :token-invalid? true :device-token t :platform :fcm}) tokens))))
+
+(deftest ^:integration ^:security a-broadcast-rejection-leaves-the-token-on-another-platform-active
+  (registry/register-push! {:id :scoped-bcast :title "Hi" :body "There" :channels #{:fcm}})
+  (let [device-store (p/->DeviceTokenStore pt/*db*)
+        user-id      (random-uuid)
+        tenant-id    (random-uuid)]
+    (doseq [[platform app] [[:fcm "com.android"] [:apns "com.ios"]]]
+      (ports/register-device! device-store user-id
+                              {:token "bcast-same" :platform platform :app-id app :tenant-id tenant-id}))
+    (jobs/handle-broadcast {:device-store    device-store
+                            :analytics-store (p/->PushAnalyticsStore pt/*db*)
+                            :fcm-provider    rejecting-fcm}
+                           {:notification-id :scoped-bcast :data {} :platform :fcm
+                            :tenant-id (str tenant-id) :locale :en})
     (is (= [:apns] (map :platform (ports/get-user-devices device-store user-id))))))
+
+(defn- recording-store
+  "A store of `devices` that records its invalidation calls; `scoped?` adds
+   IScopedTokenInvalidation."
+  [devices calls scoped?]
+  (let [record! #(swap! calls conj %)]
+    (if scoped?
+      (reify
+        ports/IDeviceTokenStore
+        (get-user-devices [_ _] devices)
+        (register-device! [_ _ _])
+        (unregister-device! [_ _ _])
+        (get-devices-by-platform [_ _ _] [])
+        (cleanup-stale-tokens! [_ _])
+        (mark-token-invalid! [_ t] (record! [:all t]))
+        ports/IScopedTokenInvalidation
+        (mark-device-invalid! [_ t platform tenant] (record! [:scoped t platform tenant])))
+      (reify
+        ports/IDeviceTokenStore
+        (get-user-devices [_ _] devices)
+        (register-device! [_ _ _])
+        (unregister-device! [_ _ _])
+        (get-devices-by-platform [_ _ _] [])
+        (cleanup-stale-tokens! [_ _])
+        (mark-token-invalid! [_ t] (record! [:all t]))))))
+
+(deftest ^:integration ^:security a-rejection-is-scoped-to-the-tenant-of-the-device-sent-to
+  ;; Across tenants, the job has no tenant of its own: the device's is the one (BOU-1136).
+  (registry/register-push! {:id :scoped-tenant :title "Hi" :body "There" :channels #{:fcm}})
+  (let [calls  (atom [])
+        tenant (random-uuid)
+        store  (recording-store [{:token "t" :platform :fcm :active? true :tenant-id tenant}] calls true)]
+    (jobs/handle-send-push {:device-store store :analytics-store (p/->PushAnalyticsStore pt/*db*)
+                            :fcm-provider rejecting-fcm :apns-provider (mock/->MockAPNsProvider)}
+                           {:notification-id :scoped-tenant :data {} :user-id (random-uuid)
+                            :all-tenants? true :locale :en})
+    (is (= [[:scoped "t" :fcm tenant]] @calls))))
+
+(deftest ^:integration ^:security a-rejected-token-no-device-was-sent-leaves-everything-active
+  ;; A nil tenant would hit the rows of no tenant instead (BOU-1136).
+  (registry/register-push! {:id :unmatched :title "Hi" :body "There" :channels #{:fcm}})
+  (let [calls (atom [])
+        store (recording-store [{:token "t" :platform :fcm :active? true}] calls true)
+        other (reify ports/IFCMProvider
+                (fcm-send! [_ _])
+                (fcm-validate-token [_ _])
+                (fcm-send-multicast! [_ _ tokens]
+                  (mapv (fn [_] {:success? false :token-invalid? true :device-token "other" :platform :fcm})
+                        tokens)))]
+    (jobs/handle-send-push {:device-store store :analytics-store (p/->PushAnalyticsStore pt/*db*)
+                            :fcm-provider other :apns-provider (mock/->MockAPNsProvider)}
+                           {:notification-id :unmatched :data {} :user-id (random-uuid) :locale :en})
+    (is (empty? @calls))))
+
+(deftest ^:integration a-store-without-scoped-invalidation-keeps-the-old-call
+  (registry/register-push! {:id :unscoped :title "Hi" :body "There" :channels #{:fcm}})
+  (let [calls (atom [])
+        store (recording-store [{:token "t" :platform :fcm :active? true}] calls false)]
+    (jobs/handle-send-push {:device-store store :analytics-store (p/->PushAnalyticsStore pt/*db*)
+                            :fcm-provider rejecting-fcm :apns-provider (mock/->MockAPNsProvider)}
+                           {:notification-id :unscoped :data {} :user-id (random-uuid) :locale :en})
+    (is (= [[:all "t"]] @calls))))
 
 ;; --- callback round trip ---
 

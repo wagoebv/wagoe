@@ -169,7 +169,7 @@
                                   (h/set {:active false})
                                   ;; [:= :tenant-id nil] is IS NULL: the rows of no tenant
                                   (h/where [:= :token device-token] [:= :platform (name platform)]
-                                           [:= :tenant-id (some-> tenant-id tc/string->uuid)])))))
+                                           [:= :tenant-id (tc/string->uuid tenant-id)])))))
 
 ;; =============================================================================
 ;; PushAnalyticsStore
