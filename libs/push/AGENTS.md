@@ -108,11 +108,15 @@ browser keeps getting the previous user's pushes.
 ;; opts: {:limit n :after-id id}, ordered by id; limit capped at 1000. Keyset paging for broadcast
 
 (mark-token-invalid! [this device-token])
-;; Sets active=false by token (cross-user — token is globally unique)
+;; Sets active=false by token, on every platform and in every tenant
 
 (cleanup-stale-tokens! [this max-age-days])
 ;; DELETE WHERE active=false AND last_used_at < cutoff
 ```
+
+`IScopedTokenInvalidation` (optional, BOU-1136): `(mark-device-invalid! [this device-token platform tenant-id])`
+sets active=false only on that platform in that tenant (nil: rows of no tenant). Jobs use it when the
+store implements it, with the tenant of the device sent to, and fall back to `mark-token-invalid!`.
 
 ## Protocol: IPushAnalyticsStore
 
@@ -217,7 +221,7 @@ Two job types registered under `:wagoe.push/job-handlers`:
 2. `get-user-devices` → filter `:active? true` → group by platform
 3. `build-notification` (locale fallback → template render)
 4. Per platform group: `deliver-each!`, one payload per device, with a `:callback-secret`; `deliver-to-platform!` without
-5. `record-send!` per result; `mark-token-invalid!` when `:token-invalid?` is true
+5. `record-send!` per result; `mark-device-invalid!` (else `mark-token-invalid!`) when `:token-invalid?` is true
 
 **`:push/broadcast`** args: `{:notification-id kw :data map :platform kw :app-id str :locale kw}`
 1. Pages `get-devices-by-platform` by id (`:after-id`), page-size 500
@@ -283,7 +287,7 @@ APNs: `BadDeviceToken`/`Unregistered` → `:token-invalid`, `TooManyRequests` �
 
 Web Push, by HTTP status: `404`/`410` → `:token-invalid`, `429` → `:rate-limited`, `400`/`401`/`403`/`413` → `:permanent`.
 
-All three adapters also set `:token-invalid? true` on the result map for `:token-invalid` errors. Job handler reads this flag directly to call `mark-token-invalid!` without re-classifying.
+All three adapters also set `:token-invalid? true` on the result map for `:token-invalid` errors. Job handler reads this flag directly to call `mark-device-invalid!` (else `mark-token-invalid!`) without re-classifying.
 
 ## DB Tables
 
