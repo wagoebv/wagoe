@@ -351,6 +351,21 @@
                  (req :post "/api/v1/things"))]
         (is (= 200 (:status api)))))))
 
+(deftest ^:security ^:unit csrf-token-in-the-url-is-refused-test
+  ;; A URL leaks through Referer, history and access logs (BOU-1138). Reitit's
+  ;; :params has string keys, so this path was never open; it guards a regression.
+  ;; csrf-middleware-test covers the keywordized :params that was.
+  (let [handler (compile-web-handler ["/web/profile/update"
+                                      {:no-doc true
+                                       :post {:handler (fn [_] {:status 200 :body "ok"})}}])
+        token   (csrf/generate-token csrf-secret csrf-session (nonce/random-bytes 16))
+        post    (fn [m] (handler (merge-with merge (req :post "/web/profile/update" :session? true) m)))]
+    (is (= 403 (:status (post {:query-string (str "__anti-forgery-token=" token)}))))
+    (is (= 200 (:status (post {:headers {"content-type" "application/x-www-form-urlencoded"}
+                               :body    (java.io.ByteArrayInputStream.
+                                         (.getBytes (str "__anti-forgery-token=" token) "UTF-8"))})))
+        "the same token as a form field passes")))
+
 (deftest ^:security ^:unit csrf-session-cookie-follows-secure-cookies-test
   ;; It went out without Secure even behind HTTPS with :secure-cookies? true (BOU-819).
   (let [security-config #'wagoe.platform.shell.system.wiring/security-config
