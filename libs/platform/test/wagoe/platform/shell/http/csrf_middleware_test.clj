@@ -146,6 +146,18 @@
     (is (= 403 (:status (post cfg "csrf-session"))) "the unprefixed name no longer binds")
     (is (= 200 (:status (post plain "csrf-session"))))))
 
+(deftest ^:security ^:unit wrap-csrf-follows-secure-cookies-for-the-session-cookie
+  ;; In front of the router no request is marked; wrap-csrf marks it (BOU-1137).
+  (let [calls (atom [])
+        post  (fn [c cookie]
+                (:status ((interceptors/wrap-csrf (ok-handler calls) c)
+                          {:request-method :post :uri "/web/profile/update"
+                           :cookies {cookie {:value session}}
+                           :form-params {"__anti-forgery-token" (valid-token)}})))]
+    (is (= 200 (post (assoc cfg :secure-cookies? false) "session-token")) "dev over plain HTTP")
+    (is (= 200 (post cfg "__Host-session-token")))
+    (is (= 403 (post cfg "session-token")) "a planted unprefixed cookie is no session")))
+
 (deftest ^:security ^:unit wrap-csrf-takes-a-pre-session-token-beside-a-session
   ;; As the interceptor (BOU-1126).
   (let [handler (interceptors/wrap-csrf (ok-handler (atom [])) cfg)

@@ -69,7 +69,8 @@
    straight off it missed every time, so the fail-secure default won even where
    the dev profile said false (BOU-477)."
   [config]
-  (get (wagoe-config/app-config config) :secure-cookies? true))
+  ;; Only false is off: nil must not give __Host- without Secure (BOU-1137)
+  (not (false? (get (wagoe-config/app-config config) :secure-cookies?))))
 
 (defn- safe-return-url
   "Validate and sanitize return URL to prevent open redirect attacks.

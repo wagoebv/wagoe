@@ -329,15 +329,18 @@
   ;; __Host-session-token unless :secure-cookies? is false (BOU-1137).
   (let [route   ["/web/profile/update" {:no-doc true :post {:handler (fn [_] {:status 200 :body "ok"})}}]
         token   (csrf/generate-token csrf-secret csrf-session (nonce/random-bytes 16))
-        planted (fn [secure?]
+        planted (fn [secure? & [cookie]]
                   (let [handler (reitit-router/compile-routes
                                  [route] {:swagger-enabled false :secure-cookies? secure?
                                           :system {:csrf {:enabled? true :secret csrf-secret}}})]
                     (:status (handler {:request-method :post :uri "/web/profile/update"
-                                       :headers {"cookie" (str "session-token=" csrf-session)
+                                       :headers {"cookie" (str (or cookie "session-token") "=" csrf-session)
                                                  "x-csrf-token" token}}))))]
     (is (= 403 (planted true)) "no session, so the session-bound token does not pass")
-    (is (= 200 (planted false)) "the plain name is the session over plain HTTP")))
+    (is (= 200 (planted false)) "the plain name is the session over plain HTTP")
+    (is (= 200 (planted true "__Host-session-token")) "the prefixed name is")
+    (is (= 403 (planted true "(__Host-session-token"))
+        "a name Ring reads as the prefixed one, which a sibling subdomain can set")))
 
 (deftest ^:security ^:unit csrf-runs-on-web-routes-through-router-test
   (let [web-route ["/web/profile/update"

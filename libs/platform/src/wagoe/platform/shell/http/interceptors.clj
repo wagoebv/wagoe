@@ -716,7 +716,7 @@
                       uri             (or (:uri request) "")
                       state-changing? (contains? #{:post :put :delete :patch} method)
                       session-binding (request-session-binding request)
-                      pre-cookie      (get-in request [:cookies (pre-session-cookie (:csrf system)) :value])
+                      pre-cookie      (session-cookie/value request (pre-session-cookie (:csrf system)))
                       expose          (fn [ctx binding]
                                         (assoc-in ctx [:request :anti-forgery-token]
                                                   (reuse-or-issue-csrf-token secret binding request)))]
@@ -784,11 +784,13 @@
     handler
     (let [cookie-name (pre-session-cookie csrf-config)]
       (fn [request]
-        (let [method          (:request-method request)
+        ;; In front of the router, so no reader would know the session cookie's name (BOU-1137)
+        (let [request         (session-cookie/mark request (:secure-cookies? csrf-config))
+              method          (:request-method request)
               uri             (or (:uri request) "")
               state-changing? (contains? #{:post :put :delete :patch} method)
               session-binding (request-session-binding request)
-              pre-cookie      (get-in request [:cookies cookie-name :value])
+              pre-cookie      (session-cookie/value request cookie-name)
             ;; Bind *token* around the handler so any Hiccup rendered while
             ;; handling can emit it (re-using the request's still-valid token
             ;; when present, minting fresh otherwise).

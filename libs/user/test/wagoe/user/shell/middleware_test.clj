@@ -14,6 +14,11 @@
            (sut/extract-session-token
             {:cookies {"__Host-session-token" {:value "abc%2Fdef%3D%3D"}}}))))
 
+  (testing "only the name for the mode: a sibling subdomain can plant session-token (BOU-1137)"
+    (is (nil? (sut/extract-session-token {:cookies {"session-token" {:value "planted"}}})))
+    (is (= "plain" (sut/extract-session-token {:wagoe/secure-cookies? false
+                                               :cookies {"session-token" {:value "plain"}}}))))
+
   (testing "decodes percent-encoded session token from header"
     (is (= "abc/def=="
            (sut/extract-session-token

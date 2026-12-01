@@ -758,10 +758,10 @@
         logout (fn [secure? cookie]
                  (:cookies ((web-handlers/logout-handler svc {:active {:wagoe/settings {:secure-cookies? secure?}}})
                             {:wagoe/secure-cookies? secure? :cookies {cookie {:value "tok"}}})))]
-    (is (= {:value "" :max-age 0 :secure true :path "/"}
-           (select-keys (get (logout true "__Host-session-token") "__Host-session-token")
-                        [:value :max-age :secure :path])))
-    (is (contains? (logout false "session-token") "session-token") "over plain HTTP")))
+    (doseq [[secure? cookie] [[true "__Host-session-token"] [false "session-token"]]]
+      (is (= {:value "" :max-age 0 :secure secure? :path "/"}
+             (select-keys (get (logout secure? cookie) cookie) [:value :max-age :secure :path]))
+          cookie))))
 
 (defn- policy-service
   "The real UserService on in-memory repositories, with a 12-character minimum."
