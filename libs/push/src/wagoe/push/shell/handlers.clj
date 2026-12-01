@@ -133,6 +133,16 @@
           (= (count reached) (count devices)) (everywhere)
           :else (error-response 409 "conflict" "The token is registered in another tenant too"))))))
 
+(defn unregister-device-by-query-handler
+  "`unregister-device-handler` for a token in `?token=`: a Web Push device's
+   token is its endpoint, whose `/` a path cannot carry (BOU-1129)."
+  [deps request]
+  (let [token (get-in request [:query-params "token"])]
+    ;; A repeated ?token= arrives as a vector.
+    (if (and (string? token) (not (str/blank? token)))
+      (unregister-device-handler deps (assoc-in request [:path-params :token] token))
+      (error-response 400 "validation-error" "Name the device with ?token="))))
+
 (defn list-devices-handler
   [{:keys [device-store]} request]
   (let [user-id (get-in request [:user :id])
@@ -188,7 +198,10 @@
     [["/push/devices" {:authorization :self
                        :post {:handler    (partial register-device-handler deps)
                               :parameters {:body schema/DeviceRegistration}}
-                       :get  {:handler (partial list-devices-handler deps)}}]
+                       :get  {:handler (partial list-devices-handler deps)}
+                       :delete {:handler (partial unregister-device-by-query-handler deps)
+                                :openapi {:parameters [{:name "token" :in "query" :required true
+                                                        :schema {:type "string"}}]}}}]
      ["/push/devices/:token" {:authorization :self
                               :openapi {:parameters [{:name "token" :in "path" :required true
                                                       :schema {:type "string"}}]}

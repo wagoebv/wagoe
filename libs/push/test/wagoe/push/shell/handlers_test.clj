@@ -225,6 +225,7 @@
   ;; for :push/read or :push/write, which no ordinary user holds.
   (is (= {["/push/devices" :get]                [:self []]
           ["/push/devices" :post]               [:self []]
+          ["/push/devices" :delete]             [:self []]
           ["/push/devices/:token" :get]         [:self []]
           ["/push/devices/:token" :delete]      [:self []]
           ["/push/callback" :post]              [:public []]
@@ -238,4 +239,5 @@
     (is (= ["/devices" "/devices/:token" "/callback" "/stats/:notification-id"]
            (map first children)))
     (is (not-any? :parameters (mapcat (comp (juxt :get :post :delete) second) children))
-        "an app's own router may not coerce with malli")))
+        "an app's own router may not coerce with malli")
+    (is (fn? (get-in (second (first children)) [:delete :handler])) "DELETE ?token= on /devices (BOU-1129)")))

@@ -250,3 +250,23 @@
       (is (= 1 (:opened (ports/get-push-stats analytics :tenant-test {:tenant-id tenant-a}))))
       (is (= 0 (:opened (ports/get-push-stats analytics :tenant-test {:tenant-id tenant-b}))))
       (is (= 1 (:opened (ports/get-push-stats analytics :tenant-test {:tenant-id nil})))))))
+
+(deftest ^:integration ^:security a-web-endpoint-is-removed-by-query-only-by-its-owner-in-reach
+  ;; An endpoint has `/`, so ?token= names it (BOU-1129).
+  (let [store    (p/->DeviceTokenStore pt/*db*)
+        endpoint "https://fcm.googleapis.com/fcm/send/abc/def"
+        owner    (random-uuid)
+        delete!  (fn [user tenant query]
+                   (:status (handlers/unregister-device-by-query-handler
+                             (handlers/with-capabilities {:device-store store})
+                             (assoc (in-tenant user tenant) :query-params query))))]
+    (register! store owner endpoint tenant-a)
+    (is (= 204 (delete! (random-uuid) tenant-a {"token" endpoint})) "another user: answered, as for a token it lacks")
+    (is (= [tenant-a] (rows endpoint)) "and the owner's device is kept")
+    (is (= 204 (delete! owner tenant-b {"token" endpoint})))
+    (is (= [tenant-a] (rows endpoint)) "the owner in another tenant reaches nothing")
+    (is (= 400 (delete! owner tenant-a {})))
+    (is (= 400 (delete! owner tenant-a {"token" " "})))
+    (is (= 400 (delete! owner tenant-a {"token" [endpoint endpoint]})) "a repeated ?token=")
+    (is (= 204 (delete! owner tenant-a {"token" endpoint})))
+    (is (empty? (rows endpoint)))))
