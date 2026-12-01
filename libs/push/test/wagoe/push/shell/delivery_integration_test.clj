@@ -153,6 +153,29 @@
       (is (log-test/logged? 'wagoe.push.shell.jobs :info #"marking invalid token fcm-se…"))
       (is (not-any? #(str/includes? (str (:message %)) "TOKENBODY") (log-test/the-log))))))
 
+(deftest ^:integration ^:security a-rejection-leaves-the-token-on-another-platform-active
+  ;; An FCM rejection deactivated the APNs row with the same token (BOU-1136).
+  (registry/register-push! {:id :scoped-invalid :title "Hi" :body "There" :channels #{:fcm :apns}})
+  (let [device-store (p/->DeviceTokenStore pt/*db*)
+        user-id      (random-uuid)
+        tenant-id    (random-uuid)
+        rejecting    (reify ports/IFCMProvider
+                       (fcm-send! [_ _])
+                       (fcm-validate-token [_ _])
+                       (fcm-send-multicast! [_ _ tokens]
+                         (mapv (fn [t] {:success? false :token-invalid? true :device-token t :platform :fcm})
+                               tokens)))]
+    (doseq [[platform app] [[:fcm "com.android"] [:apns "com.ios"]]]
+      (ports/register-device! device-store user-id
+                              {:token "same-token" :platform platform :app-id app :tenant-id tenant-id}))
+    (jobs/handle-send-push {:device-store    device-store
+                            :analytics-store (p/->PushAnalyticsStore pt/*db*)
+                            :fcm-provider    rejecting
+                            :apns-provider   (mock/->MockAPNsProvider)}
+                           {:notification-id :scoped-invalid :data {} :user-id user-id
+                            :tenant-id tenant-id :locale :en})
+    (is (= [:apns] (map :platform (ports/get-user-devices device-store user-id))))))
+
 ;; --- callback round trip ---
 
 (deftest ^:integration a-sent-push-carries-the-token-its-callback-needs

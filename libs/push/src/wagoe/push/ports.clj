@@ -77,6 +77,14 @@
     "Remove the user's registrations of the token in the tenant, active or
      not; a nil tenant-id names no tenant's."))
 
+(defprotocol IScopedTokenInvalidation
+  "Optional beside IDeviceTokenStore: one provider's rejection, where
+   `mark-token-invalid!` deactivates the token on every platform and in every
+   tenant (BOU-1136)."
+  (mark-device-invalid! [this device-token platform tenant-id]
+    "Deactivate the token's rows on `platform` in `tenant-id`; a nil tenant-id
+     means the rows of no tenant."))
+
 ;; ===== Analytics =====
 
 (defprotocol IPushAnalyticsStore

@@ -35,6 +35,16 @@
             sends
             (service/deliver-each! deps platform sends)))))
 
+(defn- invalidate!
+  "Deactivate the token a provider rejected: on `platform` and in the tenant of
+   the device it was sent to, where the store can scope it (BOU-1136)."
+  [device-store platform devices {token :device-token}]
+  (log/infof "Push: marking invalid token %s" (device/token-preview token))
+  (if (satisfies? ports/IScopedTokenInvalidation device-store)
+    (ports/mark-device-invalid! device-store token platform
+                                (:tenant-id (some #(when (= token (:token %)) %) devices)))
+    (ports/mark-token-invalid! device-store token)))
+
 (defn- sent-event
   [notification-id result tenant-id]
   (-> (delivery/result->analytics-event notification-id result (java.util.Date.))
@@ -60,8 +70,7 @@
             (ports/record-send! analytics-store
                                 (assoc (sent-event notification-id result tenant-id) :user-id user-id))
             (when (:token-invalid? result)
-              (log/infof "Push: marking invalid token %s" (device/token-preview (:device-token result)))
-              (ports/mark-token-invalid! device-store (:device-token result))))))
+              (invalidate! device-store platform platform-devices result)))))
       ;; nil read as a failure: the worker retried, and so sent it again (BOU-987)
       {:success? true})))
 
@@ -91,7 +100,7 @@
             (doseq [result results]
               (ports/record-send! (:analytics-store deps) (sent-event notification-id result tenant-id))
               (when (:token-invalid? result)
-                (ports/mark-token-invalid! device-store (:device-token result)))))
+                (invalidate! device-store platform in-tenant result))))
           (when (= broadcast-page-size (count devices))
             (recur (:id (peek devices)))))))
     {:success? true}))

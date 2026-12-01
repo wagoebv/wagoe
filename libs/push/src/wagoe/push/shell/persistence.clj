@@ -159,7 +159,17 @@
     (database/execute-update! db
                               (-> (h/delete-from :push-device-tokens)
                                   (h/where [:= :user-id user-id] [:= :token device-token]
-                                           [:= :tenant-id (tc/string->uuid tenant-id)])))))
+                                           [:= :tenant-id (tc/string->uuid tenant-id)]))))
+
+  ports/IScopedTokenInvalidation
+
+  (mark-device-invalid! [_ device-token platform tenant-id]
+    (database/execute-update! db
+                              (-> (h/update :push-device-tokens)
+                                  (h/set {:active false})
+                                  ;; [:= :tenant-id nil] is IS NULL: the rows of no tenant
+                                  (h/where [:= :token device-token] [:= :platform (name platform)]
+                                           [:= :tenant-id (some-> tenant-id tc/string->uuid)])))))
 
 ;; =============================================================================
 ;; PushAnalyticsStore

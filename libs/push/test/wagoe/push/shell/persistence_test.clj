@@ -62,6 +62,24 @@
       (is (= 1 (count devices)))
       (is (= "valid-token" (:token (first devices)))))))
 
+(deftest ^:contract ^:security mark-device-invalid-keeps-to-its-platform-and-tenant
+  ;; mark-token-invalid! deactivates the token everywhere (BOU-1136).
+  (let [store  (p/->DeviceTokenStore *db*)
+        user   (random-uuid)
+        tenant (random-uuid)
+        loner  (random-uuid)
+        active #(set (map :platform (ports/get-user-devices store %)))]
+    (doseq [[platform app] [[:fcm "com.android"] [:apns "com.ios"]]]
+      (ports/register-device! store user {:token "same" :platform platform :app-id app :tenant-id tenant}))
+    (ports/register-device! store loner {:token "no-tenant" :platform :apns :app-id "com.ios"})
+    (ports/mark-device-invalid! store "same" :apns (random-uuid))
+    (ports/mark-device-invalid! store "same" :apns nil)
+    (is (= #{:fcm :apns} (active user)) "another tenant's or no tenant's rejection")
+    (ports/mark-device-invalid! store "same" :apns (str tenant))
+    (is (= #{:fcm} (active user)) "only the platform's row")
+    (ports/mark-device-invalid! store "no-tenant" :apns nil)
+    (is (empty? (active loner)) "nil names the rows of no tenant")))
+
 (deftest ^:contract duplicate-token-upserts
   (let [store   (p/->DeviceTokenStore *db*)
         user-id (random-uuid)]
