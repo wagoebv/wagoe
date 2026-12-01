@@ -352,7 +352,9 @@
         (is (= 200 (:status api)))))))
 
 (deftest ^:security ^:unit csrf-token-in-the-url-is-refused-test
-  ;; A URL leaks through Referer, history and access logs (BOU-1138).
+  ;; A URL leaks through Referer, history and access logs (BOU-1138). Reitit's
+  ;; :params has string keys, so this path was never open; it guards a regression.
+  ;; csrf-middleware-test covers the keywordized :params that was.
   (let [handler (compile-web-handler ["/web/profile/update"
                                       {:no-doc true
                                        :post {:handler (fn [_] {:status 200 :body "ok"})}}])
