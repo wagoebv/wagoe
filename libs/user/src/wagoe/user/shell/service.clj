@@ -691,7 +691,9 @@
      {:user-entity user-entity
       :user-id (:id user-entity)}
      (fn [{:keys [params]}]
-       (let [input (user-core/normalize-role (:user-entity params))
+       (let [input (cond-> (user-core/normalize-role (:user-entity params))
+                     ;; As stored, so a change of case only is no email change (BOU-1064)
+                     (string? (:email (:user-entity params))) (update :email user-core/normalize-email))
              ;; Get old user data for audit trail (before update)
              old-user (.find-user-by-id user-repository (:id input))
              ;; Without a bound actor, "system": not the user, or a

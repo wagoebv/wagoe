@@ -4,6 +4,7 @@
    email and password both open, choosing only among those."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [clojure.tools.logging.test :as log-test]
             [support.test-db :as test-db]
             [wagoe.platform.database :as db]
             [wagoe.user.ports :as ports]
@@ -268,21 +269,54 @@
     (is (= (:id bob) (:id (ports/find-user-by-email repo "BOB@example.COM"))))
     (is (= (:id bob) (:id (ports/find-user-by-tenant-and-email repo tenant-a "BOB@EXAMPLE.COM"))))
     (is (= [(:id bob)] (map :id (ports/find-users-by-email repo "Bob@Example.com"))))
-    (is (some? (thrown-type #(register! svc "bob@EXAMPLE.com" pw-b tenant-a)))
+    (is (:authenticated (sign-in svc "BOB@EXAMPLE.COM" pw-a)) "signs in under any case")
+    (is (:authenticated (sign-in svc "Bob@Example.com" pw-a tenant-a)) "and in its tenant")
+    (is (= :user-exists (thrown-type #(register! svc "bob@EXAMPLE.com" pw-b tenant-a)))
         "a second account in the tenant under another case is refused")))
 
+(deftest ^:integration an-update-stores-the-email-as-it-is-looked-up
+  (let [svc  (user-service)
+        carl (register! svc "carl@example.com" pw-a tenant-a)
+        _    (register! svc "taken@example.com" pw-b tenant-a)
+        stored #(:email (ports/find-user-by-id (persistence/create-user-repository *ctx*) (:id carl)))]
+    (ports/update-user-profile svc {:id (:id carl) :email "  Carl@EXAMPLE.com "})
+    (is (= "carl@example.com" (stored)) "a change of case only is accepted and stored lower-cased")
+    (is (= :conflict (thrown-type #(ports/update-user-profile svc {:id (:id carl) :email "TAKEN@example.com"})))
+        "another account's email under another case is taken")
+    (ports/update-user-profile svc {:id (:id carl) :email " Carl.New@Example.com"})
+    (is (= "carl.new@example.com" (stored)))))
+
 (deftest ^:integration existing-emails-are-lower-cased-unless-that-merges-two-accounts
-  (let [svc     (user-service)
-        put!    (fn [user email] (db/execute-update! *ctx* {:update :auth_users :set {:email email}
-                                                            :where [:= :id (str (:id user))]}))
-        email   (fn [user] (:email (db/execute-one! *ctx* {:select [:email] :from [:auth_users]
-                                                           :where [:= :id (str (:id user))]})))
-        carol   (register! svc "carol@example.com" pw-a tenant-a)
-        dan     (register! svc "dan@example.com" pw-a tenant-a)
-        dan-two (register! svc "dan2@example.com" pw-a tenant-a)]
+  (let [svc    (user-service)
+        repo   (persistence/create-user-repository *ctx*)
+        put!   (fn [user email] (db/execute-update! *ctx* {:update :auth_users :set {:email email}
+                                                           :where [:= :id (str (:id user))]}))
+        email  (fn [user] (:email (db/execute-one! *ctx* {:select [:email] :from [:auth_users]
+                                                          :where [:= :id (str (:id user))]})))
+        reg    #(register! svc % pw-a tenant-a)
+        carol  (reg "carol@example.com")
+        dan    (reg "dan@example.com")
+        dan-2  (reg "dan2@example.com")
+        eve    (reg "eve@example.com")
+        eve-2  (reg "eve2@example.com")
+        frank  (reg "frank@example.com")
+        frank-2 (reg "frank2@example.com")]
     (put! carol "Carol@Example.com")
-    (put! dan-two "Dan@Example.com")
-    (persistence/lower-case-emails! *ctx*)
-    (is (= "carol@example.com" (email carol)))
-    (is (= "dan@example.com" (email dan)))
-    (is (= "Dan@Example.com" (email dan-two)) "left for the operator: it would merge two accounts")))
+    (put! dan-2 "Dan@Example.com")
+    (put! eve "Eve@Example.com")
+    (put! eve-2 "EVE@example.com")
+    (ports/soft-delete-user repo (:id frank))
+    (put! frank-2 "Frank@Example.com")
+    (log-test/with-log
+      (persistence/lower-case-emails! *ctx*)
+      (is (= "carol@example.com" (email carol)) "alone under its address: lower-cased")
+      (is (= ["dan@example.com" "Dan@Example.com"] [(email dan) (email dan-2)])
+          "it would share an address with another account")
+      (is (= ["Eve@Example.com" "EVE@example.com"] [(email eve) (email eve-2)])
+          "neither variant wins: row order must not pick the account")
+      (is (= "Frank@Example.com" (email frank-2)) "a deleted account holds the address")
+      (let [warning (str (some #(when (= :warn (:level %)) (:message %)) (log-test/the-log)))]
+        (doseq [u [dan dan-2 eve eve-2 frank-2]]
+          (is (str/includes? warning (str (:id u))) "named for the operator"))
+        (is (str/includes? warning (str (:id frank) " (deleted)")))
+        (is (not (str/includes? warning (str (:id carol)))))))))

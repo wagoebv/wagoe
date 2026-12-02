@@ -245,31 +245,28 @@
 
 (defn lower-case-emails!
   "Store every email as `normalize-email` makes it, so a lookup by email
-   ignores case (BOU-1064). An account whose email would then equal another
-   one of its tenant is left as it is and named in a warning: merging two
-   accounts is the operator's decision, not a migration's."
+   ignores case (BOU-1064). Only an account alone in its tenant under that
+   address changes. Where two would then share it, every one keeps its email
+   and a warning names them: merging accounts, or purging a deleted one that
+   holds the address, is the operator's decision, not a migration's."
   [ctx]
-  ;; ponytail: reads the mixed-case rows at once; page if an install holds millions
-  (let [rows      (db/execute-query! ctx {:select [:id :tenant_id :email] :from [:auth_users]
-                                          :where [:or [:<> :email [:lower :email]]
-                                                  [:<> :email [:trim :email]]]})
-        same-key  (fn [{:keys [id tenant-id]} email]
-                    (db/execute-one! ctx {:select [:id] :from [:auth_users]
-                                          :where [:and [:= :email email] [:<> :id id]
-                                                  (if tenant-id [:= :tenant_id tenant-id] [:is :tenant_id nil])]}))
-        collided  (reduce (fn [acc {:keys [id] :as row}]
-                            (let [email (user-core/normalize-email (:email row))]
-                              (cond
-                                (= email (:email row)) acc
-                                (same-key row email)   (conj acc (str id))
-                                :else (do (db/execute-update! ctx {:update :auth_users :set {:email email}
-                                                                   :where [:= :id id]})
-                                          acc))))
-                          []
-                          rows)]
-    (when (seq collided)
-      (log/warn "Accounts whose email differs from another one of their tenant only in case keep it;"
-                "merge or rename them, or they are not found by email:" collided))
+  ;; In Clojure, not SQL: MySQL compares without case or trailing spaces, and
+  ;; SQLite lower-cases ASCII only, so a SQL filter missed rows.
+  ;; ponytail: reads every account at once; page if an install holds millions
+  (let [rows     (db/execute-query! ctx {:select [:id :tenant_id :email :deleted_at] :from [:auth_users]
+                                         :where [:<> :email nil]})
+        groups   (vals (group-by (juxt (comp str :tenant-id) (comp user-core/normalize-email :email)) rows))
+        changed? #(not= (:email %) (user-core/normalize-email (:email %)))
+        shared   (filter #(and (< 1 (count %)) (some changed? %)) groups)]
+    (doseq [[row] (filter #(= 1 (count %)) groups)
+            :when (changed? row)]
+      (db/execute-update! ctx {:update :auth_users :set {:email (user-core/normalize-email (:email row))}
+                               :where [:= :id (:id row)]}))
+    (when (seq shared)
+      (log/warn "Accounts left with their email: lower-cased, another account of their tenant has it,"
+                "so none is found by email until you merge or purge them (ids, deleted ones marked):"
+                (mapv (fn [group] (mapv #(cond-> (str (:id %)) (:deleted-at %) (str " (deleted)")) group))
+                      shared)))
     nil))
 
 (defn create-unaccent!
