@@ -306,7 +306,9 @@
                        (keep (fn [e]
                                (try [e (ports/get-entity-config schema-provider e)]
                                     (catch clojure.lang.ExceptionInfo ex
-                                      (let [k [::left-out e (ex-message ex)]]
+                                      ;; Keyed by entity alone: the message stays inside the log
+                                      ;; call, never near a page (BOU-555)
+                                      (let [k [::left-out e]]
                                         (when-not (contains? @logged k)
                                           (swap! logged assoc k true)
                                           (log/error "Admin entity" e "is left out of the admin:" (ex-message ex))))
