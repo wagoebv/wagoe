@@ -123,6 +123,7 @@ jobs:
           # wagoe-mcp test from their own; the examples run, test and build an
           # uberjar (BOU-1046).
           also-warm-aliases: -M:test -M:run -T:build
+          warm-bb: "true"
           skip-on-hit: "true"
 
   # =============================================================================
