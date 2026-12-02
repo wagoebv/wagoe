@@ -289,15 +289,19 @@
         (is (every? #(= [expected expected] [(:connection-timeout %) (:socket-timeout %)]) requests))))))
 
 (deftest ^:integration a-stalled-provider-is-a-miss-test
-  ;; Accepts the connection and never answers.
+  ;; Accepts the connection and never answers, so only the adapter's own
+  ;; timeout ends the call: the SocketTimeoutException is the proof. The wait
+  ;; is a guard against hanging the suite, not a measure of the timeout; a
+  ;; 2 s bound failed on busy runners (BOU-1043).
   (with-open [server (java.net.ServerSocket. 0 1 (java.net.InetAddress/getLoopbackAddress))]
     (let [adapter (pdok/create-pdok-adapter {:base-url        (str "http://127.0.0.1:" (.getLocalPort server))
                                              :min-interval-ms 0
-                                             :timeout-ms      200})
-          started (System/currentTimeMillis)]
+                                             :timeout-ms      200})]
       (log-test/with-log
-        (is (nil? (ports/geocode adapter {:postcode "1012JS" :house-number 1})))
-        (is (< (- (System/currentTimeMillis) started) 2000))
+        (let [result (deref (future (ports/geocode adapter {:postcode "1012JS" :house-number 1}))
+                            30000 ::hung)]
+          (is (not= ::hung result) "no timeout ended the call")
+          (is (nil? result)))
         (is (log-test/logged? 'wagoe.geo.shell.adapters.pdok :error java.net.SocketTimeoutException
                               #"request failed"))))))
 
