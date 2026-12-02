@@ -4,6 +4,7 @@
             [wagoe.platform.ports.database :as db-ports]
             [wagoe.platform.shell.persistence-interceptors :as persistence-interceptors]
             [wagoe.tenant.ports :as ports]
+            [wagoe.tenant.shell.audit-persistence :as audit-persistence]
             [wagoe.tenant.shell.provisioning :as provisioning]
             [wagoe.tenant.shell.tenant-tables :as tenant-tables]
             [cheshire.core]
@@ -186,8 +187,34 @@
      :drop-tenant-schema
      {:schema-name schema-name}
      (fn [{:keys [params]}]
-       (let [schema-name (:schema-name params)]
-         (db/execute-ddl! ctx (str "DROP SCHEMA IF EXISTS " schema-name " CASCADE"))
+       ;; Through provisioning: it refuses an unsafe name and forgets the schema,
+       ;; whose stale entry let a cached tenant's request run on public (BOU-1135)
+       (provisioning/deprovision-tenant! ctx {:schema-name (:schema-name params)})
+       nil)
+     ctx))
+
+  ports/ITenantPurge
+  (find-tenant-for-purge [_this tenant-id]
+    (persistence-interceptors/execute-persistence-operation
+     :find-tenant-for-purge
+     {:tenant-id tenant-id}
+     (fn [_]
+       (db->tenant-entity ctx (db/execute-one! ctx {:select [:*] :from [:tenants]
+                                                    :where  [:= :id (type-conversion/uuid->string tenant-id)]})))
+     ctx))
+
+  (purge-tenant! [_this tenant-id audit-entry]
+    (persistence-interceptors/execute-persistence-operation
+     :purge-tenant
+     {:tenant-id tenant-id}
+     (fn [_]
+       (let [id (type-conversion/uuid->string tenant-id)]
+         (db/with-transaction [tx ctx]
+           (db/execute-update! tx {:delete-from :public.tenant_member_invites :where [:= :tenant_id id]})
+           (db/execute-update! tx {:delete-from :public.tenant_memberships :where [:= :tenant_id id]})
+           (db/execute-update! tx {:delete-from :tenants :where [:= :id id]})
+           (db/execute-update! tx {:insert-into :public.tenant_audit_log
+                                   :values      [(audit-persistence/entry->db audit-entry)]}))
          nil))
      ctx)))
 

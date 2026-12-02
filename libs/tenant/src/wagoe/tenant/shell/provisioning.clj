@@ -372,29 +372,27 @@
 
     (assert-safe-schema-name! schema-name)
 
-    (if-not (schema-exists? ctx schema-name)
+    ;; IF EXISTS, not a check first: schema-exists? reads a failed query as
+    ;; "gone", and a purge then freed the slug onto a schema left behind (BOU-1135)
+    (try
+      (log/warn "Deprovisioning tenant schema (destructive operation)"
+                {:schema-name schema-name})
+      (db/execute-ddl! ctx (str "DROP SCHEMA IF EXISTS " schema-name " CASCADE"))
+      ;; Known or not, it is gone: a stale entry let a request run on public
+      (forget-schema! ctx schema-name)
+      (log/info "Tenant schema deprovisioned successfully"
+                {:schema-name schema-name})
       {:success? true
        :schema-name schema-name
-       :message "Tenant schema does not exist (already deprovisioned)"}
+       :message "Tenant schema deprovisioned successfully"}
 
-      (try
-        (log/warn "Deprovisioning tenant schema (destructive operation)"
-                  {:schema-name schema-name})
-        (db/execute-ddl! ctx (str "DROP SCHEMA " schema-name " CASCADE"))
-        (forget-schema! ctx schema-name)
-        (log/info "Tenant schema deprovisioned successfully"
-                  {:schema-name schema-name})
-        {:success? true
-         :schema-name schema-name
-         :message "Tenant schema deprovisioned successfully"}
-
-        (catch Exception e
-          (log/error e "Tenant deprovisioning failed" {:schema-name schema-name})
-          (throw (ex-info "Tenant deprovisioning failed"
-                          {:type :deprovisioning-error
-                           :schema-name schema-name
-                           :cause (db/loggable-message e)}
-                          e)))))))
+      (catch Exception e
+        (log/error e "Tenant deprovisioning failed" {:schema-name schema-name})
+        (throw (ex-info "Tenant deprovisioning failed"
+                        {:type :deprovisioning-error
+                         :schema-name schema-name
+                         :cause (db/loggable-message e)}
+                        e))))))
 
 ;; =============================================================================
 ;; Tenant Context Execution

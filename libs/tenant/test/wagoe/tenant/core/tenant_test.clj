@@ -144,7 +144,12 @@
 
   (testing "can-delete-tenant?"
     (is (true? (sut/can-delete-tenant? {:status :active :deleted-at nil})))
-    (is (false? (sut/can-delete-tenant? {:status :deleted :deleted-at (Instant/now)})))))
+    (is (false? (sut/can-delete-tenant? {:status :deleted :deleted-at (Instant/now)}))))
+
+  (testing "can-purge-tenant? takes only a soft-deleted tenant (BOU-1135)"
+    (is (false? (sut/can-purge-tenant? {:status :active :deleted-at nil})))
+    (is (false? (sut/can-purge-tenant? {:status :suspended :deleted-at nil})))
+    (is (true? (sut/can-purge-tenant? {:status :deleted :deleted-at (Instant/now)})))))
 
 (deftest ^:unit prepare-tenant-deletion-test
   (testing "marks tenant as deleted"

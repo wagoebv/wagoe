@@ -164,12 +164,12 @@
     (let [ctx {:adapter (postgres-adapter-stub) :datasource nil}
           tenant {:schema-name "tenant_existing"}]
       (with-redefs [wagoe.tenant.shell.provisioning/schema-exists? (fn [_ schema-name]
-                                                                        (= "tenant_existing" schema-name))
+                                                                     (= "tenant_existing" schema-name))
                     wagoe.tenant.shell.provisioning/validate-provisioning (fn [_ _]
-                                                                               {:valid? true
-                                                                                :schema-name "tenant_existing"
-                                                                                :table-count 5
-                                                                                :errors []})]
+                                                                            {:valid? true
+                                                                             :schema-name "tenant_existing"
+                                                                             :table-count 5
+                                                                             :errors []})]
         (is (= {:success? true
                 :schema-name "tenant_existing"
                 :table-count 5
@@ -181,10 +181,10 @@
           tenant {:schema-name "tenant_broken"}]
       (with-redefs [wagoe.tenant.shell.provisioning/schema-exists? (constantly true)
                     wagoe.tenant.shell.provisioning/validate-provisioning (fn [_ _]
-                                                                               {:valid? false
-                                                                                :schema-name "tenant_broken"
-                                                                                :table-count 0
-                                                                                :errors ["missing tables"]})]
+                                                                            {:valid? false
+                                                                             :schema-name "tenant_broken"
+                                                                             :table-count 0
+                                                                             :errors ["missing tables"]})]
         (let [ex (is (thrown? clojure.lang.ExceptionInfo
                               (sut/provision-tenant! ctx tenant)))]
           (is (= :provisioning-error (:type (ex-data ex))))
@@ -197,9 +197,9 @@
       (with-redefs [wagoe.tenant.shell.provisioning/schema-exists? (constantly false)
                     wagoe.tenant.shell.provisioning/create-schema! (fn [_ _] nil)
                     wagoe.tenant.shell.provisioning/populate-tenant-schema! (fn [_ _]
-                                                                                 (throw (ex-info "migrate boom" {})))
+                                                                              (throw (ex-info "migrate boom" {})))
                     wagoe.platform.database/execute-ddl! (fn [_ sql]
-                                                                                         (swap! executed-ddl conj sql))]
+                                                           (swap! executed-ddl conj sql))]
         (let [ex (is (thrown? clojure.lang.ExceptionInfo
                               (sut/provision-tenant! ctx tenant)))]
           (is (= :provisioning-error (:type (ex-data ex))))
@@ -229,14 +229,21 @@
                             #"Tenant entity missing :schema-name"
                             (sut/deprovision-tenant! ctx tenant)))))
 
-  (testing "returns success when schema is already absent"
+  (testing "drops whether or not a check says it exists: a failed check read as gone (BOU-1135)"
     (let [ctx {:adapter nil :datasource nil}
-          tenant {:schema-name "tenant_missing"}]
-      (with-redefs [wagoe.tenant.shell.provisioning/schema-exists? (constantly false)]
-        (is (= {:success? true
-                :schema-name "tenant_missing"
-                :message "Tenant schema does not exist (already deprovisioned)"}
-               (sut/deprovision-tenant! ctx tenant))))))
+          tenant {:schema-name "tenant_missing"}
+          executed-ddl (atom [])]
+      (with-redefs [wagoe.tenant.shell.provisioning/schema-exists? (constantly false)
+                    wagoe.platform.database/execute-ddl! (fn [_ sql] (swap! executed-ddl conj sql))]
+        (is (:success? (sut/deprovision-tenant! ctx tenant)))
+        (is (= 1 (count @executed-ddl))))))
+
+  (testing "refuses an unsafe name before any DDL"
+    (let [executed-ddl (atom [])]
+      (with-redefs [wagoe.platform.database/execute-ddl! (fn [_ sql] (swap! executed-ddl conj sql))]
+        (is (thrown? clojure.lang.ExceptionInfo
+                     (sut/deprovision-tenant! {:adapter nil :datasource nil} {:schema-name "public; x"})))
+        (is (empty? @executed-ddl)))))
 
   (testing "wraps drop failures as deprovisioning errors"
     (let [ctx {:adapter nil :datasource nil}
@@ -262,7 +269,7 @@
                 :schema-name "tenant_drop_me"
                 :message "Tenant schema deprovisioned successfully"}
                (sut/deprovision-tenant! ctx tenant)))
-        (is (= ["DROP SCHEMA tenant_drop_me CASCADE"] @executed-ddl))))))
+        (is (= ["DROP SCHEMA IF EXISTS tenant_drop_me CASCADE"] @executed-ddl))))))
 
 (deftest ^:unit provisioning-helper-functions-test
   (testing "create-schema! only issues DDL when schema is missing"
@@ -291,7 +298,7 @@
 
     (with-redefs [wagoe.tenant.shell.provisioning/schema-exists? (constantly true)
                   wagoe.platform.database/execute-one! (fn [_ _]
-                                                                                       {:count 0})]
+                                                         {:count 0})]
       (is (= {:valid? false
               :schema-name "tenant_empty"
               :table-count 0
@@ -300,7 +307,7 @@
 
     (with-redefs [wagoe.tenant.shell.provisioning/schema-exists? (constantly true)
                   wagoe.platform.database/execute-one! (fn [_ _]
-                                                                                       {:count 5})]
+                                                         {:count 5})]
       (is (= {:valid? true
               :schema-name "tenant_ok"
               :table-count 5
@@ -309,7 +316,7 @@
 
     (with-redefs [wagoe.tenant.shell.provisioning/schema-exists? (constantly true)
                   wagoe.platform.database/execute-one! (fn [_ _]
-                                                                                       (throw (ex-info "validation boom" {})))]
+                                                         (throw (ex-info "validation boom" {})))]
       (let [result (#'sut/validate-provisioning {:adapter nil :datasource nil} "tenant_boom")]
         (is (false? (:valid? result)))
         (is (= "tenant_boom" (:schema-name result)))
