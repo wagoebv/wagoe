@@ -192,7 +192,7 @@
   (let [{:keys [location cookie]} (start! a)]
     (callback! a cookie (authorize! location) tenant-id)))
 
-(defn- session-token [resp] (get-in resp [:cookies "session-token" :value]))
+(defn- session-token [resp] (get-in resp [:cookies "__Host-session-token" :value]))
 
 (defn- authenticated-as
   "Who a request carrying the session token is, through the real middleware."
@@ -212,7 +212,7 @@
         resp (sign-in! a)]
     (is (= 200 (:status resp)))
     (is (= "0;url=/web/admin/" (get-in resp [:headers "Refresh"])))
-    (is (= :lax (get-in resp [:cookies "session-token" :same-site])))
+    (is (= :lax (get-in resp [:cookies "__Host-session-token" :same-site])))
     (is (= "ada@example.com" (authenticated-as a (session-token resp))))
     (testing "linked by verified email to (iss, sub)"
       (is (= [(:id ada)] (map :user-id (ports/find-identities-by-user (:identities a) (:id ada))))))

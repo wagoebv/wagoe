@@ -464,7 +464,7 @@
         get-h    (get-in route [:get :handler])
         del-h    (get-in route [:delete :handler])]
     (is (= 200 (:status (get-h {:headers {"x-session-token" token}}))))
-    (is (= 204 (:status (del-h {:cookies {"session-token" {:value token}}}))))
+    (is (= 204 (:status (del-h {:cookies {"__Host-session-token" {:value token}}}))))
     (is (nil? (ports/validate-session service token)) "ended")
     (testing "a body token, and no token at all"
       (let [other (:session-token (ports/authenticate-user service {:user-id (UUID/randomUUID)}))]

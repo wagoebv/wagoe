@@ -190,7 +190,8 @@
    client makes up when it has none. Ring decodes cookie values; so does this."
   [{:keys [cookies]} headers]
   (let [binding (or (get headers "x-session-token")
-                    (some-> (or (get @cookies "session-token")
+                    (some-> (or (get @cookies "__Host-session-token")
+                                (get @cookies "session-token")
                                 (get @cookies "__Host-csrf-session")
                                 (get @cookies "csrf-session")
                                 ;; Under both names: the server reads one,
@@ -250,9 +251,10 @@
   "Sign in through the login form, as a browser does. The client keeps the
    session. Returns the response; throws when no session came back."
   [c email password]
-  (swap! (:cookies c) dissoc "session-token")
+  ;; Under either name: the server sets one, per :secure-cookies? (BOU-1137)
+  (swap! (:cookies c) dissoc "__Host-session-token" "session-token")
   (let [response (request c :post "/web/login" {:form {:email email :password password}})]
-    (when-not (get @(:cookies c) "session-token")
+    (when-not (some @(:cookies c) ["__Host-session-token" "session-token"])
       (throw (ex-info (str "Sign-in as " email " failed with status " (:status response))
                       {:type :unauthorized :email email :status (:status response)})))
     response))

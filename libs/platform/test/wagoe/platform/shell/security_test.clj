@@ -103,7 +103,7 @@
   [method uri & {:keys [token]}]
   (cond-> {:request-method method
            :uri uri
-           :cookies {"session-token" {:value csrf-session}}}
+           :cookies {"__Host-session-token" {:value csrf-session}}}
     token (assoc :form-params {"__anti-forgery-token" token})))
 
 (deftest ^:security ^:unit csrf-interceptor-protection-test
@@ -238,7 +238,7 @@
       (let [token (csrf/generate-token csrf-secret "pre-1" (nonce/random-bytes 16))
             post  {:request-method :post :uri "/web/login"
                    :reitit.core/match {:data {:public true}}
-                   :cookies {"session-token" {:value csrf-session} "__Host-csrf-session" {:value "pre-1"}}
+                   :cookies {"__Host-session-token" {:value csrf-session} "__Host-csrf-session" {:value "pre-1"}}
                    :form-params {"__anti-forgery-token" token}}]
         (is (nil? (:response (run-csrf cfg post))))
         (is (= 403 (get-in (run-csrf cfg (assoc-in post [:cookies "__Host-csrf-session" :value] "pre-2"))
@@ -251,7 +251,7 @@
     (testing "a GET with the session cookie, as a SameSite=Lax link from another app sends, is served signed in (BOU-1126)"
       (let [ctx (run-csrf-full cfg {:request-method :get :uri "/web/admin"
                                     :headers {"sec-fetch-site" "cross-site"}
-                                    :cookies {"session-token" {:value csrf-session}}})]
+                                    :cookies {"__Host-session-token" {:value csrf-session}}})]
         (is (csrf/valid-token? csrf-secret csrf-session (get-in ctx [:request :anti-forgery-token]))
             "the page's token is bound to the session")
         (is (nil? (get-in ctx [:response :cookies "__Host-csrf-session"])) "no pre-session minted")))
@@ -321,8 +321,26 @@
    because the router's wrap-cookies/wrap-params reparse them from the raw request."
   [method uri & {:keys [session? token]}]
   (cond-> {:request-method method :uri uri :headers {}}
-    session? (assoc-in [:headers "cookie"] (str "session-token=" csrf-session))
+    session? (assoc-in [:headers "cookie"] (str "__Host-session-token=" csrf-session))
     token    (assoc-in [:headers "x-csrf-token"] token)))
+
+(deftest ^:security ^:unit a-planted-session-token-cookie-is-no-session-under-secure-cookies
+  ;; A sibling subdomain can set session-token, so the router reads only
+  ;; __Host-session-token unless :secure-cookies? is false (BOU-1137).
+  (let [route   ["/web/profile/update" {:no-doc true :post {:handler (fn [_] {:status 200 :body "ok"})}}]
+        token   (csrf/generate-token csrf-secret csrf-session (nonce/random-bytes 16))
+        planted (fn [secure? & [cookie]]
+                  (let [handler (reitit-router/compile-routes
+                                 [route] {:swagger-enabled false :secure-cookies? secure?
+                                          :system {:csrf {:enabled? true :secret csrf-secret}}})]
+                    (:status (handler {:request-method :post :uri "/web/profile/update"
+                                       :headers {"cookie" (str (or cookie "session-token") "=" csrf-session)
+                                                 "x-csrf-token" token}}))))]
+    (is (= 403 (planted true)) "no session, so the session-bound token does not pass")
+    (is (= 200 (planted false)) "the plain name is the session over plain HTTP")
+    (is (= 200 (planted true "__Host-session-token")) "the prefixed name is")
+    (is (= 403 (planted true "(__Host-session-token"))
+        "a name Ring reads as the prefixed one, which a sibling subdomain can set")))
 
 (deftest ^:security ^:unit csrf-runs-on-web-routes-through-router-test
   (let [web-route ["/web/profile/update"

@@ -19,6 +19,7 @@
             [wagoe.core.utils.redirect :as redirect]
             [wagoe.core.utils.type-conversion :as type-conv]
             [wagoe.platform.core.http.access :as access]
+            [wagoe.platform.core.http.session-cookie :as session-cookie]
             [clojure.string :as str]
             [clojure.tools.logging :as log]
             [ring.util.response]
@@ -67,7 +68,8 @@
    
    Looks for token in:
    1. X-Session-Token header
-   2. session-token cookie
+   2. the session cookie (`__Host-session-token`, or `session-token` without
+      secure cookies; BOU-1137)
    
    Args:
      request: HTTP request map
@@ -78,8 +80,8 @@
   (or
     ;; Check X-Session-Token header
    (some-> (get-in request [:headers "x-session-token"]) decode-token)
-    ;; Check session-token cookie
-   (some-> (get-in request [:cookies "session-token" :value]) decode-token)))
+    ;; Check the session cookie
+   (some-> (session-cookie/token request) decode-token)))
 
 (defn create-unauthorized-response
   "401 for an API request; a /web request is redirected to the login page.

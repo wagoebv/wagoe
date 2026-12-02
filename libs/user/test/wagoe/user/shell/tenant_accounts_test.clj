@@ -133,7 +133,7 @@
     (testing "the choice signs in to that tenant's account"
       (let [chosen (submit {"tenant-id" (str tenant-b)} {})]
         (is (= 302 (:status chosen)))
-        (is (some? (get-in chosen [:cookies "session-token" :value])))))
+        (is (some? (get-in chosen [:cookies "__Host-session-token" :value])))))
     (testing "on a tenant's URL there is nothing to choose"
       (is (= 302 (:status (submit {} {:tenant {:id tenant-a}})))))
     (is (some? b))))
@@ -221,7 +221,7 @@
         response ((web-handlers/register-submit-handler svc {})
                   {:form-params {"name" "Zed" "email" "z@example.com" "password" pw-a}
                    :headers {"user-agent" "test"} :remote-addr "127.0.0.1"})]
-    (is (some? (get-in response [:cookies "session-token" :value])) "signed in, not sent to a choice")))
+    (is (some? (get-in response [:cookies "__Host-session-token" :value])) "signed in, not sent to a choice")))
 
 (deftest ^:unit the-code-step-keeps-the-tenant-chosen
   (let [page (str (user-ui/mfa-login-page {:email "y@example.com" :password "p" :tenant-id (str tenant-b)} {} {}))]

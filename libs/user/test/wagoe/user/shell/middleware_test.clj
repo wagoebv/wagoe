@@ -12,7 +12,12 @@
   (testing "decodes percent-encoded session token from cookie"
     (is (= "abc/def=="
            (sut/extract-session-token
-            {:cookies {"session-token" {:value "abc%2Fdef%3D%3D"}}}))))
+            {:cookies {"__Host-session-token" {:value "abc%2Fdef%3D%3D"}}}))))
+
+  (testing "only the name for the mode: a sibling subdomain can plant session-token (BOU-1137)"
+    (is (nil? (sut/extract-session-token {:cookies {"session-token" {:value "planted"}}})))
+    (is (= "plain" (sut/extract-session-token {:wagoe/secure-cookies? false
+                                               :cookies {"session-token" {:value "plain"}}}))))
 
   (testing "decodes percent-encoded session token from header"
     (is (= "abc/def=="
@@ -22,22 +27,22 @@
   (testing "returns raw token when not encoded"
     (is (= "plain-token"
            (sut/extract-session-token
-            {:cookies {"session-token" {:value "plain-token"}}}))))
+            {:cookies {"__Host-session-token" {:value "plain-token"}}}))))
 
   (testing "preserves raw plus signs in unencoded base64 tokens"
     (is (= "abc+def/ghi=="
            (sut/extract-session-token
-            {:cookies {"session-token" {:value "abc+def/ghi=="}}}))))
+            {:cookies {"__Host-session-token" {:value "abc+def/ghi=="}}}))))
 
   (testing "preserves plus signs when percent-decoding encoded tokens"
     (is (= "abc+def/ghi=="
            (sut/extract-session-token
-            {:cookies {"session-token" {:value "abc%2Bdef%2Fghi%3D%3D"}}}))))
+            {:cookies {"__Host-session-token" {:value "abc%2Bdef%2Fghi%3D%3D"}}}))))
 
   (testing "falls back to original token on malformed encoding"
     (is (= "bad%2"
            (sut/extract-session-token
-            {:cookies {"session-token" {:value "bad%2"}}})))))
+            {:cookies {"__Host-session-token" {:value "bad%2"}}})))))
 
 ;; ===========================================================================
 ;; JWT authentication: a token this system issued, and one it did not
@@ -168,7 +173,7 @@
         (reify wagoe.user.ports/IUserService
           (validate-session [_ _] {:user-id 7 :user {:id 7 :email "s@b.c" :role :user :active true}}))
         handler ((sut/authenticate-if-present service) echo-handler)
-        request (:body (handler {:uri "/x" :cookies {"session-token" {:value "tok"}}}))]
+        request (:body (handler {:uri "/x" :cookies {"__Host-session-token" {:value "tok"}}}))]
     (is (= {:id 7 :email "s@b.c" :role :user :active true} (:user request)))
     (is (= :session (:auth-type request)))))
 
@@ -192,7 +197,7 @@
         (reify wagoe.user.ports/IUserService
           (validate-session [_ _] {:user-id 7 :user stored}))
         request (:body (((sut/authenticate-if-present service) echo-handler)
-                        {:uri "/x" :cookies {"session-token" {:value "tok"}}}))]
+                        {:uri "/x" :cookies {"__Host-session-token" {:value "tok"}}}))]
     (is (= 7 (get-in request [:user :id])) "the identity still arrives")
     (is (true? (get-in request [:user :mfa-enabled]))
         "and whether MFA is on is not itself a secret")
@@ -204,7 +209,7 @@
   ;; A session token is a bearer credential (BOU-556); not even a prefix is logged.
   (let [token   "sess-7f3c9a1b2d4e6f8091a2b3c4d5e6f708"
         prefix  (subs token 0 8)
-        request {:uri "/x" :cookies {"session-token" {:value token}}}]
+        request {:uri "/x" :cookies {"__Host-session-token" {:value token}}}]
     (doseq [[label validate] [["valid session" (constantly {:user-id 7 :user {:id 7 :active true}})]
                               ["invalid session" (constantly nil)]
                               ["validation throws" (fn [_] (throw (ex-info "db down" {:type :internal-error})))]]
@@ -234,14 +239,14 @@
 
     (testing "already authenticated — the route-level pass is a no-op"
       (let [resp (route {:uri "/x" :user {:id 7} :auth-type :session
-                         :cookies {"session-token" {:value "tok"}}})]
+                         :cookies {"__Host-session-token" {:value "tok"}}})]
         (is (= 200 (:status resp)))
         (is (= {:id 7} (:user (:body resp))) "the identity is left as it was")
         (is (zero? @calls) "and the session is not validated a second time")))
 
     (testing "not authenticated — it still does the work, and still rejects"
       (reset! calls 0)
-      (is (= 200 (:status (route {:uri "/x" :cookies {"session-token" {:value "tok"}}}))))
+      (is (= 200 (:status (route {:uri "/x" :cookies {"__Host-session-token" {:value "tok"}}}))))
       (is (= 1 @calls) "no short-circuit when nothing has authenticated yet")
       (is (= 401 (:status (route {:uri "/x"}))) "and no credentials is still a 401"))))
 
@@ -270,7 +275,7 @@
           wagoe.user.ports/IJwtSessions
           (jwt-session-live? [_ _ _] true))
         jwt     {:uri "/api/x" :request-method :post :headers {"authorization" (str "Bearer " token)}}
-        session {:uri "/api/x" :request-method :post :cookies {"session-token" {:value "tok"}}}]
+        session {:uri "/api/x" :request-method :post :cookies {"__Host-session-token" {:value "tok"}}}]
     (doseq [[label thrown status] [["a :conflict" (ex-info "Email taken" {:type :conflict}) 409]
                                    ["a database error" (java.sql.SQLException. "connection reset") 500]]
             [mw-label wrap request] [["jwt" #(sut/jwt-authentication-middleware service %) jwt]
@@ -298,7 +303,7 @@
               (throw (ex-info "Session invalid" {:type :session-invalid :reason :inactive}))
               (throw down))))
         jwt     {:uri "/api/x" :headers {"authorization" (str "Bearer " token)}}
-        session (fn [t] {:uri "/api/x" :cookies {"session-token" {:value t}}})]
+        session (fn [t] {:uri "/api/x" :cookies {"__Host-session-token" {:value t}}})]
     (doseq [[label wrap request] [["jwt" #(sut/jwt-authentication-middleware service %) jwt]
                                   ["session" #(sut/session-authentication-middleware service %) (session "tok")]
                                   ["flexible, session" #((sut/flexible-authentication-middleware service) %) (session "tok")]

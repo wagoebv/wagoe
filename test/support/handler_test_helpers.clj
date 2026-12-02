@@ -7,6 +7,7 @@
    - Authentication / CSRF helpers for request enrichment"
   (:require [clojure.test :refer [is]]
             [wagoe.platform.core.csrf :as csrf]
+            [wagoe.platform.core.http.session-cookie :as session-cookie]
             [buddy.core.nonce :as nonce])
   (:import [java.util UUID]))
 
@@ -166,7 +167,7 @@
    `csrf-session` without secure cookies)."
   [request]
   (or (get-in request [:headers "x-session-token"])
-      (get-in request [:cookies "session-token" :value])
+      (session-cookie/token request)
       (get-in request [:cookies "__Host-csrf-session" :value])
       (get-in request [:cookies "csrf-session" :value])))
 

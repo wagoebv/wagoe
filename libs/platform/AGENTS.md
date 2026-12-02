@@ -113,8 +113,10 @@ A token is `base64url(nonce).base64url(HMAC-SHA256(secret, nonce ‖ binding))`,
 with `mac/hash` and verified in constant time with `mac/verify` (buddy). The `binding`
 ties a token to one client so a forged cross-site request cannot produce a match:
 
-- **Authenticated** requests bind to the session (`session-token` cookie or
-  `X-Session-Token` header).
+- **Authenticated** requests bind to the session (`__Host-session-token` cookie, `session-token`
+  when `:secure-cookies?` is off, or `X-Session-Token` header). Read the cookie with
+  `wagoe.platform.core.http.session-cookie/token`; the router marks each request with
+  `:wagoe/secure-cookies?`.
 - **Unauthenticated `/web` flows** (login, register, MFA) bind to a `__Host-csrf-session`
   cookie (`csrf-session` when `:secure-cookies?` is off; `SameSite=Strict`, `HttpOnly`) minted on the page GET and validated on POST.
   On a `:public` endpoint such a token is also accepted beside a session cookie: a

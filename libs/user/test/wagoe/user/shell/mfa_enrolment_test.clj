@@ -75,7 +75,7 @@
         (is (= 303 (:status refused)))
         (is (= "/web/login/mfa-setup" (get-in refused [:headers "Location"])))
         (is (= [true :strict "/web/login/mfa-setup"] [(:http-only cookie) (:same-site cookie) (:path cookie)]))
-        (is (nil? (get-in refused [:cookies "session-token"])) "and no session"))
+        (is (nil? (get-in refused [:cookies "__Host-session-token"])) "and no session"))
       (testing "the wrong password does not"
         (is (nil? (ticket-of (sign-in sys {"password" "Wrong-Password-1!"})))))
       (testing "setup shows the authenticator step"
@@ -107,7 +107,7 @@
           (is (= 200 (:status (sign-in sys))))
           (let [signed-in (sign-in sys {"mfa-code" (totp-clock/code secret)})]
             (is (= 302 (:status signed-in)))
-            (is (some? (get-in signed-in [:cookies "session-token" :value])))))
+            (is (some? (get-in signed-in [:cookies "__Host-session-token" :value])))))
         (testing "the ticket does not enrol twice"
           (is (= "/web/login" (get-in (submit (totp-clock/code secret)) [:headers "Location"]))))))))
 

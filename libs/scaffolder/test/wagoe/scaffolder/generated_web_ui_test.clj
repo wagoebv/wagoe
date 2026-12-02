@@ -266,7 +266,7 @@
         handler (http-interceptors/wrap-csrf (serve-gadgets) {:enabled? true :secret secret})
         request {:request-method :post :uri "/web/gadgets/validate"
                  :headers {"hx-request" "true"}
-                 :cookies {"session-token" {:value "sess"}}
+                 :cookies {"__Host-session-token" {:value "sess"}}
                  :form-params {"__field" "qty" "qty" "3"}}]
     (is (= 403 (:status (handler request))))
     (is (= 200 (:status (handler (assoc-in request [:headers "x-csrf-token"] token)))))))

@@ -31,7 +31,9 @@
 
 (deftest ^:integration signs-in-and-passes-csrf
   (t/with-test-system [sys {:ig-config app/ig-config
-                            :config #(assoc-in % [:active :wagoe/http :security :csrf :enabled?] true)}]
+                            :config #(-> %
+                                         (assoc-in [:active :wagoe/http :security :csrf :enabled?] true)
+                                         (assoc-in [:active :wagoe/settings :secure-cookies?] true))}]
     (user-ports/register-user (:wagoe/user-service sys)
                               {:email "signer@example.com" :name "Kit" :role :user
                                :password "Kit-Passw0rd-469!"})
@@ -44,6 +46,10 @@
     (let [c (t/client sys)]
       (is (= 302 (:status (t/sign-in! c "signer@example.com" "Kit-Passw0rd-469!"))))
       (is (= 200 (:status (t/request c :get "/web/admin/"))) "the session was not kept")
+      (testing "a planted session-token is no session under secure cookies (BOU-1137)"
+        (let [planted (t/client sys)]
+          (swap! (:cookies planted) assoc "session-token" (get @(:cookies c) "__Host-session-token"))
+          (is (= 302 (:status (t/request planted :get "/web/admin/"))) "sent to sign in")))
       (testing "a signed-in, state-changing request carries a valid token"
         (is (= 302 (:status (t/request c :post "/web/logout"))))
         (is (not= 200 (:status (t/request c :get "/web/admin/"))) "logout did not end the session")))
@@ -60,7 +66,11 @@
     (user-ports/register-user (:wagoe/user-service sys)
                               {:email "plain@example.com" :name "Kit" :role :user
                                :password "Kit-Passw0rd-469!"})
-    (is (= 302 (:status (t/sign-in! (t/client sys) "plain@example.com" "Kit-Passw0rd-469!"))))))
+    (let [c (t/client sys)]
+      (is (= 302 (:status (t/sign-in! c "plain@example.com" "Kit-Passw0rd-469!"))))
+      (is (= #{"session-token"} (set (filter #{"session-token" "__Host-session-token"} (keys @(:cookies c)))))
+          "the plain name over plain HTTP (BOU-1137)")
+      (is (= 200 (:status (t/request c :get "/web/admin/"))) "and it is read back"))))
 
 (deftest ^:integration ^:security a-login-form-opened-from-another-app-posts
   ;; From WhatsApp the login page rendered without the session cookie, so its
@@ -83,7 +93,8 @@
                        {:request-method :post :uri uri :scheme :http :server-name "localhost" :server-port 80
                         :remote-addr "127.0.0.1"
                         :headers {"host" "localhost" "content-type" "application/x-www-form-urlencoded"
-                                  "cookie" (str "session-token=" (get @(:cookies signed-in) "session-token")
+                                  "cookie" (str (some (fn [n] (some->> (get @(:cookies signed-in) n) (str n "=")))
+                                                      ["__Host-session-token" "session-token"])
                                                 ;; The name the server set, per :secure-cookies? (BOU-1127).
                                                 (some (fn [n] (some->> (get @(:cookies page) n) (str "; " n "=")))
                                                       ["__Host-csrf-session" "csrf-session"]))}

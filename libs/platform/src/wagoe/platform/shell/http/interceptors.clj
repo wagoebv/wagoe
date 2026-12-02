@@ -50,6 +50,7 @@
             [wagoe.observability.errors.ports :as error-ports]
             [wagoe.observability.core.sql-redaction :as redaction]
             [wagoe.platform.core.csrf :as csrf]
+            [wagoe.platform.core.http.session-cookie :as session-cookie]
             [wagoe.platform.core.http.access :as access]
             [wagoe.platform.core.http.client-ip :as client-ip]
             [wagoe.platform.core.http.error-pages :as error-pages]
@@ -74,12 +75,12 @@
 
 (defn- request-session-binding
   "Raw session identifier the CSRF token is bound to: the X-Session-Token header
-   or session-token cookie value, verbatim. Token generation (form/HTMX emission)
+   or session cookie value, verbatim. Token generation (form/HTMX emission)
    and validation must use the identical value, so no decoding is applied here.
    Returns nil when no session is present (request is then not CSRF-protected)."
   [request]
   (or (get-in request [:headers "x-session-token"])
-      (get-in request [:cookies "session-token" :value])))
+      (session-cookie/token request)))
 
 (defn- header-credential-only?
   "A bearer token, or an X-Session-Token header, and no session cookie. A
@@ -89,7 +90,7 @@
   [request]
   (and (or (some-> (get-in request [:headers "authorization"]) (str/starts-with? "Bearer "))
            (some? (get-in request [:headers "x-session-token"])))
-       (nil? (get-in request [:cookies "session-token" :value]))))
+       (nil? (session-cookie/token request))))
 
 (defn- path-exempt?
   "True when uri matches any exempt pattern. A pattern ending in \"/*\" matches the
@@ -715,7 +716,7 @@
                       uri             (or (:uri request) "")
                       state-changing? (contains? #{:post :put :delete :patch} method)
                       session-binding (request-session-binding request)
-                      pre-cookie      (get-in request [:cookies (pre-session-cookie (:csrf system)) :value])
+                      pre-cookie      (session-cookie/value request (pre-session-cookie (:csrf system)))
                       expose          (fn [ctx binding]
                                         (assoc-in ctx [:request :anti-forgery-token]
                                                   (reuse-or-issue-csrf-token secret binding request)))]
@@ -783,11 +784,16 @@
     handler
     (let [cookie-name (pre-session-cookie csrf-config)]
       (fn [request]
-        (let [method          (:request-method request)
+        ;; In front of the router, so no reader would know the session cookie's name (BOU-1137)
+        ;; A mark the router set stands
+        (let [request         (cond-> request
+                                (not (contains? request :wagoe/secure-cookies?))
+                                (session-cookie/mark (:secure-cookies? csrf-config)))
+              method          (:request-method request)
               uri             (or (:uri request) "")
               state-changing? (contains? #{:post :put :delete :patch} method)
               session-binding (request-session-binding request)
-              pre-cookie      (get-in request [:cookies cookie-name :value])
+              pre-cookie      (session-cookie/value request cookie-name)
             ;; Bind *token* around the handler so any Hiccup rendered while
             ;; handling can emit it (re-using the request's still-valid token
             ;; when present, minting fresh otherwise).

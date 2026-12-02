@@ -35,6 +35,7 @@
             [wagoe.observability.errors.ports :as error-ports]
             [wagoe.platform.core.http.access :as access]
             [wagoe.platform.core.http.errors :as errors]
+            [wagoe.platform.core.http.session-cookie :as session-cookie]
             [wagoe.platform.shell.http.flash :as flash]
             [wagoe.platform.shell.http.interceptors :as http-interceptors])
   (:import [java.io ByteArrayInputStream ByteArrayOutputStream]
@@ -998,7 +999,9 @@
                     (wrap-asset-versions)
                     (wrap-gzip)
                     (wrap-static-resources)
-                    (wrap-cookies))]
+                    (wrap-cookies)
+                    ;; Which session cookie every reader takes (BOU-1137)
+                    (as-> h (fn [request] (h (session-cookie/mark request (:secure-cookies? config))))))]
 
       ;; Store the Reitit router in metadata so devtools can extract route info
       ;; from the wrapped handler without needing to unwrap middleware layers.
