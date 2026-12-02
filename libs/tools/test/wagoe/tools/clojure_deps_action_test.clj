@@ -195,3 +195,19 @@ echo \"$1\" >> \"$HOME/.slept\"
       (let [r (resolve! home {"FAKE_FAILS" "2"} "bb")]
         (is (zero? (:exit r)) (str (:out r) (:err r)))
         (is (= ["prepare" "prepare" "prepare"] (lines-of home ".args")))))))
+
+(deftest ^:unit warm-deps-caches-the-clojure-bb-picks
+  ;; bb resolves a bb.edn with the Clojure its own version pins, which the CLI
+  ;; never fetched, so a generated project's `bb` met Central (BOU-1141).
+  (let [action  (yaml/parse-string (slurp (action-file)))
+        bb-of   #(get-in % [:with :bb])
+        own-bb  (some bb-of (get-in action [:runs :steps]))
+        ci      (yaml/parse-string (slurp (ci-file)))
+        job-bbs (set (keep bb-of (mapcat :steps (vals (:jobs ci)))))
+        warm    (->> (get-in ci [:jobs :warm-deps :steps])
+                     (filter #(str/includes? (str (:uses %)) "clojure-deps"))
+                     first :with)]
+    (is (= "true" (str (:warm-bb warm))) "warm-deps prepares a generated project's bb.edn")
+    (is (some? own-bb) "the action sets up no bb")
+    (is (= #{own-bb} job-bbs)
+        (str "the action warms with bb " own-bb ", jobs run " job-bbs))))

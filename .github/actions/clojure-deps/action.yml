@@ -38,6 +38,16 @@ inputs:
       (BOU-417).
     required: false
     default: "."
+  warm-bb:
+    description: >-
+      "true" also prepares, under the same retry, a bb.edn that takes
+      wagoe-tools from this checkout, as a generated project does. bb resolves
+      a bb.edn with the Clojure its own tools root pins (1.12.5 under bb
+      1.13.229), not the 1.12.7 the libraries pin, so the Clojure CLI never
+      caches it and every `bb` in a generated project fetched it from Central
+      (BOU-1141). Only warm-deps sets it.
+    required: false
+    default: "false"
   skip-on-hit:
     description: >-
       "true" skips the prefetch on an exact cache hit. Only `warm-deps` sets it:
@@ -63,6 +73,9 @@ runs:
       uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 # 13.7.0
       with:
         cli: 1.12.6.1673
+        # The version every job uses: bb picks the Clojure for a bb.edn from it,
+        # so warm-bb caches that one only when they agree (BOU-1141).
+        bb: 1.13.229
 
     # The `v2` segment is a manual invalidation lever, and it is load-bearing.
     #
@@ -89,6 +102,7 @@ runs:
     # v5: those now include kaocha-cloverage (BOU-620).
     # v7: PostgreSQL 19 binaries (BOU-1053); a restore of v6 kept 18's ~120 MB too.
     # v8: each library's and example's own :test and :run aliases (BOU-1046).
+    # v9: the Clojure bb picks for a generated project's bb.edn (BOU-1141).
     - name: Cache dependencies
       id: cache
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -96,8 +110,8 @@ runs:
         path: |
           ~/.m2/repository
           ~/.gitlibs
-        key: ${{ runner.os }}-clojure-v8-${{ hashFiles('**/deps.edn') }}
-        restore-keys: ${{ runner.os }}-clojure-v8-
+        key: ${{ runner.os }}-clojure-v9-${{ hashFiles('**/deps.edn') }}
+        restore-keys: ${{ runner.os }}-clojure-v9-
 
     # Resolve deps single-threaded BEFORE any concurrent resolution. On a cold
     # ~/.m2, tools.deps parses many JDBC-driver POMs in parallel and intermittently
@@ -122,6 +136,7 @@ runs:
         WHERE: ${{ inputs.working-directory }}
         ALSO_WARM: ${{ inputs.also-warm }}
         ALSO_WARM_ALIASES: ${{ inputs.also-warm-aliases }}
+        WARM_BB: ${{ inputs.warm-bb }}
         RESOLVE_SCRIPT: ${{ github.action_path }}/../../../scripts/ci-resolve-deps.sh
       run: |
         set -o pipefail
@@ -151,3 +166,11 @@ runs:
             done
           done
         done
+
+        if [ "$WARM_BB" = "true" ]; then
+          bb_dir=$(mktemp -d)
+          printf '{:deps {com.wagoe/wagoe-tools {:local/root "%s"}}}\n' \
+            "$GITHUB_WORKSPACE/libs/tools" > "$bb_dir/bb.edn"
+          echo "Warming a generated project's bb.edn"
+          resolve_with_retry "$bb_dir" bb "a generated project's bb.edn" || exit 1
+        fi
