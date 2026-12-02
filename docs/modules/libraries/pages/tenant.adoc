@@ -63,7 +63,8 @@ tenant that is not soft-deleted, so one wrong id cannot wipe a live tenant. It d
 the tenant's schema first, then in one transaction deletes its invites, memberships
 and row and records the deletion in the tenant audit log, which keeps it. A failed
 drop leaves everything, and a retry finishes the job; once the row is gone the slug
-is free again.
+is free again. With more than one node, purge a minute or more after the soft delete:
+each node caches a tenant for up to a minute.
 
 It leaves what lies outside the tenant library, each row still carrying the tenant's
 id. Remove these yourself:

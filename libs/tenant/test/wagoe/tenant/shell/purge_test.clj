@@ -108,27 +108,56 @@
        (is (= 1 (count (ports/find-memberships-by-tenant memberships (:id acme) {}))))
        (is (= 1 (count (ports/find-invites-by-tenant invites (:id acme) {}))))))))
 
+(defn- recording-repo
+  "A repository of one soft-deleted tenant with `schema`, recording its calls;
+   its drop runs `drop!`."
+  [calls schema drop!]
+  (reify
+    ports/ITenantRepository
+    (find-tenant-by-id [_ _])
+    (find-tenant-by-slug [_ _])
+    (find-all-tenants [_ _])
+    (create-tenant [_ _])
+    (update-tenant [_ _])
+    (delete-tenant [_ _])
+    (tenant-slug-exists? [_ _])
+    (create-tenant-schema [_ _])
+    (drop-tenant-schema [_ s] (swap! calls conj [:drop s]) (drop!))
+    ports/ITenantPurge
+    (find-tenant-for-purge [_ id] {:id id :schema-name schema :status :deleted :deleted-at (Instant/now)})
+    (purge-tenant! [_ _ _] (swap! calls conj [:rows]))))
+
 (deftest ^:unit ^:security the-schema-goes-before-the-rows
   ;; Rows deleted beside a schema left behind free the slug onto the old data.
-  (let [calls (atom [])
-        repo  (reify
-                ports/ITenantRepository
-                (find-tenant-by-id [_ _])
-                (find-tenant-by-slug [_ _])
-                (find-all-tenants [_ _])
-                (create-tenant [_ _])
-                (update-tenant [_ _])
-                (delete-tenant [_ _])
-                (tenant-slug-exists? [_ _])
-                (create-tenant-schema [_ _])
-                (drop-tenant-schema [_ s] (swap! calls conj [:drop s]) (throw (ex-info "lock timeout" {})))
-                ports/ITenantPurge
-                (find-tenant-for-purge [_ id] {:id id :schema-name "tenant_acme" :status :deleted
-                                               :deleted-at (Instant/now)})
-                (purge-tenant! [_ _ _] (swap! calls conj [:rows])))]
+  (let [calls (atom [])]
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"lock timeout"
-                          (sut/purge-tenant! {:tenant-repository repo} (random-uuid) {})))
-    (is (= [[:drop "tenant_acme"]] @calls) "a failed drop leaves the rows")))
+                          (sut/purge-tenant! {:tenant-repository (recording-repo calls "tenant_acme"
+                                                                                 #(throw (ex-info "lock timeout" {})))}
+                                             (random-uuid) {})))
+    (is (= [[:drop "tenant_acme"]] @calls) "a failed drop leaves the rows"))
+  (let [calls (atom [])]
+    (sut/purge-tenant! {:tenant-repository (recording-repo calls "tenant_acme" (constantly nil))} (random-uuid) {})
+    (is (= [[:drop "tenant_acme"] [:rows]] @calls)))
+  (let [calls (atom [])]
+    (sut/purge-tenant! {:tenant-repository (recording-repo calls nil (constantly nil))} (random-uuid) {})
+    (is (= [[:rows]] @calls) "a tenant without a schema has none to drop")))
+
+(deftest ^:integration ^:security a-dropped-schema-is-forgotten-even-if-already-gone
+  ;; A stale known-schemas entry let a request run on public (BOU-988, BOU-1135).
+  (let [pg  (epg/start!)
+        ctx (epg/db-context pg)]
+    (try
+      (tenant-persistence/initialize-tenant-schema! ctx)
+      (let [tenants (tenant-persistence/create-tenant-repository ctx nil nil)]
+        (ports/create-tenant-schema tenants "tenant_gone")
+        (is (provisioning/known-schema? ctx ctx "tenant_gone"))
+        ;; Gone behind the cache's back, as on another node
+        (db/execute-ddl! ctx "DROP SCHEMA tenant_gone CASCADE")
+        (ports/drop-tenant-schema tenants "tenant_gone")
+        (is (= :schema-not-found (error-type #(provisioning/call-in-schema ctx "tenant_gone" (fn [_] :ran))))))
+      (finally
+        (factory/close-db-context! ctx)
+        (epg/stop! pg)))))
 
 (deftest ^:integration an-unknown-tenant-is-not-found
   (each-backend
