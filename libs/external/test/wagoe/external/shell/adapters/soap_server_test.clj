@@ -127,12 +127,14 @@
 (deftest ^:integration timeout-test
   (reset! responder (constantly {:body fixtures/get-lists-response :delay-ms 1500}))
   (testing "a slow answer is abandoned at the operation's timeout, and retried"
-    (let [started (System/nanoTime)
-          {:keys [success? error]} (ports/call! (client :max-attempts 2) :GetLists {} {:timeout-ms 200})]
+    ;; The stub does answer, after 1500 ms: waited for, the call would succeed.
+    ;; So a failure after two attempts is the proof, and no wall-clock bound
+    ;; is needed; a 1400 ms one failed on busy runners (BOU-1044).
+    (let [{:keys [success? error]} (ports/call! (client :max-attempts 2) :GetLists {} {:timeout-ms 200})]
       (is (false? success?))
       (is (= :external-error (:type error)))
       (is (= 2 (:attempts error)))
-      (is (< (/ (- (System/nanoTime) started) 1e6) 1400))))
+      (is (= 2 (count @requests)) "both attempts reached the server")))
 
   (testing "not retried for an operation that may not run twice"
     (is (= 1 (get-in (ports/call! (client) :GetLists {} {:timeout-ms 200 :idempotent? false})
