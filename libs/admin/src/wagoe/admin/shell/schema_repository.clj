@@ -59,9 +59,9 @@
   "Compute the complete entity configuration for `entity-name`.
 
    This is the uncached workhorse behind `get-entity-config`: it issues the
-   database metadata queries and runs the full parse/merge pipeline. Called
-   at most once per entity per SchemaRepository instance — results are cached
-   in the repository's `config-cache` atom.
+   database metadata queries and runs the full parse/merge pipeline. A result
+   is cached in the repository's `config-cache` atom; a failure is not, so an
+   entity whose table is missing is looked up again (BOU-927).
 
    Process:
    1. Fetch table metadata from database

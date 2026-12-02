@@ -116,8 +116,7 @@
                target (str redirect-url separator "return-to=" return-to)]
            (ring-response/redirect target 303))
          (let [; Get all available entities for sidebar
-               entities (ports/list-available-entities schema-provider)
-               entity-configs (into {} (map (fn [e] [e (ports/get-entity-config schema-provider e)])) entities)
+               {entity-configs :configs} (support/entity-configs schema-provider)
 
               ; Get permissions
                permissions (permissions/get-entity-permissions user entity-name entity-config)
