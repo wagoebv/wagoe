@@ -199,12 +199,12 @@
 ;; =============================================================================
 
 (def TenantAuditEntry
-  "Something done to a tenant that has to be traceable: today, who downloaded
-   its data export."
+  "Something done to a tenant that has to be traceable: who downloaded its data
+   export, and who deleted it for good."
   [:map {:title "TenantAuditEntry"}
    [:id :uuid]
    [:tenant-id :uuid]
-   [:action [:enum :data-export]]
+   [:action [:enum :data-export :tenant-deleted]]
    [:actor-id {:optional true} [:maybe :uuid]]
    [:actor-email {:optional true} [:maybe [:string {:max 255}]]]
    [:ip-address {:optional true} [:maybe [:string {:max 64}]]]

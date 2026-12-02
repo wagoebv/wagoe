@@ -168,6 +168,14 @@
      Returns a vector of schema name strings.
      Returns empty vector for non-PostgreSQL databases."))
 
+(defprotocol ITenantPurge
+  "Optional beside ITenantRepository: a tenant deleted for good, where
+   `delete-tenant` removes only its row and the soft delete keeps it (BOU-1135)."
+  (purge-tenant! [this tenant-id audit-entry]
+    "In one transaction: delete the tenant's invites, memberships and row, and
+     record `audit-entry` (a TenantAuditEntry) in the tenant audit log, which
+     keeps it. Its schema stays: DDL takes no part in the transaction."))
+
 (defprotocol ITenantAuditRepository
   (record-tenant-audit! [this entry]
     "Store `entry`, a TenantAuditEntry. Returns it.")

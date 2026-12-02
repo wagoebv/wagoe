@@ -56,6 +56,14 @@ another way sets `:subdomains? false` under `:wagoe/tenant`: the host then names
 :deleted    → Soft delete, `deleted-at` set; the schema is kept
 ----
 
+To delete a tenant for good, call `wagoe.tenant.shell.purge/purge-tenant!` with the
+tenant repository, the tenant's id and who does it (`{:actor-id :actor-email
+:ip-address :user-agent}`). In one transaction it deletes the tenant's invites,
+memberships and row, and records the deletion in the tenant audit log, which keeps
+it; then it drops the tenant's schema, and the slug is free again. It leaves what
+lies outside the tenant library: user accounts registered in the tenant, your own
+tables outside its schema, and stored files. Remove those yourself.
+
 == Slug and schema naming
 
 [source,clojure]

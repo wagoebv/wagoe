@@ -4,7 +4,9 @@
             [wagoe.platform.database :as db]
             [wagoe.tenant.ports :as ports]))
 
-(defn- entry->db [entry]
+(defn entry->db
+  "`entry` as a tenant_audit_log row."
+  [entry]
   {:id          (type-conversion/uuid->string (:id entry))
    :tenant_id   (type-conversion/uuid->string (:tenant-id entry))
    :action      (type-conversion/keyword->string (:action entry))

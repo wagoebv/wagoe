@@ -27,7 +27,7 @@ Multi-tenancy with schema-per-tenant isolation on PostgreSQL. Provides:
 
 | Namespace | Protocols |
 |-----------|-----------|
-| `wagoe.tenant.ports` | `ITenantRepository`, `ITenantService`, `ITenantMembershipRepository`, `ITenantMembershipDeletion`, `ITenantMembershipService`, `ITenantMembershipsOfUser`, `ITenantMembershipsByKeyset`, `ITenantMembers`, `ITenantInviteRepository`, `ITenantInviteService`, `ITenantInviteAcceptanceService`, `ITenantSchemaProvider`, `ITenantAuditRepository` |
+| `wagoe.tenant.ports` | `ITenantRepository`, `ITenantService`, `ITenantMembershipRepository`, `ITenantMembershipDeletion`, `ITenantMembershipService`, `ITenantMembershipsOfUser`, `ITenantMembershipsByKeyset`, `ITenantMembers`, `ITenantInviteRepository`, `ITenantInviteService`, `ITenantInviteAcceptanceService`, `ITenantSchemaProvider`, `ITenantAuditRepository`, `ITenantPurge` |
 
 ### Shell (side-effecting)
 
@@ -36,6 +36,7 @@ Multi-tenancy with schema-per-tenant isolation on PostgreSQL. Provides:
 | `wagoe.tenant.shell.service` | `TenantService` — tenant CRUD with observability interceptors |
 | `wagoe.tenant.shell.persistence` | `TenantRepository` — DB CRUD with case/type conversion |
 | `wagoe.tenant.shell.provisioning` | PostgreSQL schema provisioning/deprovisioning |
+| `wagoe.tenant.shell.purge` | `purge-tenant!` — a tenant deleted for good, audited |
 | `wagoe.tenant.shell.http` | Tenant REST API handlers (CRUD + provision/suspend/activate) |
 | `wagoe.tenant.shell.membership-service` | `MembershipService` — membership management |
 | `wagoe.tenant.shell.membership-persistence` | `MembershipRepository` — DB CRUD for memberships |
@@ -395,7 +396,7 @@ tenant_audit_log (id, tenant_id, action, actor_id, actor_email,
 1. **PostgreSQL only** — `:wagoe/tenant-db-schema` refuses to boot on SQLite, MySQL and H2 with `:type :not-supported` (BOU-576)
 2. **H2 (tests)** boots only with `:allow-h2? true` under `:wagoe/tenant`, which the test profile sets, and skips provisioning with a warning — schema isolation can't be tested in H2
 3. **A slug is never reused**, not even a deleted tenant's: its schema is kept, and the schema name derives from the slug
-3. **Soft deletes** — `:deleted-at` set on tenant; schema NOT auto-dropped; call `deprovision-tenant!` separately
+3. **Soft deletes** — `:deleted-at` set on tenant; schema NOT auto-dropped; call `deprovision-tenant!` separately. `wagoe.tenant.shell.purge/purge-tenant!` deletes for good: invites, memberships and row in one transaction with a `:tenant-deleted` audit entry, then the schema (`ITenantPurge`, BOU-1135). User accounts, app tables outside the schema and files stay
 4. **Settings are JSONB** — nested map stored as JSON, parsed via Cheshire
 5. **Case conversion** — kebab↔snake at persistence boundary, kebab↔camelCase at HTTP boundary
 6. **UUID and Instant** stored as strings in DB, converted at persistence layer
