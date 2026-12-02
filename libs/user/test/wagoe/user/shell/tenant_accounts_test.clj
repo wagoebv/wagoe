@@ -24,7 +24,6 @@
 
 (def ^:private ^:dynamic *ctx* nil)
 
-
 (use-fixtures :each
   (fn [f]
     (test-db/with-tenant-db "tenant_accounts"
@@ -260,3 +259,30 @@
                                :where [:= :id (str (:id ada))]})
     (is (= 1 (persistence/unmarked-account-count *ctx*)))))
 
+(deftest ^:integration ^:security an-email-is-one-person-whatever-its-case
+  ;; Bob@x.com and bob@x.com were two accounts (BOU-1064).
+  (let [svc   (user-service)
+        repo  (persistence/create-user-repository *ctx*)
+        bob   (register! svc "  Bob@Example.com " pw-a tenant-a)]
+    (is (= "bob@example.com" (:email bob)) "stored trimmed and lower-cased")
+    (is (= (:id bob) (:id (ports/find-user-by-email repo "BOB@example.COM"))))
+    (is (= (:id bob) (:id (ports/find-user-by-tenant-and-email repo tenant-a "BOB@EXAMPLE.COM"))))
+    (is (= [(:id bob)] (map :id (ports/find-users-by-email repo "Bob@Example.com"))))
+    (is (some? (thrown-type #(register! svc "bob@EXAMPLE.com" pw-b tenant-a)))
+        "a second account in the tenant under another case is refused")))
+
+(deftest ^:integration existing-emails-are-lower-cased-unless-that-merges-two-accounts
+  (let [svc     (user-service)
+        put!    (fn [user email] (db/execute-update! *ctx* {:update :auth_users :set {:email email}
+                                                            :where [:= :id (str (:id user))]}))
+        email   (fn [user] (:email (db/execute-one! *ctx* {:select [:email] :from [:auth_users]
+                                                           :where [:= :id (str (:id user))]})))
+        carol   (register! svc "carol@example.com" pw-a tenant-a)
+        dan     (register! svc "dan@example.com" pw-a tenant-a)
+        dan-two (register! svc "dan2@example.com" pw-a tenant-a)]
+    (put! carol "Carol@Example.com")
+    (put! dan-two "Dan@Example.com")
+    (persistence/lower-case-emails! *ctx*)
+    (is (= "carol@example.com" (email carol)))
+    (is (= "dan@example.com" (email dan)))
+    (is (= "Dan@Example.com" (email dan-two)) "left for the operator: it would merge two accounts")))

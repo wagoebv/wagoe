@@ -27,6 +27,7 @@
             [next.jdbc.transaction :as jdbc-tx]
             [wagoe.platform.ports.database :as protocols]
             [wagoe.user.ports :as ports]
+            [wagoe.user.core.user :as user-core]
             [wagoe.user.schema :as user-schema]
             [wagoe.platform.shell.persistence-interceptors :as persistence-interceptors]
             [buddy.core.codecs :as codecs]
@@ -240,6 +241,35 @@
     :h2         (do (db/create-index-if-not-exists! ctx "uk_auth_users_tenant_email" :auth_users
                                                     [:tenant_id :email] {:unique? true})
                     (db/execute-ddl! ctx "ALTER TABLE auth_users DROP CONSTRAINT IF EXISTS uk_auth_users_email"))
+    nil))
+
+(defn lower-case-emails!
+  "Store every email as `normalize-email` makes it, so a lookup by email
+   ignores case (BOU-1064). An account whose email would then equal another
+   one of its tenant is left as it is and named in a warning: merging two
+   accounts is the operator's decision, not a migration's."
+  [ctx]
+  ;; ponytail: reads the mixed-case rows at once; page if an install holds millions
+  (let [rows      (db/execute-query! ctx {:select [:id :tenant_id :email] :from [:auth_users]
+                                          :where [:or [:<> :email [:lower :email]]
+                                                  [:<> :email [:trim :email]]]})
+        same-key  (fn [{:keys [id tenant-id]} email]
+                    (db/execute-one! ctx {:select [:id] :from [:auth_users]
+                                          :where [:and [:= :email email] [:<> :id id]
+                                                  (if tenant-id [:= :tenant_id tenant-id] [:is :tenant_id nil])]}))
+        collided  (reduce (fn [acc {:keys [id] :as row}]
+                            (let [email (user-core/normalize-email (:email row))]
+                              (cond
+                                (= email (:email row)) acc
+                                (same-key row email)   (conj acc (str id))
+                                :else (do (db/execute-update! ctx {:update :auth_users :set {:email email}
+                                                                   :where [:= :id id]})
+                                          acc))))
+                          []
+                          rows)]
+    (when (seq collided)
+      (log/warn "Accounts whose email differs from another one of their tenant only in case keep it;"
+                "merge or rename them, or they are not found by email:" collided))
     nil))
 
 (defn create-unaccent!
@@ -485,7 +515,7 @@
    are still unmarked."
   [ctx]
   (or (some-> (db/execute-one! ctx {:select [[[:count :*] :n]] :from [:auth_users]
-                                     :where [:is :self_registered nil]})
+                                    :where [:is :self_registered nil]})
               vals first long)
       0))
 
@@ -624,7 +654,7 @@
      :find-user-by-email
      {:email email}
      (fn [{:keys [params]}]
-       (let [email (:email params)
+       (let [email (user-core/normalize-email (:email params))
              query {:select user-columns
                     :from [[:auth_users :a]]
                     :join [[:users :u] [:= :a.id :u.id]]
@@ -778,6 +808,8 @@
 
              ;; Add metadata to full entity
              user-with-metadata (-> user-entity
+                                    ;; Stored as looked up (BOU-1064)
+                                    (update :email user-core/normalize-email)
                                     (assoc :id user-id)
                                     (assoc :created-at now)
                                     (assoc :updated-at nil)
@@ -866,7 +898,8 @@
      :update-user
      {:user-entity user-entity}
      (fn [{:keys [params]}]
-       (let [user-entity (:user-entity params)
+       (let [user-entity (cond-> (:user-entity params)
+                           (contains? (:user-entity params) :email) (update :email user-core/normalize-email))
              user-id (:id user-entity)
              adapter (:adapter ctx)
 
@@ -1068,7 +1101,7 @@
      {:tenant-id tenant-id :email email}
      (fn [{:keys [params]}]
        (let [{:keys [tenant-id email]} params]
-         (first (find-accounts ctx [:and [:= :a.email email]
+         (first (find-accounts ctx [:and [:= :a.email (user-core/normalize-email email)]
                                     (if tenant-id
                                       [:= :a.tenant_id (type-conversion/uuid->string tenant-id)]
                                       [:is :a.tenant_id nil])]))))
@@ -1079,7 +1112,7 @@
      :find-users-by-email
      {:email email}
      (fn [{:keys [params]}]
-       (find-accounts ctx [:= :a.email (:email params)]))
+       (find-accounts ctx [:= :a.email (user-core/normalize-email (:email params))]))
      {:db-ctx ctx}))
 
   ports/ILoginAttempts

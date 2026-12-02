@@ -358,7 +358,10 @@
                   (fn [{:keys [params]}]
                     ;; Not a request field: the registration page marks its accounts (BOU-1009)
                     (let [self-registered? (:self-registered (:user-data params))
-                          user-data (user-core/normalize-role (dissoc (:user-data params) :self-registered))
+                          user-data (-> (user-core/normalize-role (dissoc (:user-data params) :self-registered))
+                                        ;; Before validation, so pasted spaces pass (BOU-1064)
+                                        (cond-> (string? (:email (:user-data params)))
+                                          (update :email user-core/normalize-email)))
                           _ (check-admin-change! user-repository nil user-data)
                           ;; Each rule with its own :code, which step 1 reports as one
                           ;; English sentence; a form shows them one by one. This runs

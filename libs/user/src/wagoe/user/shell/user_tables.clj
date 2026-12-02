@@ -15,6 +15,11 @@
   [config]
   (persistence/create-unaccent! (db/context-of (db/migration-connectable config))))
 
+(defn lower-case-emails-up
+  "Migratus entry point for lower-cased emails (BOU-1064)."
+  [config]
+  (persistence/lower-case-emails! (db/context-of (db/migration-connectable config))))
+
 (defn down
   "Nothing. The tables may predate this migration, created at boot and holding
    data, and the runner calls down to back out a failed up on MySQL and H2."

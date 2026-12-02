@@ -11,6 +11,7 @@
    The shell layer orchestrates I/O and calls these pure functions."
   (:require [wagoe.user.schema :as schema]
             [wagoe.user.core.validation :as validation]
+            [wagoe.core.utils.text :as text]
             [malli.core :as m]
             [clojure.string :as str])
   (:import (java.time LocalDate ZoneOffset)
@@ -365,6 +366,12 @@
              :reason  :platform-admin-only
              :field   :role
              :message "Only a platform admin makes a user an administrator or not"}}))
+
+(defn normalize-email
+  "An email as stored and looked up: trimmed and lower-cased, as tenant invites
+   already are, so Bob@x.com and bob@x.com are one person (BOU-1064)."
+  [email]
+  (some-> email str str/trim text/lower-case))
 
 (defn validate-email-domain
   "Pure function: Validate email domain against allowed domains.
