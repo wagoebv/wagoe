@@ -288,8 +288,8 @@
   (:user request))
 
 (def ^:private reported
-  "[entity message] pairs already logged, so a page view logs each once."
-  (atom #{}))
+  "Where a schema provider without a config cache keeps what it logged."
+  (atom {}))
 
 (defn entity-configs
   "{:entities [...] :configs {entity config}}: the admin's entities whose
@@ -298,14 +298,18 @@
    every admin page a 500, with nothing logged (BOU-927). Its own page still
    reports the error."
   [schema-provider]
-  (let [entities (ports/list-available-entities schema-provider)
+  ;; In the repository's cache, so `reset-cache!` clears it and each instance
+  ;; logs its own. ExceptionInfo: the repository wraps every metadata failure.
+  (let [logged   (or (:config-cache schema-provider) reported)
+        entities (ports/list-available-entities schema-provider)
         configs  (into {}
                        (keep (fn [e]
                                (try [e (ports/get-entity-config schema-provider e)]
                                     (catch clojure.lang.ExceptionInfo ex
-                                      (when-not (contains? @reported [e (ex-message ex)])
-                                        (swap! reported conj [e (ex-message ex)])
-                                        (log/error "Admin entity" e "is left out of the admin:" (ex-message ex)))
+                                      (let [k [::left-out e (ex-message ex)]]
+                                        (when-not (contains? @logged k)
+                                          (swap! logged assoc k true)
+                                          (log/error "Admin entity" e "is left out of the admin:" (ex-message ex))))
                                       nil))))
                        entities)]
     {:entities (filterv configs entities) :configs configs}))

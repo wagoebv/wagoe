@@ -70,6 +70,9 @@
         (is (str/includes? (str (:body resp)) "Orders") page))
       (let [errors (filter #(= :error (:level %)) (log-test/the-log))]
         (is (some #(str/includes? (str (:message %)) ":tenants") errors) "the entity is named")
-        (is (some #(str/includes? (str (:message %)) "tenants") errors) "and its table")
+        (is (some #(str/includes? (str (:message %)) "Table not found: tenants") errors) "and the cause")
         (is (= 1 (count (filter #(str/includes? (str (:message %)) "left out") errors)))
-            "once, not on every page")))))
+            "once, not on every page"))))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Table not found: tenants"
+                        ((handler list/entity-list-handler) (request "tenants")))
+      "its own page still reports the error"))
