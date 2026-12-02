@@ -395,15 +395,15 @@ tenant_audit_log (id, tenant_id, action, actor_id, actor_email,
 
 1. **PostgreSQL only** — `:wagoe/tenant-db-schema` refuses to boot on SQLite, MySQL and H2 with `:type :not-supported` (BOU-576)
 2. **H2 (tests)** boots only with `:allow-h2? true` under `:wagoe/tenant`, which the test profile sets, and skips provisioning with a warning — schema isolation can't be tested in H2
-3. **A slug is never reused**, not even a deleted tenant's: its schema is kept, and the schema name derives from the slug
-3. **Soft deletes** — `:deleted-at` set on tenant; schema NOT auto-dropped; call `deprovision-tenant!` separately. `wagoe.tenant.shell.purge/purge-tenant!` deletes for good: invites, memberships and row in one transaction with a `:tenant-deleted` audit entry, then the schema (`ITenantPurge`, BOU-1135). User accounts, app tables outside the schema and files stay
-4. **Settings are JSONB** — nested map stored as JSON, parsed via Cheshire
-5. **Case conversion** — kebab↔snake at persistence boundary, kebab↔camelCase at HTTP boundary
-6. **UUID and Instant** stored as strings in DB, converted at persistence layer
-7. **Unique membership constraint** — `(tenant_id, user_id)` is unique; re-inviting the same user throws `:conflict`
-8. **Token never in DB** — always store the SHA-256 hash; raw token is sent to the user and then discarded
-9. **Invite acceptance is transactional** — use the two-phase `load-external-invite-for-acceptance` / `accept-external-invite!` pair; never mutate invite and membership in separate transactions
-10. **`wrap-tenant-membership` depends on `:user` and `:tenant`** — both must be on the request before this middleware runs
+3. **A slug is never reused**, not even a deleted tenant's: its schema is kept, and the schema name derives from the slug. Only a purge frees it, after dropping the schema
+4. **Soft deletes** — `:deleted-at` set on tenant; schema NOT auto-dropped; call `deprovision-tenant!` separately. `wagoe.tenant.shell.purge/purge-tenant!` deletes a soft-deleted tenant for good: the schema first (through provisioning, which forgets it), then invites, memberships and row in one transaction with a `:tenant-purged` audit entry (`ITenantPurge`, BOU-1135). Rows of other libraries keyed by its id stay: see the tenant page
+5. **Settings are JSONB** — nested map stored as JSON, parsed via Cheshire
+6. **Case conversion** — kebab↔snake at persistence boundary, kebab↔camelCase at HTTP boundary
+7. **UUID and Instant** stored as strings in DB, converted at persistence layer
+8. **Unique membership constraint** — `(tenant_id, user_id)` is unique; re-inviting the same user throws `:conflict`
+9. **Token never in DB** — always store the SHA-256 hash; raw token is sent to the user and then discarded
+10. **Invite acceptance is transactional** — use the two-phase `load-external-invite-for-acceptance` / `accept-external-invite!` pair; never mutate invite and membership in separate transactions
+11. **`wrap-tenant-membership` depends on `:user` and `:tenant`** — both must be on the request before this middleware runs
 
 ---
 

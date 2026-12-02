@@ -204,7 +204,7 @@
   [:map {:title "TenantAuditEntry"}
    [:id :uuid]
    [:tenant-id :uuid]
-   [:action [:enum :data-export :tenant-deleted]]
+   [:action [:enum :data-export :tenant-purged]]
    [:actor-id {:optional true} [:maybe :uuid]]
    [:actor-email {:optional true} [:maybe [:string {:max 255}]]]
    [:ip-address {:optional true} [:maybe [:string {:max 64}]]]

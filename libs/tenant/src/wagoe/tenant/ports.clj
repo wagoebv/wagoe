@@ -171,10 +171,12 @@
 (defprotocol ITenantPurge
   "Optional beside ITenantRepository: a tenant deleted for good, where
    `delete-tenant` removes only its row and the soft delete keeps it (BOU-1135)."
+  (find-tenant-for-purge [this tenant-id]
+    "The tenant, soft-deleted or not; nil when there is none.")
   (purge-tenant! [this tenant-id audit-entry]
     "In one transaction: delete the tenant's invites, memberships and row, and
      record `audit-entry` (a TenantAuditEntry) in the tenant audit log, which
-     keeps it. Its schema stays: DDL takes no part in the transaction."))
+     keeps it. Its schema is not dropped here: DDL takes no part in it."))
 
 (defprotocol ITenantAuditRepository
   (record-tenant-audit! [this entry]

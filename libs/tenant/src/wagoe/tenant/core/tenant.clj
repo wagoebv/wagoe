@@ -115,6 +115,12 @@
   [tenant]
   (not (tenant-deleted? tenant)))
 
+(defn can-purge-tenant?
+  "True if `tenant` is soft-deleted: a purge takes only those, so one wrong id
+   cannot wipe a live tenant (BOU-1135)."
+  [tenant]
+  (tenant-deleted? tenant))
+
 (defn prepare-tenant-deletion
   "Mark tenant as deleted with :status :deleted and :deleted-at timestamp."
   [tenant now]

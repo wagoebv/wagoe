@@ -373,9 +373,12 @@
     (assert-safe-schema-name! schema-name)
 
     (if-not (schema-exists? ctx schema-name)
-      {:success? true
-       :schema-name schema-name
-       :message "Tenant schema does not exist (already deprovisioned)"}
+      (do
+        ;; Known or not, it is gone: a stale entry let a request run on public (BOU-1135)
+        (forget-schema! ctx schema-name)
+        {:success? true
+         :schema-name schema-name
+         :message "Tenant schema does not exist (already deprovisioned)"})
 
       (try
         (log/warn "Deprovisioning tenant schema (destructive operation)"

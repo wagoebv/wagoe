@@ -187,12 +187,22 @@
      :drop-tenant-schema
      {:schema-name schema-name}
      (fn [{:keys [params]}]
-       (let [schema-name (:schema-name params)]
-         (db/execute-ddl! ctx (str "DROP SCHEMA IF EXISTS " schema-name " CASCADE"))
-         nil))
+       ;; Through provisioning: it refuses an unsafe name and forgets the schema,
+       ;; whose stale entry let a cached tenant's request run on public (BOU-1135)
+       (provisioning/deprovision-tenant! ctx {:schema-name (:schema-name params)})
+       nil)
      ctx))
 
   ports/ITenantPurge
+  (find-tenant-for-purge [_this tenant-id]
+    (persistence-interceptors/execute-persistence-operation
+     :find-tenant-for-purge
+     {:tenant-id tenant-id}
+     (fn [_]
+       (db->tenant-entity ctx (db/execute-one! ctx {:select [:*] :from [:tenants]
+                                                    :where  [:= :id (type-conversion/uuid->string tenant-id)]})))
+     ctx))
+
   (purge-tenant! [_this tenant-id audit-entry]
     (persistence-interceptors/execute-persistence-operation
      :purge-tenant
