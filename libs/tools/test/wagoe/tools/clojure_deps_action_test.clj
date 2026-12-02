@@ -146,18 +146,18 @@ echo \"$1\" >> \"$HOME/.slept\"
         bin (fs/path home "bin")]
     (try
       (fs/create-dirs bin)
-      (doseq [[cmd src] {"clojure" fake-clojure "sleep" fake-sleep}]
+      (doseq [[cmd src] {"clojure" fake-clojure "bb" fake-clojure "sleep" fake-sleep}]
         (spit (str (fs/path bin cmd)) src)
         (fs/set-posix-file-permissions (fs/path bin cmd) "rwxr-xr-x"))
       (f home)
       (finally (fs/delete-tree home)))))
 
-(defn- resolve! [home env]
+(defn- resolve! [home env & [alias]]
   (process/shell {:out :string :err :string :continue true :dir (str home)
                   :extra-env (merge {"HOME" (str home)
                                      "PATH" (str (fs/path home "bin") ":" (System/getenv "PATH"))}
                                     env)}
-                 "bash" (str (io/file (repo-root) "scripts" "ci-resolve-deps.sh")) "." "-M:test"))
+                 "bash" (str (io/file (repo-root) "scripts" "ci-resolve-deps.sh")) "." (or alias "-M:test")))
 
 (defn- lines-of [home file]
   (let [f (fs/path home file)]
@@ -187,3 +187,11 @@ echo \"$1\" >> \"$HOME/.slept\"
         (is (= 5 (count (lines-of home ".args"))))
         (is (str/includes? (:out r) "Could not find artifact io.opentelemetry"))
         (is (str/includes? (:out r) "after 5 attempts"))))))
+
+(deftest ^:unit a-bb-edn-is-prepared-with-the-same-retry
+  ;; bb setup resolved a generated app's bb.edn unretried and met a 429 (BOU-1140).
+  (with-fakes
+    (fn [home]
+      (let [r (resolve! home {"FAKE_FAILS" "2"} "bb")]
+        (is (zero? (:exit r)) (str (:out r) (:err r)))
+        (is (= ["prepare" "prepare" "prepare"] (lines-of home ".args")))))))

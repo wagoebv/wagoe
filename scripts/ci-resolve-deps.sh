@@ -3,8 +3,9 @@
 #
 #   scripts/ci-resolve-deps.sh <dir> [alias] [where]
 #
-# <dir> is resolved with `clojure -Sthreads 1 -P <alias>`; [where] only names it
-# in messages. RESOLVE_RETRY_DELAY scales the backoff (seconds, default 10).
+# <dir> is resolved with `clojure -Sthreads 1 -P <alias>`, or with `bb prepare`
+# for its bb.edn when the alias is "bb" (BOU-1140); [where] only names it in
+# messages. RESOLVE_RETRY_DELAY scales the backoff (seconds, default 10).
 #
 # Only waiting helps. tools.deps neither writes nor reads Maven's `*.lastUpdated`
 # markers for a failed resolution (checked with CLI 1.12.6.1673), so each attempt
@@ -19,7 +20,11 @@ resolve_with_retry() {
   local label="${alias:-base deps}" attempt delay status
   for attempt in $(seq 1 "$ATTEMPTS"); do
     # $alias unquoted: it is empty for the base deps, and "" would be an arg.
-    (cd "$dir" && clojure -Sthreads 1 -P $alias) 2>&1
+    if [ "$alias" = bb ]; then
+      (cd "$dir" && bb prepare) 2>&1
+    else
+      (cd "$dir" && clojure -Sthreads 1 -P $alias) 2>&1
+    fi
     status=$?
     [ "$status" -eq 0 ] && return 0
     if [ "$attempt" -eq "$ATTEMPTS" ]; then
