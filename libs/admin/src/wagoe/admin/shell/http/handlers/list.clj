@@ -76,8 +76,7 @@
   ([admin-service schema-provider config user-service]
    (fn [request]
      (let [user (support/get-current-user request)
-           available (ports/list-available-entities schema-provider)
-           all-configs (into {} (map (fn [e] [e (ports/get-entity-config schema-provider e)])) available)
+           {available :entities all-configs :configs} (support/entity-configs schema-provider)
            _ (when (= :enforce (permissions/mode user))
                (shell-permissions/assert-can-access-admin! user all-configs))
            entities (permissions/filter-visible-entities user available all-configs)
@@ -187,8 +186,7 @@
 
          :else
          (let [{:keys [entity-config options records total-count table-query permissions display]} state
-               entities (ports/list-available-entities schema-provider)
-               entity-configs (into {} (map (fn [e] [e (ports/get-entity-config schema-provider e)])) entities)]
+               {entity-configs :configs} (support/entity-configs schema-provider)]
            (support/html-response request
                                   (admin-ui/admin-layout
                                    (admin-ui/entity-list-page entity-name records entity-config table-query

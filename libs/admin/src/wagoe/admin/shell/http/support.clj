@@ -287,15 +287,35 @@
   [request]
   (:user request))
 
+(def ^:private reported
+  "[entity message] pairs already logged, so a page view logs each once."
+  (atom #{}))
+
+(defn entity-configs
+  "{:entities [...] :configs {entity config}}: the admin's entities whose
+   config resolves, in order. One that does not, say its table is missing,
+   is left out and logged once, naming the entity and the cause: it made
+   every admin page a 500, with nothing logged (BOU-927). Its own page still
+   reports the error."
+  [schema-provider]
+  (let [entities (ports/list-available-entities schema-provider)
+        configs  (into {}
+                       (keep (fn [e]
+                               (try [e (ports/get-entity-config schema-provider e)]
+                                    (catch clojure.lang.ExceptionInfo ex
+                                      (when-not (contains? @reported [e (ex-message ex)])
+                                        (swap! reported conj [e (ex-message ex)])
+                                        (log/error "Admin entity" e "is left out of the admin:" (ex-message ex)))
+                                      nil))))
+                       entities)]
+    {:entities (filterv configs entities) :configs configs}))
+
 (defn- readable-entity-configs
   "{entity-name config} for the admin's entities. Only :allowlist discovery
    lists, and an entity whose config cannot be resolved cannot be read."
   [schema-provider]
-  (into {}
-        (keep (fn [e] (try [e (ports/get-entity-config schema-provider e)]
-                           (catch Exception _ nil))))
-        (try (ports/list-available-entities schema-provider)
-             (catch clojure.lang.ExceptionInfo _ []))))
+  (try (:configs (entity-configs schema-provider))
+       (catch clojure.lang.ExceptionInfo _ {})))
 
 (defn require-admin-user!
   "Assert current user may use the admin, throw if not. Under :enforce and
@@ -428,8 +448,7 @@
    A 500: the config is at fault, not the request."
   [request config schema-provider user entity-name entity-config]
   (when (seq (:create-config-errors entity-config))
-    (let [entities       (ports/list-available-entities schema-provider)
-          entity-configs (into {} (map (fn [e] [e (ports/get-entity-config schema-provider e)])) entities)]
+    (let [{entity-configs :configs} (entity-configs schema-provider)]
       (-> (html-response request
                          (admin-ui/admin-layout
                           (admin-ui/create-config-error entity-name entity-config)
@@ -752,8 +771,7 @@
                          (not (get-in entity-config [:fields field :required])) (into [["" "—"]]))])))))))
 
 (defn- all-entity-configs [schema-provider]
-  (into {} (map (fn [e] [e (ports/get-entity-config schema-provider e)]))
-        (ports/list-available-entities schema-provider)))
+  (:configs (entity-configs schema-provider)))
 
 (defn field-options
   "The choices `field` of `entity-name` is rendered with, as
@@ -1061,8 +1079,7 @@
                        (related-records, return-to, parent-context, sibling-nav,
                         display, field-options, workflow)"
   [admin-service schema-provider config entity-name entity-config record request]
-  (let [entities        (ports/list-available-entities schema-provider)
-        entity-configs  (into {} (map (fn [e] [e (ports/get-entity-config schema-provider e)])) entities)
+  (let [{entity-configs :configs} (entity-configs schema-provider)
 
         ; Related records for has-many relationships on this entity.
         ; The related entity's config rides along so its table can render each

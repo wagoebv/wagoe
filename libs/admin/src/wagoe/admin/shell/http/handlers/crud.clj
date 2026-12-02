@@ -220,8 +220,7 @@
             (let [_created-entity (create!)
 
                   ; Fetch list page data
-                  entities (ports/list-available-entities schema-provider)
-                  entity-configs (into {} (map (fn [e] [e (ports/get-entity-config schema-provider e)])) entities)
+                  {entity-configs :configs} (support/entity-configs schema-provider)
 
                   ; Get entity list with default options
                   result (ports/list-entities admin-service entity-name {})
@@ -259,8 +258,7 @@
                   _ (when-not (or refused? conflict?)
                       (log/error e "Failed to create entity" {:entity entity-name}))
                   nested (cond-> nested (and nested (or refused? conflict?)) (nested-refusal e))
-                  entities (ports/list-available-entities schema-provider)
-                  entity-configs (into {} (map (fn [e] [e (ports/get-entity-config schema-provider e)])) entities)
+                  {entity-configs :configs} (support/entity-configs schema-provider)
                   permissions (permissions/get-entity-permissions user entity-name entity-config)]
               (cond->
                (support/html-response request
@@ -285,8 +283,7 @@
 
         ; Validation errors - re-render form
         :else
-        (let [entities (ports/list-available-entities schema-provider)
-              entity-configs (into {} (map (fn [e] [e (ports/get-entity-config schema-provider e)])) entities)
+        (let [{entity-configs :configs} (support/entity-configs schema-provider)
               permissions (permissions/get-entity-permissions user entity-name entity-config)
               ;; {field [message]}, as the port returns it. Read as Malli
               ;; explain data it came out empty: 422 with nothing marked.
