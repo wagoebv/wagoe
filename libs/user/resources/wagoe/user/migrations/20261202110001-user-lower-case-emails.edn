@@ -1,0 +1,5 @@
+;; Emails stored lower-cased, so a lookup by email ignores case (BOU-1064).
+;; Nothing to undo: the old case is not kept.
+{:ns      wagoe.user.shell.user-tables
+ :up-fn   "lower-case-emails-up"
+ :down-fn nil}

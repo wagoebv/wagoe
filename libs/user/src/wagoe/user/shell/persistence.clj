@@ -27,6 +27,7 @@
             [next.jdbc.transaction :as jdbc-tx]
             [wagoe.platform.ports.database :as protocols]
             [wagoe.user.ports :as ports]
+            [wagoe.user.core.user :as user-core]
             [wagoe.user.schema :as user-schema]
             [wagoe.platform.shell.persistence-interceptors :as persistence-interceptors]
             [buddy.core.codecs :as codecs]
@@ -240,6 +241,33 @@
     :h2         (do (db/create-index-if-not-exists! ctx "uk_auth_users_tenant_email" :auth_users
                                                     [:tenant_id :email] {:unique? true})
                     (db/execute-ddl! ctx "ALTER TABLE auth_users DROP CONSTRAINT IF EXISTS uk_auth_users_email"))
+    nil))
+
+(defn lower-case-emails!
+  "Store every email as `normalize-email` makes it, so a lookup by email
+   ignores case (BOU-1064). Only an account alone in its tenant under that
+   address changes. Where two would then share it, every one keeps its email
+   and a warning names them: merging accounts, or purging a deleted one that
+   holds the address, is the operator's decision, not a migration's."
+  [ctx]
+  ;; In Clojure, not SQL: MySQL compares without case or trailing spaces, and
+  ;; SQLite lower-cases ASCII only, so a SQL filter missed rows.
+  ;; ponytail: reads every account at once; page if an install holds millions
+  (let [rows     (db/execute-query! ctx {:select [:id :tenant_id :email :deleted_at] :from [:auth_users]
+                                         :where [:<> :email nil]})
+        groups   (vals (group-by (juxt (comp str :tenant-id) (comp user-core/normalize-email :email)) rows))
+        changed? #(not= (:email %) (user-core/normalize-email (:email %)))
+        ;; Only where a live account cannot be found: a deleted Frank@ beside a live frank@ needs nothing
+        shared   (filter #(and (< 1 (count %)) (some (fn [r] (and (changed? r) (nil? (:deleted-at r)))) %)) groups)]
+    (doseq [[row] (filter #(= 1 (count %)) groups)
+            :when (changed? row)]
+      (db/execute-update! ctx {:update :auth_users :set {:email (user-core/normalize-email (:email row))}
+                               :where [:= :id (:id row)]}))
+    (when (seq shared)
+      (log/warn "Accounts left with their email: lower-cased, another account of their tenant has it,"
+                "so none is found by email until you merge or purge them (ids, deleted ones marked):"
+                (mapv (fn [group] (mapv #(cond-> (str (:id %)) (:deleted-at %) (str " (deleted)")) group))
+                      shared)))
     nil))
 
 (defn create-unaccent!
@@ -485,7 +513,7 @@
    are still unmarked."
   [ctx]
   (or (some-> (db/execute-one! ctx {:select [[[:count :*] :n]] :from [:auth_users]
-                                     :where [:is :self_registered nil]})
+                                    :where [:is :self_registered nil]})
               vals first long)
       0))
 
@@ -624,7 +652,7 @@
      :find-user-by-email
      {:email email}
      (fn [{:keys [params]}]
-       (let [email (:email params)
+       (let [email (user-core/normalize-email (:email params))
              query {:select user-columns
                     :from [[:auth_users :a]]
                     :join [[:users :u] [:= :a.id :u.id]]
@@ -778,6 +806,8 @@
 
              ;; Add metadata to full entity
              user-with-metadata (-> user-entity
+                                    ;; Stored as looked up (BOU-1064)
+                                    (update :email user-core/normalize-email)
                                     (assoc :id user-id)
                                     (assoc :created-at now)
                                     (assoc :updated-at nil)
@@ -866,7 +896,8 @@
      :update-user
      {:user-entity user-entity}
      (fn [{:keys [params]}]
-       (let [user-entity (:user-entity params)
+       (let [user-entity (cond-> (:user-entity params)
+                           (contains? (:user-entity params) :email) (update :email user-core/normalize-email))
              user-id (:id user-entity)
              adapter (:adapter ctx)
 
@@ -1068,7 +1099,7 @@
      {:tenant-id tenant-id :email email}
      (fn [{:keys [params]}]
        (let [{:keys [tenant-id email]} params]
-         (first (find-accounts ctx [:and [:= :a.email email]
+         (first (find-accounts ctx [:and [:= :a.email (user-core/normalize-email email)]
                                     (if tenant-id
                                       [:= :a.tenant_id (type-conversion/uuid->string tenant-id)]
                                       [:is :a.tenant_id nil])]))))
@@ -1079,7 +1110,7 @@
      :find-users-by-email
      {:email email}
      (fn [{:keys [params]}]
-       (find-accounts ctx [:= :a.email (:email params)]))
+       (find-accounts ctx [:= :a.email (user-core/normalize-email (:email params))]))
      {:db-ctx ctx}))
 
   ports/ILoginAttempts

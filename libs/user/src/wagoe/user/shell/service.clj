@@ -358,7 +358,10 @@
                   (fn [{:keys [params]}]
                     ;; Not a request field: the registration page marks its accounts (BOU-1009)
                     (let [self-registered? (:self-registered (:user-data params))
-                          user-data (user-core/normalize-role (dissoc (:user-data params) :self-registered))
+                          user-data (-> (user-core/normalize-role (dissoc (:user-data params) :self-registered))
+                                        ;; Before validation, so pasted spaces pass (BOU-1064)
+                                        (cond-> (string? (:email (:user-data params)))
+                                          (update :email user-core/normalize-email)))
                           _ (check-admin-change! user-repository nil user-data)
                           ;; Each rule with its own :code, which step 1 reports as one
                           ;; English sentence; a form shows them one by one. This runs
@@ -688,7 +691,9 @@
      {:user-entity user-entity
       :user-id (:id user-entity)}
      (fn [{:keys [params]}]
-       (let [input (user-core/normalize-role (:user-entity params))
+       (let [input (cond-> (user-core/normalize-role (:user-entity params))
+                     ;; As stored, so a change of case only is no email change (BOU-1064)
+                     (string? (:email (:user-entity params))) (update :email user-core/normalize-email))
              ;; Get old user data for audit trail (before update)
              old-user (.find-user-by-id user-repository (:id input))
              ;; Without a bound actor, "system": not the user, or a
