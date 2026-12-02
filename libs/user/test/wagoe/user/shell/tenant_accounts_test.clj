@@ -274,7 +274,7 @@
     (is (= :user-exists (thrown-type #(register! svc "bob@EXAMPLE.com" pw-b tenant-a)))
         "a second account in the tenant under another case is refused")))
 
-(deftest ^:integration an-update-stores-the-email-as-it-is-looked-up
+(deftest ^:integration ^:security an-update-stores-the-email-as-it-is-looked-up
   (let [svc  (user-service)
         carl (register! svc "carl@example.com" pw-a tenant-a)
         _    (register! svc "taken@example.com" pw-b tenant-a)
@@ -300,13 +300,20 @@
         eve    (reg "eve@example.com")
         eve-2  (reg "eve2@example.com")
         frank  (reg "frank@example.com")
-        frank-2 (reg "frank2@example.com")]
+        frank-2 (reg "frank2@example.com")
+        gus     (reg "gus@example.com")
+        gus-2   (reg "gus2@example.com")
+        hal     (register! svc "hal@example.com" pw-a nil)]
     (put! carol "Carol@Example.com")
     (put! dan-2 "Dan@Example.com")
     (put! eve "Eve@Example.com")
     (put! eve-2 "EVE@example.com")
     (ports/soft-delete-user repo (:id frank))
     (put! frank-2 "Frank@Example.com")
+    (put! gus " Gus@Example.com ")
+    (ports/soft-delete-user repo (:id gus-2))
+    (put! gus-2 "GUS@example.com")
+    (put! hal "Hal@Example.com")
     (log-test/with-log
       (persistence/lower-case-emails! *ctx*)
       (is (= "carol@example.com" (email carol)) "alone under its address: lower-cased")
@@ -315,8 +322,23 @@
       (is (= ["Eve@Example.com" "EVE@example.com"] [(email eve) (email eve-2)])
           "neither variant wins: row order must not pick the account")
       (is (= "Frank@Example.com" (email frank-2)) "a deleted account holds the address")
+      (is (= "hal@example.com" (email hal)) "an account of no tenant")
+      (is (= [" Gus@Example.com " "GUS@example.com"] [(email gus) (email gus-2)]) "padded, beside a deleted variant")
       (let [warning (str (some #(when (= :warn (:level %)) (:message %)) (log-test/the-log)))]
         (doseq [u [dan dan-2 eve eve-2 frank-2]]
           (is (str/includes? warning (str (:id u))) "named for the operator"))
         (is (str/includes? warning (str (:id frank) " (deleted)")))
-        (is (not (str/includes? warning (str (:id carol)))))))))
+        (is (not (str/includes? warning (str (:id carol)))))
+        (is (str/includes? warning (str (:id gus))))))))
+
+(deftest ^:integration a-deleted-variant-beside-a-findable-account-is-not-reported
+  (let [svc  (user-service)
+        repo (persistence/create-user-repository *ctx*)
+        old  (register! svc "old-ivy@example.com" pw-a tenant-a)
+        ivy  (register! svc "ivy@example.com" pw-a tenant-a)]
+    (ports/soft-delete-user repo (:id old))
+    (db/execute-update! *ctx* {:update :auth_users :set {:email "Ivy@Example.com"} :where [:= :id (str (:id old))]})
+    (log-test/with-log
+      (persistence/lower-case-emails! *ctx*)
+      (is (not-any? #(= :warn (:level %)) (log-test/the-log)) "the live ivy@ is found; nothing to do")
+      (is (= (:id ivy) (:id (ports/find-user-by-email repo "IVY@example.com")))))))

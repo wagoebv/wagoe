@@ -257,7 +257,8 @@
                                          :where [:<> :email nil]})
         groups   (vals (group-by (juxt (comp str :tenant-id) (comp user-core/normalize-email :email)) rows))
         changed? #(not= (:email %) (user-core/normalize-email (:email %)))
-        shared   (filter #(and (< 1 (count %)) (some changed? %)) groups)]
+        ;; Only where a live account cannot be found: a deleted Frank@ beside a live frank@ needs nothing
+        shared   (filter #(and (< 1 (count %)) (some (fn [r] (and (changed? r) (nil? (:deleted-at r)))) %)) groups)]
     (doseq [[row] (filter #(= 1 (count %)) groups)
             :when (changed? row)]
       (db/execute-update! ctx {:update :auth_users :set {:email (user-core/normalize-email (:email row))}
