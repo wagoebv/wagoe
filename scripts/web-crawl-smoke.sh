@@ -63,6 +63,8 @@ pin_to_worktree "$WORK/my-app" "$REPO_ROOT"
 # Retried, as the CI jobs resolve: a fresh app's tree otherwise met Central's
 # rate limit unretried in `bb setup` (BOU-1046)
 "$REPO_ROOT/scripts/ci-resolve-deps.sh" "$WORK/my-app" "-M:run" || fail "resolving the app's dependencies"
+# bb.edn is a classpath of its own, which `bb setup` resolves first (BOU-1140)
+"$REPO_ROOT/scripts/ci-resolve-deps.sh" "$WORK/my-app" bb || fail "resolving the app's bb.edn dependencies"
 cd "$WORK/my-app"
 step "$WORK/setup.log" "bb setup --database $ENGINE" bb setup --database "$ENGINE" </dev/null
 case "$ENGINE" in
