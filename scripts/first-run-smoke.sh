@@ -112,7 +112,10 @@ if command -v apt-get >/dev/null 2>&1; then
   # the container at the mirror the runner itself uses, and falls back to the
   # archive when that mirror is down. Error-Mode=any: a failed fetch otherwise
   # exits 0 and surfaces later as "Unable to locate package curl".
-  apt_update() { apt-get update -qq -o APT::Update::Error-Mode=any >/tmp/pkg.log 2>&1; }
+  # A 20 s timeout per fetch: a host that accepts and then stalls held one
+  # attempt for minutes (BOU-1045).
+  APT_OPTS="-o Acquire::http::Timeout=20"
+  apt_update() { apt-get update -qq $APT_OPTS -o APT::Update::Error-Mode=any >/tmp/pkg.log 2>&1; }
   # Three tries with a pause: the mirrors drop connections for minutes at a
   # time, and one failed fetch failed the whole merge queue (BOU-1045).
   apt_update_retried() {
@@ -144,7 +147,18 @@ if command -v apt-get >/dev/null 2>&1; then
   else
     apt_update_retried || apt_unreachable
   fi
-  pkg_install() { apt-get install -y -qq "$@" >/tmp/pkg.log 2>&1 || { log_excerpt /tmp/pkg.log 5; fail "apt-get install $* failed"; }; }
+  # The packages come from the same mirrors, so the same pauses and label.
+  pkg_install() {
+    local try
+    for try in 1 2 3; do
+      apt-get install -y -qq $APT_OPTS "$@" >/tmp/pkg.log 2>&1 && return 0
+      [ "$try" -lt 3 ] && sleep $((try * 20))
+    done
+    log_excerpt /tmp/pkg.log 5
+    grep -qE "Failed to fetch|Temporary failure resolving|Could not connect|Connection failed" /tmp/pkg.log \
+      && fail "ENVIRONMENT: the Ubuntu package mirrors failed during apt-get install $*, not a Wagoe defect. Rerun the job."
+    fail "apt-get install $* failed"
+  }
 elif command -v dnf >/dev/null 2>&1; then
   PKG=dnf; EXPECT_HINT="dnf install"
   pkg_install() { dnf install -y -q "$@" >/tmp/pkg.log 2>&1 || { log_excerpt /tmp/pkg.log 5; fail "dnf install $* failed"; }; }

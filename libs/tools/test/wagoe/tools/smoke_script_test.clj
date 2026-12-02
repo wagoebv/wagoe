@@ -166,4 +166,5 @@
   ;; Left on security.ubuntu.com, the mirror run failed on Canonical alone (BOU-1045).
   (let [src (slurp "scripts/first-run-smoke.sh")]
     (is (str/includes? src "s|http://security.ubuntu.com/ubuntu|$APT_MIRROR|"))
-    (is (str/includes? src "ENVIRONMENT: the Ubuntu package mirrors are unreachable"))))
+    (is (str/includes? src "ENVIRONMENT: the Ubuntu package mirrors are unreachable"))
+    (is (str/includes? src "ENVIRONMENT: the Ubuntu package mirrors failed during apt-get install"))))
