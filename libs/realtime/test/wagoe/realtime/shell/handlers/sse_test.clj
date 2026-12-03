@@ -272,7 +272,7 @@
         handler (sse/sse-handler service :authorize-topic allow-orders)
         run     (requiring-resolve 'ring.adapter.jetty/run-jetty)
         server  (run (fn [req] (handler (merge req (request {"topic" "order:1"})))) {:port 0 :join? false})
-        port    (.getLocalPort ^org.eclipse.jetty.server.ServerConnector (first (.getConnectors server)))]
+        port    (-> server .getURI .getPort)]
     (try
       (let [first-client (open-raw-stream port)]
         (is (await-until #(= 1 (ports/connection-count registry))) "the one slot is taken")
@@ -315,7 +315,7 @@
                         :gone?        #(do (swap! probes inc) false)
                         :revalidate   (fn [_] (swap! checks inc) true)}
                        700)]
-    (is (< 10 @probes) "probed every slice")
+    (is (< 10 @probes 40) "probed every slice, not more")
     (is (<= 2 (heartbeats text) 4) "the first, then one per 300 ms, not one per slice")
     (is (<= 1 @checks 3) "revalidated per heartbeat, not per slice"))
   (testing "a stream busy with events still revalidates, and closes"

@@ -10,6 +10,8 @@
             [ring.core.protocols :as ring-protocols])
   (:import (clojure.lang Reflector)
            (java.io IOException OutputStream)
+           (java.lang.reflect Method)
+           (java.nio ByteBuffer)
            (java.nio.charset StandardCharsets)
            (java.util UUID)))
 
@@ -48,20 +50,22 @@
 (defn- client-gone-probe
   "A non-blocking read of the client's side of the connection, true once it has
    closed, so its slot frees within a second, not at a heartbeat write one or
-   two heartbeats later (BOU-1070). Jetty's servlet output only, reached by
-   reflection since realtime does not depend on Jetty; nil elsewhere."
+   two heartbeats later (BOU-1070). Jetty's HTTP/1 servlet output only, reached
+   by reflection since realtime does not depend on Jetty; nil elsewhere. Under
+   HTTP/2 the endpoint is shared, and a read would take other streams' frames."
   [out]
   (try
-    (let [endpoint (-> out (call "getHttpChannel") (call "getEndPoint"))
-          ;; Jetty fills an empty buffer in flush mode; a plain allocate reads nothing.
-          buffer   (Reflector/invokeStaticMethod "org.eclipse.jetty.util.BufferUtil" "allocate"
-                                                 (object-array [(int 64)]))]
-      (fn []
-        (try
-          (call buffer "clear")
-          (call buffer "flip")
-          (neg? (call endpoint "fill" buffer))
-          (catch Exception _ true))))
+    (let [endpoint (-> out (call "getHttpChannel") (call "getEndPoint"))]
+      (when (= "org.eclipse.jetty.server.internal.HttpConnection"
+               (.getName (class (call endpoint "getConnection"))))
+        (let [^Method fill (.getMethod (class endpoint) "fill" (into-array Class [ByteBuffer]))
+              buffer       (ByteBuffer/allocate 64)]
+          (fn []
+            (try
+              ;; Jetty fills an empty buffer in flush mode: position and limit 0.
+              (.limit (.clear buffer) 0)
+              (neg? (long (.invoke fill endpoint (object-array [buffer]))))
+              (catch Exception _ true))))))
     (catch Exception _ nil)))
 
 (defn- pump!
@@ -71,16 +75,19 @@
    writes a heartbeat only after `heartbeat-ms` without a write."
   [connection {:keys [heartbeat-ms revalidate gone?] :as opts} request out]
   (write! out sse/heartbeat)
-  (let [wait (if gone? (min heartbeat-ms (:probe-ms opts probe-ms)) heartbeat-ms)]
+  (let [every (min heartbeat-ms (:probe-ms opts probe-ms))
+        wait  (if gone? every heartbeat-ms)]
     (loop [checked (System/currentTimeMillis)
-           written checked]
-      (let [item (sse-adapter/next-event connection wait)
-            now  (System/currentTimeMillis)
-            due? (>= (- now checked) heartbeat-ms)]
+           written checked
+           probed  checked]
+      (let [item   (sse-adapter/next-event connection wait)
+            now    (System/currentTimeMillis)
+            due?   (>= (- now checked) heartbeat-ms)
+            probe? (and gone? (>= (- now probed) every))]
         (cond
           (sse-adapter/closed? item) nil
 
-          (and gone? (gone?))
+          (and probe? (gone?))
           (log/debug "SSE client closed the connection")
 
           (and due? (not (still-valid? revalidate request)))
@@ -89,7 +96,7 @@
           :else
           (let [text (or item (when (>= (- now written) heartbeat-ms) sse/heartbeat))]
             (when text (write! out text))
-            (recur (if due? now checked) (if text now written))))))))
+            (recur (if due? now checked) (if text now written) (if probe? now probed))))))))
 
 (defn- stream!
   "Take a stream slot, register `connection`, and pump. The slot is taken here,
@@ -105,8 +112,11 @@
       (try
         (let [cid (ports/connect-identified realtime-service connection identity topics)]
           (try
-            (pump! connection {:heartbeat-ms heartbeat-ms :revalidate revalidate :gone? (client-gone-probe out)}
-                   request out)
+            (let [gone? (client-gone-probe out)]
+              (when-not gone?
+                (log/debug "No client-gone probe on this server; a closed client is noticed at the next heartbeat"))
+              (pump! connection {:heartbeat-ms heartbeat-ms :revalidate revalidate :gone? gone?}
+                     request out))
             (catch IOException _
               (log/debug "SSE client went away" {:connection-id cid}))
             (finally
