@@ -324,10 +324,14 @@
         @captured))))
 
 (deftest ^:unit an-event-passes-sentry-clj-s-own-conversion
-  ;; BOU-1142: a string id made every capture throw in map->event.
+  ;; BOU-1142: a string id made every capture throw in map->event;
+  ;; BOU-1143: so did a breadcrumb's Instant timestamp.
   (let [payload (with-captured-event test-config
-                  #(ports/capture-exception % (ex-info "boom" {:type :internal-error})))]
+                  #(ports/capture-exception % (ex-info "boom" {:type :internal-error})
+                                            {:user-id     (random-uuid)
+                                             :breadcrumbs [{:message "Step 1" :category "test" :timestamp (java.time.Instant/now)}]}))]
     (is (instance? java.util.UUID (:event-id payload)))
+    (is (seq (:breadcrumbs payload)) "the breadcrumb goes with it")
     (is (some? (#'sentry/map->event payload)) "sentry-clj turns it into a SentryEvent")))
 
 (deftest ^:unit utility-function-tests
