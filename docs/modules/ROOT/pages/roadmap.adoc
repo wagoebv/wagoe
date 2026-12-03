@@ -81,7 +81,7 @@ with the reason and what would promote it, or folded into or split out of
 another library. None stays incubating by default. A library that is ready
 earlier graduates earlier; 1.4 is the deadline for the verdict, not the only
 chance. `audience` and `workflow` can only graduate once their ports lose their
-SQL (1.2), and `workflow` once it no longer depends on the admin (1.3).
+SQL (1.2), and `workflow` no longer depends on the admin (done in 1.4).
 
 *How you see it is done.* The xref:stability.adoc[stability page] gives every
 incubating library a verdict and a reason, and a new gate, `bb check:tier`,

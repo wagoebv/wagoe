@@ -452,11 +452,13 @@
   "Deprecated: implement `wagoe.platform.ports.admin/IEntityWorkflows`, which
    needs no dependency on the admin (BOU-880). The admin still takes this one."
 
-  (entity-workflows [this entity-type entity-ids]
+  (^{:deprecated "1.4.0" :superseded-by "wagoe.platform.ports.admin/entity-workflows"}
+   entity-workflows [this entity-type entity-ids]
     "The latest workflow instance of each entity that has one, as
      {entity-id {:instance-id uuid :workflow-id kw :state kw}}.")
 
-  (remove-entity-workflows! [this tx entity-type entity-id]
+  (^{:deprecated "1.4.0" :superseded-by "wagoe.platform.ports.admin/remove-entity-workflows!"}
+   remove-entity-workflows! [this tx entity-type entity-id]
     "Delete every workflow instance of the entity, with its audit log, inside
      `tx`: the admin's transaction context, whose :datasource is the open
      connection and :transaction-of the datasource it was opened on. A store

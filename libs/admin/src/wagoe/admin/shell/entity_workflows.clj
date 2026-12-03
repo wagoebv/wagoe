@@ -10,6 +10,7 @@
   [workflows entity-type entity-ids]
   (if (satisfies? contributed/IEntityWorkflows workflows)
     (contributed/entity-workflows workflows entity-type entity-ids)
+    #_{:clj-kondo/ignore [:deprecated-var]}
     (admin-ports/entity-workflows workflows entity-type entity-ids)))
 
 (defn remove!
@@ -17,4 +18,5 @@
   [workflows tx entity-type entity-id]
   (if (satisfies? contributed/IEntityWorkflows workflows)
     (contributed/remove-entity-workflows! workflows tx entity-type entity-id)
+    #_{:clj-kondo/ignore [:deprecated-var]}
     (admin-ports/remove-entity-workflows! workflows tx entity-type entity-id)))
