@@ -157,7 +157,8 @@
       (let [merged (prepare-context (store @settings) context)]
         (when (report? error-filter event merged)
           (let [{:keys [environment release] :as config} @settings
-                event-id (generate-event-id)]
+                ;; A UUID: sentry-clj makes its SentryId of one, and casts (BOU-1142).
+                event-id (UUID/randomUUID)]
             (sentry/send-event
              (merge (-> (extract-sentry-context merged)
                         (cond-> tags        (update :tags merge tags)
@@ -171,7 +172,7 @@
                       environment (assoc :environment (name environment))
                       release     (assoc :release release))))
             (log/debug "Captured event to Sentry" {:event-id event-id :type type})
-            event-id))))
+            (str event-id)))))
     (catch Exception e
       (log/error e "Failed to capture event to Sentry")
       nil)))
