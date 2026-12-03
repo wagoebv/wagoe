@@ -663,19 +663,19 @@
 
 (defn- served-web-pages
   "The admin pages as mounted, with authentication outermost."
-  []
+  [& [admin]]
   ((user-middleware/authenticate-if-present user-service)
    (reitit/compile-routes
     [["/web/admin" (sut/workflow-web-routes (service-test/create-memory-store)
                                             (registry/create-workflow-registry)
                                             user-service
-                                            nil)]]
+                                            admin)]]
     {})))
 
 (deftest ^:unit the-admin-pages-admit-an-admin-in-the-requests-tenant
   ;; The pages list the instances of the schema the request runs in, so an
   ;; admin is admitted only to their own tenant's.
-  (let [handler      (served-web-pages)
+  (let [handler      (served-web-pages {:logo-url "/brand/logo.png"})
         tenant-a     (UUID/randomUUID)
         tenant-admin {:email "t@example.com" :role :admin :tenant-id tenant-a}
         get-as       (fn [uri user tenancy]
@@ -696,7 +696,10 @@
           (testing (str who " is refused")
             (let [response (get-as uri user tenancy)]
               (is (= 403 (:status response)))
-              (is (str/includes? (:body response) "403")))))
+              ;; Workflow's own page, in the admin shell with its brand. No
+              ;; translator here: the marker renders as its key.
+              (is (str/includes? (:body response) "page-access-denied-message"))
+              (is (str/includes? (:body response) "/brand/logo.png")))))
         (testing "a tenant admin in their own tenant is admitted"
           (is (= admitted (:status (get-as uri tenant-admin {:tenant {:id tenant-a}})))))
         (testing "a platform admin is admitted"

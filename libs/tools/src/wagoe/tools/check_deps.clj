@@ -662,13 +662,15 @@
          " which maps to no artifact — add it to ns-prefix->artifact,"
          " or add the library to babashka-runtime-libs if bb runs it")))
 
-(defn -main [& _args]
-  (let [entries        (lib-dirs)
-        declared-graph (build-declared-graph entries)
+(defn violations
+  "What `bb check:deps` reports for `entries` under `config`: :hard fails it,
+   :allowed-tp and :allowed-actual are only printed."
+  [entries config]
+  (let [declared-graph (build-declared-graph entries)
         refs           (all-wagoe-refs entries)
         actual-graph   (build-actual-graph entries refs)
         core-issues        (check-core-independence declared-graph actual-graph)
-        mismatches         (dependency-mismatches entries (read-config) refs)
+        mismatches         (dependency-mismatches entries config refs)
         declared-cycles    (find-all-cycles declared-graph)
         actual-cycles      (find-all-cycles actual-graph)
         allowed-actual     (filter allowed-cycle? actual-cycles)
@@ -687,6 +689,11 @@
                                (map #(assoc % :type :undeclared-third-party) new-tp)
                                (map #(assoc % :type :unreadable-deps) unreadable)
                                (map #(assoc % :type :unmapped-ns) unmapped))]
+    {:hard hard-failures :allowed-tp allowed-tp :allowed-actual allowed-actual}))
+
+(defn -main [& _args]
+  (let [entries (lib-dirs)
+        {hard-failures :hard :keys [allowed-tp allowed-actual]} (violations entries (read-config))]
     (when (seq allowed-tp)
       (println (ansi/yellow "Third-party dependencies used but not declared (allowlisted):"))
       (doseq [v (sort-by (juxt :lib (comp str :artifact)) allowed-tp)]

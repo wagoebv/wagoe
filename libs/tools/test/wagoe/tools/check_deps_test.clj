@@ -422,5 +422,11 @@
          (sut/admin-dependents {"admin" #{"core" "user"} "workflow" #{"core" "admin"} "user" #{"core"}})))
   (is (str/includes? (sut/describe-violation {:type :admin-dependent :lib "workflow"})
                      "wagoe.platform.ports.admin"))
+  (testing "it fails the check"
+    (let [dir (temp-lib "{:deps {wagoe/admin {:local/root \"../admin\"}}}" "wagoe.admin.ports")]
+      (try
+        (is (some #{{:type :admin-dependent :lib "probe"}}
+                  (:hard (sut/violations [["probe" dir]] {}))))
+        (finally (delete-tree! dir)))))
   (testing "no library in this repository declares it"
     (is (empty? (sut/admin-dependents (sut/build-declared-graph (sut/library-entries)))))))
