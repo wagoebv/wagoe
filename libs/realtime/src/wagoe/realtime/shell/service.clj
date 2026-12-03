@@ -183,6 +183,10 @@
 ;; Factory Functions
 ;; =============================================================================
 
+(def default-max-streams
+  "SSE streams per node when `:max-streams` is not set."
+  32)
+
 (defn- slot-pool
   "A node's slots of one kind: `limit` of them, and a count per user."
   [limit]
@@ -197,8 +201,9 @@
      :error-reporter  error reporter (optional)
      :bus             IMessageBus (optional; defaults to a fresh
                       InMemoryMessageBus for single-node use)
-     :max-streams     concurrent SSE streams on this node, default 32 — each
-                      holds a server thread, and Jetty's pool defaults to 50
+     :max-streams     concurrent SSE streams on this node, default 32. Each
+                      holds an HTTP listener thread: 50 on platform threads,
+                      `:max-virtual-threads` (default 200) on virtual ones
      :max-websockets  concurrent WebSocket connections on this node, default
                       10000 — a ceiling against running out of memory or file
                       descriptors, not a tight limit (BOU-1102)
@@ -210,7 +215,7 @@
   (let [bus (or bus (in-memory-bus/create-in-memory-bus))
         svc (-> (->RealtimeService connection-registry jwt-verifier
                                    pubsub-manager logger error-reporter bus
-                                   (slot-pool (or max-streams 32)))
+                                   (slot-pool (or max-streams default-max-streams)))
                 (assoc :ws-slots (slot-pool (or max-websockets 10000))))]
     ;; Service handlers run on a bus thread, or inside the publisher's request.
     (ports/start-subscriber! bus (delivery/make-delivery-fn connection-registry pubsub-manager

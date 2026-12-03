@@ -107,7 +107,8 @@ and sends it as an SSE event, over the bus, so any replica can push.
 - The stream connection registers like a WebSocket (`connect-identified`), so
   user/role/broadcast sends reach it too, as JSON named by `:type`.
 - Each stream holds one Jetty thread (sync Ring). The service caps them per
-  node (`:max-streams` on `:wagoe/realtime`, default 32; the pool is 50); the
+  node (`:max-streams` on `:wagoe/realtime`, default 32; the pool is 50, and
+  boot refuses a cap leaving under 16 threads, WGE-109, BOU-1069); the
   slot is taken inside the body, and over the cap the client gets `retry:` and
   a close. `:max-streams-per-user` on the handler caps one user's on the node
   (429, or `retry:` for a burst past the check; view-as counts the admin,

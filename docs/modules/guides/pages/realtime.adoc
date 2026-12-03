@@ -102,7 +102,8 @@ Each open stream holds one server thread for as long as the page is open, and
 writes a heartbeat every 15 seconds; a closed tab is cleaned up at the next one.
 The `:wagoe/realtime` key caps streams per node with `:max-streams` (default
 32, under Jetty's 50 threads); a stream over the cap is told to retry in 10
-seconds. For hundreds of streams, run the listener on virtual threads and
+seconds. The app refuses to boot when `:max-streams` leaves fewer than 16
+listener threads for other requests (WGE-109). For hundreds of streams, run the listener on virtual threads and
 raise `:max-virtual-threads` above `:max-streams` (see the scaling page). A handler accepts at most `:max-topics` (16) topics per stream.
 Pass the handler `:max-streams-per-user` so one user cannot take a node's
 streams: one more for that user is a 429. An admin viewing as a member counts as
