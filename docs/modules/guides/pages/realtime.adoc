@@ -99,7 +99,8 @@ without it every topic is refused.
 `:redis` provider fragments cross the wire: keep them plain data.
 
 Each open stream holds one server thread for as long as the page is open, and
-writes a heartbeat every 15 seconds; a closed tab is cleaned up at the next one.
+writes a heartbeat every 15 seconds. On Jetty a closed tab frees its slot within
+a second; on another server, at the next heartbeat.
 The `:wagoe/realtime` key caps streams per node with `:max-streams` (default
 32, under Jetty's 50 threads); a stream over the cap is told to retry in 10
 seconds. For hundreds of streams, run the listener on virtual threads and
