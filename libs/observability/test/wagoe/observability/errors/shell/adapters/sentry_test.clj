@@ -323,6 +323,13 @@
         (f reporter)
         @captured))))
 
+(deftest ^:unit an-event-passes-sentry-clj-s-own-conversion
+  ;; BOU-1142: a string id made every capture throw in map->event.
+  (let [payload (with-captured-event test-config
+                  #(ports/capture-exception % (ex-info "boom" {:type :internal-error})))]
+    (is (instance? java.util.UUID (:event-id payload)))
+    (is (some? (#'sentry/map->event payload)) "sentry-clj turns it into a SentryEvent")))
+
 (deftest ^:unit utility-function-tests
   (testing "Private utility functions through public interface"
     (let [context (sentry-adapter/create-sentry-error-context test-config)]
