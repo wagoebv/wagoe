@@ -117,7 +117,8 @@
       correlation-id (assoc-in [:tags :correlation-id] correlation-id)
       request-id (assoc-in [:tags :request-id] request-id)
       tenant-id (assoc-in [:tags :tenant-id] tenant-id)
-      user-id (assoc-in [:user :id] user-id)
+      ;; A string: sentry-clj calls User.setId(String) on it (BOU-1143).
+      user-id (assoc-in [:user :id] (str user-id))
       span-id (assoc-in [:tags :span-id] span-id)
       trace-id (assoc-in [:tags :trace-id] trace-id)
       tags (update :tags merge tags)
@@ -144,6 +145,18 @@
       (log/warn e "Error filter threw; reporting the event anyway")
       true)))
 
+(defn- as-date
+  "`t` as the java.util.Date sentry-clj's Breadcrumb takes, and casts to
+   (BOU-1143): an Instant converted, anything else as it is."
+  [t]
+  (if (instance? Instant t) (java.util.Date/from ^Instant t) t))
+
+(defn- dated-breadcrumbs
+  "`event` with its breadcrumbs' timestamps as sentry-clj takes them."
+  [event]
+  (cond-> event
+    (seq (:breadcrumbs event)) (update :breadcrumbs (partial mapv #(update % :timestamp as-date)))))
+
 (defn- capture!
   "Filter, redact and send one event; the event id, or nil when filtered out,
    disabled or failed. `settings` is the atom IErrorReportingConfig changes,
@@ -164,7 +177,8 @@
                         (cond-> tags        (update :tags merge tags)
                                 extra       (assoc :extra extra)
                                 breadcrumbs (assoc :breadcrumbs breadcrumbs))
-                        (pii/apply-redaction config))
+                        (pii/apply-redaction config)
+                        dated-breadcrumbs)
                     (if (= :exception type)
                       {:throwable (redaction/redacted-exception exception)}
                       {:message message :level (normalize-level level)})
