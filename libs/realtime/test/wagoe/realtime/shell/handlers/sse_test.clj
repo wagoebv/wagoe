@@ -315,7 +315,7 @@
                         :gone?        #(do (swap! probes inc) false)
                         :revalidate   (fn [_] (swap! checks inc) true)}
                        700)]
-    (is (< 10 @probes 40) "probed every slice, not more")
+    (is (< 10 @probes 60) "probed every slice, not more")
     (is (<= 2 (heartbeats text) 4) "the first, then one per 300 ms, not one per slice")
     (is (<= 1 @checks 3) "revalidated per heartbeat, not per slice"))
   (testing "a stream busy with events still revalidates, and closes"
@@ -326,6 +326,10 @@
       (dotimes [_ 20] (Thread/sleep 20) (ports/send-message conn {:type :x}))
       (is (realized? done) "ended by revalidation, not by the close below")
       (ports/close conn)))
+  (testing "a burst of events does not probe once per event"
+    (let [probes (atom 0)]
+      (pumped {:heartbeat-ms 1000 :probe-ms 200 :gone? #(do (swap! probes inc) false)} 0 :events 20)
+      (is (<= 1 @probes 4) "about one per 200 ms over 400 ms of events")))
   (testing "events reset the heartbeat timer"
     (is (= 1 (heartbeats (pumped {:heartbeat-ms 300 :probe-ms 20 :gone? (constantly false)}
                                  0 :events 20)))

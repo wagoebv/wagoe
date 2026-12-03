@@ -10,7 +10,7 @@
             [ring.core.protocols :as ring-protocols])
   (:import (clojure.lang Reflector)
            (java.io IOException OutputStream)
-           (java.lang.reflect Method)
+           (java.lang.reflect InvocationTargetException Method)
            (java.nio ByteBuffer)
            (java.nio.charset StandardCharsets)
            (java.util UUID)))
@@ -65,7 +65,10 @@
               ;; Jetty fills an empty buffer in flush mode: position and limit 0.
               (.limit (.clear buffer) 0)
               (neg? (long (.invoke fill endpoint (object-array [buffer]))))
-              (catch Exception _ true))))))
+              ;; The read failed, a reset: gone. Any other failure is the probe's,
+              ;; not the client's; the heartbeat write still notices a close.
+              (catch InvocationTargetException _ true)
+              (catch Exception _ false))))))
     (catch Exception _ nil)))
 
 (defn- pump!
