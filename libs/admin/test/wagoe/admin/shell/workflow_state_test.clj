@@ -1,7 +1,8 @@
 (ns wagoe.admin.shell.workflow-state-test
   "An entity with a workflow shows its state and links to the instance, and
    deleting it removes the instance (BOU-563). The admin reaches the workflow
-   module only through `IEntityWorkflows`, which is faked here."
+   module only through `wagoe.platform.ports.admin/IEntityWorkflows`, which
+   is faked here."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [integrant.core :as ig]
@@ -12,6 +13,7 @@
             [wagoe.admin.shell.schema-repository :as schema-repo]
             [wagoe.admin.shell.service :as service]
             [wagoe.platform.database :as db]
+            [wagoe.platform.ports.admin :as contributed]
             [wagoe.platform.shell.adapters.database.factory :as db-factory]))
 
 ^{:kaocha.testable/meta {:integration true :admin true}}
@@ -44,7 +46,7 @@
 (defn- fake-workflows
   "IEntityWorkflows over an atom of {[entity-type entity-id] instance}."
   [instances calls]
-  (reify ports/IEntityWorkflows
+  (reify contributed/IEntityWorkflows
     (entity-workflows [_ entity-type ids]
       (swap! calls conj [:read entity-type])
       (into {} (keep (fn [id] (some->> (get @instances [entity-type id]) (vector id)))) ids))

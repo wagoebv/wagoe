@@ -11,7 +11,8 @@
      instances-filter-form — the instance list's filters
      instances-table      — the instance list, sortable
      instances-page       — full page: instance list
-     instance-detail-page — full page: instance detail with state viz + audit trail"
+     instance-detail-page — full page: instance detail with state viz + audit trail
+     forbidden-page       — full page: 403"
   (:require [wagoe.shared.ui.core.shell :as shell]
             [wagoe.shared.ui.core.icons :as icons]
             [wagoe.shared.ui.core.components :as ui]
@@ -366,3 +367,14 @@
                    [:t :workflow/audit-count {:count n} n]])
             (audit-log-table audit-entries current-state)))
      opts)))
+
+(defn forbidden-page
+  "The 403 page for a user the pages refuse, in the same shell."
+  [opts]
+  (admin-page
+   [:t :workflow/page-access-denied-title]
+   [:t :workflow/page-access-denied-title]
+   [:div.error-page
+    [:h1 "403 - " [:t :workflow/page-access-denied-title]]
+    [:p.error-message [:t :workflow/page-access-denied-message]]]
+   opts))

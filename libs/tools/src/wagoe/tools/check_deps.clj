@@ -107,7 +107,7 @@
 ;; Graph building
 ;; ---------------------------------------------------------------------------
 
-(defn- build-declared-graph
+(defn build-declared-graph
   "Build adjacency map from deps.edn: {lib-name -> #{dep-lib-names}}."
   [lib-entries]
   (into {}
@@ -239,6 +239,17 @@
     (concat
      (map (fn [d] {:type :core-declared-dep :dep d}) declared-deps)
      (map (fn [d] {:type :core-actual-dep :dep d}) actual-deps))))
+
+(defn admin-dependents
+  "Libraries other than admin that declare it in :deps. A module contributes
+   to the admin through `wagoe.platform.ports.admin` and never depends on it,
+   so an app without the admin loses nothing else (BOU-880). Test aliases may.
+
+   Public for the same reason as `find-all-cycles`."
+  [declared-graph]
+  (for [[lib deps] (sort declared-graph)
+        :when (and (not= "admin" lib) (contains? deps "admin"))]
+    {:type :admin-dependent :lib lib}))
 
 ;; ---------------------------------------------------------------------------
 ;; Third-party dependency declaration
@@ -621,6 +632,9 @@
     (str "core/deps.edn declares dependency on " (ansi/red (:dep v)))
     :core-actual-dep
     (str "core source requires " (ansi/red (:dep v)) " (core must be dependency-free)")
+    :admin-dependent
+    (str (:lib v) "/deps.edn declares " (ansi/red "admin")
+         " — contribute through wagoe.platform.ports.admin instead")
     :declared-cycle
     (str "circular dependency in deps.edn: " (ansi/red (str/join " -> " (:path v))))
     :actual-cycle
@@ -666,6 +680,7 @@
         unreadable          (unreadable-deps-files entries)
         unmapped            (unmapped-third-party-namespaces entries)
         hard-failures  (concat core-issues
+                               (admin-dependents declared-graph)
                                (map (fn [p] {:type :declared-cycle :path p}) declared-cycles)
                                (map (fn [p] {:type :actual-cycle :path p}) new-actual)
                                mismatches

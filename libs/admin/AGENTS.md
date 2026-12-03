@@ -262,10 +262,12 @@ Example subscriber that starts a workflow: see "Lifecycle Events" in
   tx; a failure rolls the delete back). A soft delete keeps them, so a restore
   keeps its history. A store on another datasource than the admin's cannot
   join the transaction and removes them on its own, non-atomically. The
-  admin reaches workflow only through `ports/IEntityWorkflows`: wagoe.workflow
-  depends on the admin, so it implements the port (`:wagoe/workflow-admin`,
-  built when both modules are on) and `ig-config` refs it only when
-  `:wagoe/workflow` is enabled, as with events.
+  admin reaches workflow only through `wagoe.platform.ports.admin/IEntityWorkflows`
+  in core, so neither depends on the other (BOU-880); `shell.entity-workflows`
+  also takes the deprecated `ports/IEntityWorkflows`. Workflow builds
+  `:wagoe/workflow-admin` when both modules are on, and `ig-config` refs it only
+  when `:wagoe/workflow` is enabled, as with events. No library but the admin may
+  declare `wagoe/admin` (`bb check:deps`).
 - **Foreign keys are pickers.** A field some has-many names as its
   `:foreign-key` renders as a select over the parent's rows, labelled by the
   parent's first search or list field, unless its config picks a widget other

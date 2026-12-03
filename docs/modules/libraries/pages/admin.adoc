@@ -112,6 +112,39 @@ key admits only unscoped holders.
 2. Add `+#include "admin/{module}.edn"+` to the `#merge` vector in `config.edn`
 3. `(reset)` to reload configuration
 
+== Contributing pages and actions from your module
+
+A module never depends on the admin, and the admin names no module's
+namespace: an application without the admin loses only the admin.
+`bb check:deps` fails when a library other than the admin declares
+`wagoe/admin` in its `:deps`.
+
+*Pages.* A module mounts its own routes beside the admin's and adds a
+navigation item; the sidebar shows it to whoever its `:access` admits. The
+module renders the page in the shared UI shell (`wagoe.shared.ui.core.shell`)
+and checks access itself. The workflow module's routes contribution:
+
+[source,clojure]
+----
+{:web        (workflow-http/workflow-web-routes store registry user-service admin)
+ :web-prefix "/web/admin"
+ :nav        {:workflow {:label [:t :workflow/nav-title]
+                         :icon  :clipboard
+                         :items [{:href "/web/admin/workflows" :icon :layout-list
+                                  :access :admin
+                                  :label [:t :workflow/page-instances-heading]}]}}}
+----
+
+*Data on the admin's entity pages.* A module implements a port from
+`wagoe.platform.ports.admin`, in `wagoe-core`, and wires it as a component.
+Workflow implements `IEntityWorkflows`, so an entity's list shows its
+workflow state and deleting the entity removes its instances. It builds
+`:wagoe/workflow-admin` only when `:wagoe/admin` is enabled, and the admin
+refs it only when `:wagoe/workflow` is.
+
+`wagoe.admin.ports/IEntityWorkflows` is deprecated: the admin still takes
+an implementation of it until 2.0.
+
 == UI conventions
 
 * Standalone data-entry forms (login, register, create/edit) get `form.form-card` class

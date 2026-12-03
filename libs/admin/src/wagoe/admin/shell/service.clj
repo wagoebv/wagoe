@@ -13,6 +13,7 @@
    - Handle soft/hard deletes, children included, as the config says"
   (:require
    [wagoe.admin.ports :as ports]
+   [wagoe.admin.shell.entity-workflows :as entity-workflows]
    [wagoe.platform.ports.database :as db-ports]
    [wagoe.platform.database :as db]
    [wagoe.platform.shell.persistence-interceptors :as persist-interceptors]
@@ -722,8 +723,8 @@
   (doseq [{:keys [entity id]} removed
           :let  [entity-type (get-in (ports/get-entity-config schema-provider entity) [:workflow :entity-type])]
           :when entity-type]
-    (ports/remove-entity-workflows! workflows (assoc tx :transaction-of (:datasource db-ctx))
-                                    entity-type (parse-uuid id))))
+    (entity-workflows/remove! workflows (assoc tx :transaction-of (:datasource db-ctx))
+                                entity-type (parse-uuid id))))
 
 (defn- delete-records!
   "Delete `ids` of `entity-name` with their children, in one transaction.
@@ -1829,7 +1830,7 @@
      error-reporter: Error reporter for exception tracking
      config: Admin configuration map with pagination settings
      event-publisher: optional wagoe.events IEventPublisher (BOU-492)
-     workflows: optional IEntityWorkflows; deletes remove workflow instances (BOU-563)
+     workflows: optional wagoe.platform.ports.admin/IEntityWorkflows; deletes remove workflow instances (BOU-563)
      writers: optional {keyword IEntityWriter}, named by an entity's :writer (BOU-665)
 
    Returns:

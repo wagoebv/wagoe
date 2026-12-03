@@ -10,7 +10,7 @@
             [wagoe.workflow.ports :as ports]
             [wagoe.workflow.shell.persistence :as persistence]
             [wagoe.workflow.shell.admin-adapter :as admin-adapter]
-            [wagoe.admin.ports :as admin-ports]
+            [wagoe.platform.ports.admin :as admin-ports]
             [wagoe.platform.shell.database.migrations :as mig]
             [clojure.string :as str]
             [migratus.core :as migratus]

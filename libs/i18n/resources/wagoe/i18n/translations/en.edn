@@ -1052,6 +1052,8 @@
  :workflow/page-instances-heading        "Workflow Instances"
  :workflow/page-detail-title             "Workflow: {name} — Admin"
  :workflow/breadcrumb-instances          "Workflow Instances"
+ :workflow/page-access-denied-title     "Access Denied"
+ :workflow/page-access-denied-message   "Only an admin can see workflow instances."
  :workflow/card-details-title            "Instance Details"
  :workflow/detail-workflow               "Workflow"
  :workflow/detail-entity-type           "Entity type"

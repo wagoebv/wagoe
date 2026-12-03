@@ -448,9 +448,9 @@
 ;; Workflow Port (BOU-563)
 ;; =============================================================================
 
-(defprotocol IEntityWorkflows
-  "What the admin needs from a workflow engine. wagoe.workflow implements it,
-   so the admin shows workflow state without depending on that library."
+(defprotocol ^{:deprecated "1.4.0"} IEntityWorkflows
+  "Deprecated: implement `wagoe.platform.ports.admin/IEntityWorkflows`, which
+   needs no dependency on the admin (BOU-880). The admin still takes this one."
 
   (entity-workflows [this entity-type entity-ids]
     "The latest workflow instance of each entity that has one, as

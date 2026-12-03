@@ -1050,6 +1050,8 @@
  :workflow/page-instances-heading        "Workflowexemplaren"
  :workflow/page-detail-title             "Workflow: {name} — Admin"
  :workflow/breadcrumb-instances          "Workflowexemplaren"
+ :workflow/page-access-denied-title     "Toegang geweigerd"
+ :workflow/page-access-denied-message   "Alleen een beheerder kan workflowexemplaren zien."
  :workflow/card-details-title            "Exemplaardetails"
  :workflow/detail-workflow               "Workflow"
  :workflow/detail-entity-type           "Entiteitstype"
