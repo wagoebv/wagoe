@@ -164,4 +164,10 @@
               wagoe.storage.shell.service/upload-image  wagoe.storage.ports/upload-image
               wagoe.storage.shell.service/download-file wagoe.storage.ports/download-file
               wagoe.storage.shell.service/remove-file   wagoe.storage.ports/remove-file
-              wagoe.storage.shell.service/get-file-url  wagoe.storage.ports/get-file-url}}]
+              wagoe.storage.shell.service/get-file-url  wagoe.storage.ports/get-file-url}}
+
+ {:ticket    "BOU-880"
+  :since     "Unreleased"
+  :note      "wagoe.admin.ports/IEntityWorkflows: the same methods are on wagoe.platform.ports.admin/IEntityWorkflows, in wagoe-core. A reify or extend of the admin protocol changes by hand."
+  :fn-rename {wagoe.admin.ports/entity-workflows         wagoe.platform.ports.admin/entity-workflows
+              wagoe.admin.ports/remove-entity-workflows! wagoe.platform.ports.admin/remove-entity-workflows!}}]
