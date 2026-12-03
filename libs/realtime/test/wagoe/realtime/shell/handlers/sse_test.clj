@@ -252,3 +252,37 @@
     (is (= 1 (count (ports/find-by-role registry :viewer))) "a viewer, as their membership there")
     (reset! broken? true)
     (deref done 2000 nil)))
+
+(defn- open-raw-stream
+  "A client socket with a stream open on `port`, its response headers read."
+  ^java.net.Socket [port]
+  (let [s (java.net.Socket. "localhost" (int port))]
+    (.setSoTimeout s 5000)
+    (doto (.getOutputStream s)
+      (.write (.getBytes "GET /?topic=order:1 HTTP/1.1\r\nHost: localhost\r\n\r\n"))
+      (.flush))
+    (let [in (java.io.BufferedReader. (java.io.InputStreamReader. (.getInputStream s)))]
+      (loop [] (when-not (= "" (.readLine in)) (recur))))
+    s))
+
+(deftest ^:integration a-closed-client-frees-its-slot-at-once
+  ;; Only a heartbeat write noticed a closed client, 15-30 s later, so tabs
+  ;; reconnecting after a blip found the node full (BOU-1070).
+  (let [{:keys [service registry]} (system (in-memory-bus/create-in-memory-bus) :max-streams 1)
+        handler (sse/sse-handler service :authorize-topic allow-orders)
+        run     (requiring-resolve 'ring.adapter.jetty/run-jetty)
+        server  (run (fn [req] (handler (merge req (request {"topic" "order:1"})))) {:port 0 :join? false})
+        port    (.getLocalPort ^org.eclipse.jetty.server.ServerConnector (first (.getConnectors server)))]
+    (try
+      (let [first-client (open-raw-stream port)]
+        (is (await-until #(= 1 (ports/connection-count registry))) "the one slot is taken")
+        (.close first-client)
+        (is (loop [n 0]
+              (cond (zero? (ports/connection-count registry)) true
+                    (> n 30) false
+                    :else (do (Thread/sleep 100) (recur (inc n)))))
+            "freed within 3 s, with the heartbeat at 15 s")
+        (let [second-client (open-raw-stream port)]
+          (is (await-until #(= 1 (ports/connection-count registry))) "a new stream gets the slot")
+          (.close second-client)))
+      (finally (.stop server)))))

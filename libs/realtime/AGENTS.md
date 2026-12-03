@@ -114,8 +114,9 @@ and sends it as an SSE event, over the bus, so any replica can push.
   BOU-1089). `:max-topics` (16) per stream, else 400. WebSockets have their
   own pool: `:max-websockets` (10000) per node, `websocket-handler`'s
   `:max-connections-per-user`; 429 before the upgrade, slot taken on open and
-  freed once on close or error (BOU-1102). Heartbeat every 15 s; a
-  dead client is noticed at the next write and deregistered.
+  freed once on close or error (BOU-1102). Heartbeat every 15 s. On Jetty a
+  closed client is noticed within a second, by a non-blocking read of its side
+  (BOU-1070); elsewhere at the next write.
 - Logout does not reach an open stream: pass `:revalidate (fn [request])`,
   asked every heartbeat (the guide shows wiring it to the user service).
 - Halting `:wagoe/realtime` closes every open connection, streams included.
