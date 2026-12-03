@@ -47,6 +47,12 @@
             :description ":max-virtual-threads on :wagoe/http or :wagoe/rpc is not a positive integer."
             :fix         "Set it to the most concurrent requests one node should serve, SSE streams included, e.g. 1200; or remove it to keep Jetty's 200."}
 
+ "WGE-109" {:code        "WGE-109"
+            :category    :config
+            :title       "SSE Streams Fill the HTTP Threads"
+            :description ":max-streams on :wagoe/realtime leaves fewer than 16 of the HTTP listener's threads for other requests; at the cap every other request hangs."
+            :fix         "Lower :max-streams, or run :wagoe/http on virtual threads with :max-virtual-threads above :max-streams plus the requests in flight at peak."}
+
  ;; WGE-2xx — Validation
  "WGE-201" {:code        "WGE-201"
             :category    :validation

@@ -275,6 +275,16 @@
       (assoc :wagoe/profile profile)
       (assoc-in [:active k] settings)))
 
+(deftest ^:unit sse-streams-must-leave-http-threads-for-other-requests
+  ;; Checked on the assembled config, from :wagoe/http beside it (BOU-1069).
+  (let [assemble (fn [http streams]
+                   (try (sys-config/ig-config (-> (with-module :test :wagoe/realtime streams)
+                                                  (update-in [:active :wagoe/http] merge http)))
+                        (catch clojure.lang.ExceptionInfo e (:wagoe/error-code (ex-data e)))))]
+    (is (= "WGE-109" (assemble {:virtual-threads? true :max-virtual-threads 2000} {:max-streams 5000})))
+    (is (map? (assemble {:virtual-threads? true :max-virtual-threads 1200} {:max-streams 1000})))
+    (is (map? (assemble {} {})) "the default 32 streams on 50 platform threads")))
+
 (deftest ^:unit ^:security redis-without-a-host-fails-the-boot-outside-dev-and-test
   ;; Each adapter connects to localhost when the host is nil, so a prod node
   ;; with REDIS_HOST unset talked to a Redis nobody deployed (BOU-579).

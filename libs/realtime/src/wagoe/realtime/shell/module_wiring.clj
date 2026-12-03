@@ -3,7 +3,7 @@
 
    Config key: :wagoe/realtime
      {:provider :memory | :redis        ; :in-memory is the pre-1.0 spelling
-      :max-streams 32                   ; concurrent SSE streams on this node
+      :max-streams 32                   ; SSE streams on this node, under the HTTP threads (WGE-109)
       :max-websockets 10000             ; concurrent WebSocket connections on this node
       ;; redis only:
       :host \"localhost\" :port 6379
@@ -103,8 +103,30 @@
       (catch Exception e (log/warn e "realtime bus shutdown failed"))))
   (when pool (try (.close pool) (catch Exception e (log/warn e "pool close failed")))))
 
+(def ^:private min-request-threads
+  "Threads `:max-streams` must leave for ordinary requests (BOU-1069)."
+  16)
+
+(defn- assert-room-for-requests!
+  "Refuse a `:max-streams` that leaves the listener too few threads: at the cap
+   every other request hangs, with no 503 (BOU-1069). A cap that is not a
+   positive integer is left to WGE-108, when the listener starts."
+  [settings {:keys [virtual-threads? max-virtual-threads]}]
+  (let [streams (or (:max-streams settings) service/default-max-streams)
+        ;; As wagoe.platform.shell.system.wiring/virtual-thread-pool builds it:
+        ;; Jetty's VirtualThreadPool defaults to 200, ring-jetty's platform pool to 50.
+        threads (if virtual-threads? (or max-virtual-threads 200) 50)]
+    (when (and (pos-int? threads) (int? streams) (> streams (- threads min-request-threads)))
+      (throw (ex-info (str "WGE-109: :max-streams " streams " on :wagoe/realtime leaves fewer than "
+                           min-request-threads " of the HTTP listener's " threads
+                           " threads for other requests")
+                      {:type :configuration-error :wagoe/error-code "WGE-109"
+                       :max-streams streams :http-threads threads})))))
+
 (defn ig-config
   "`:wagoe/realtime` with the app's error reporter, so handlers run with a
-   clean error context (BOU-848)."
-  [settings _ctx]
+   clean error context (BOU-848). Refuses a `:max-streams` the HTTP listener's
+   threads cannot hold beside other requests (BOU-1069)."
+  [settings ctx]
+  (assert-room-for-requests! settings (get-in ctx [:config :active :wagoe/http]))
   {:components {:wagoe/realtime (assoc settings :error-reporter (ig/ref :wagoe/error-reporting))}})

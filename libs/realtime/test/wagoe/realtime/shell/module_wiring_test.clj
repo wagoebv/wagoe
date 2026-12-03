@@ -58,3 +58,30 @@
   ;; Its handlers run with a clean error context (BOU-848).
   (is (= (ig/ref :wagoe/error-reporting)
          (get-in (wiring/ig-config {:provider :memory} {}) [:components :wagoe/realtime :error-reporter]))))
+
+(defn- refusal [settings http]
+  (try (wiring/ig-config settings {:config {:active {:wagoe/http http}}}) nil
+       (catch clojure.lang.ExceptionInfo e (select-keys (ex-data e) [:wagoe/error-code :http-threads]))))
+
+(deftest ^:unit streams-leave-threads-for-other-requests
+  ;; At the thread cap every other request hangs, with no 503 (BOU-1069).
+  (testing "the load test's 5000 streams on 2000 virtual threads refuse to boot"
+    (is (= {:wagoe/error-code "WGE-109" :http-threads 2000}
+           (refusal {:max-streams 5000} {:virtual-threads? true :max-virtual-threads 2000}))))
+  (testing "platform threads: ring-jetty's 50"
+    (is (nil? (refusal {} {})) "the default 32 leaves 18")
+    (is (nil? (refusal {:max-streams 34} nil)))
+    (is (= {:wagoe/error-code "WGE-109" :http-threads 50} (refusal {:max-streams 35} nil))))
+  (testing "virtual threads without a cap: Jetty's 200"
+    (is (nil? (refusal {:max-streams 184} {:virtual-threads? true})))
+    (is (= {:wagoe/error-code "WGE-109" :http-threads 200}
+           (refusal {:max-streams 185} {:virtual-threads? true}))))
+  (testing "a cap set while virtual threads are off: still 50"
+    (is (= 50 (:http-threads (refusal {:max-streams 35} {:max-virtual-threads 2000})))))
+  (testing "explicit nils take the defaults"
+    (is (nil? (refusal {:max-streams nil} {:virtual-threads? true :max-virtual-threads nil}))))
+  (testing "a cap that is not a positive integer is WGE-108's, at listener start"
+    (doseq [bad ["2000" 0 -5 1.5]]
+      (is (nil? (refusal {} {:virtual-threads? true :max-virtual-threads bad})) (pr-str bad))))
+  (testing "the scaling page's example boots"
+    (is (nil? (refusal {:max-streams 1000} {:virtual-threads? true :max-virtual-threads 1200})))))

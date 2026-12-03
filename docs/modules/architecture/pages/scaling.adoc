@@ -97,7 +97,8 @@ settings bound a node:
 * `:max-virtual-threads` on `:wagoe/http`: every request in flight, streams
   included.
 * `:max-streams` on `:wagoe/realtime`: the streams alone. Keep it below the
-  thread cap, with room for ordinary requests.
+  thread cap, with room for ordinary requests: the app refuses to boot when
+  it leaves fewer than 16 threads (WGE-109).
 * `maximum-pool-size` of the database pool: the requests querying at the same
   moment. Streams do not count.
 
