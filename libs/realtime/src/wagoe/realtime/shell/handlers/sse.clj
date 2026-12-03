@@ -67,10 +67,11 @@
 (defn- pump!
   "Write events until the client goes away, the connection closes, or the
    request stops passing `revalidate` (asked once per heartbeat interval).
-   With a `gone?` probe it looks every `probe-ms` whether the client left."
-  [connection heartbeat-ms revalidate request out gone?]
+   With a `gone?` probe it looks every `probe-ms` whether the client left, and
+   writes a heartbeat only after `heartbeat-ms` without a write."
+  [connection {:keys [heartbeat-ms revalidate gone?] :as opts} request out]
   (write! out sse/heartbeat)
-  (let [wait (if gone? (min heartbeat-ms probe-ms) heartbeat-ms)]
+  (let [wait (if gone? (min heartbeat-ms (:probe-ms opts probe-ms)) heartbeat-ms)]
     (loop [checked (System/currentTimeMillis)
            written checked]
       (let [item (sse-adapter/next-event connection wait)
@@ -104,7 +105,8 @@
       (try
         (let [cid (ports/connect-identified realtime-service connection identity topics)]
           (try
-            (pump! connection heartbeat-ms revalidate request out (client-gone-probe out))
+            (pump! connection {:heartbeat-ms heartbeat-ms :revalidate revalidate :gone? (client-gone-probe out)}
+                   request out)
             (catch IOException _
               (log/debug "SSE client went away" {:connection-id cid}))
             (finally

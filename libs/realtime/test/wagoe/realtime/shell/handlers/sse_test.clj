@@ -276,6 +276,12 @@
     (try
       (let [first-client (open-raw-stream port)]
         (is (await-until #(= 1 (ports/connection-count registry))) "the one slot is taken")
+        (testing "a live client is left alone past a probe"
+          (Thread/sleep 1500)
+          (is (= 1 (ports/connection-count registry)))
+          (sse/push-fragment! service "order:1" [:p "still here"])
+          (let [in (java.io.BufferedReader. (java.io.InputStreamReader. (.getInputStream first-client)))]
+            (is (some #(str/includes? % "still here") (repeatedly 6 #(.readLine in))))))
         (.close first-client)
         (is (loop [n 0]
               (cond (zero? (ports/connection-count registry)) true
@@ -286,3 +292,44 @@
           (is (await-until #(= 1 (ports/connection-count registry))) "a new stream gets the slot")
           (.close second-client)))
       (finally (.stop server)))))
+
+(defn- pumped
+  "Run the pump on a proxy output for `ms`, then close; the text written."
+  [opts ms & {:keys [events]}]
+  (let [conn   (sse-adapter/create-sse-connection (random-uuid) nil)
+        client (client-stream)
+        done   (future (#'sse/pump! conn opts {} (:out client)))]
+    (dotimes [_ (or events 0)] (Thread/sleep 20) (ports/send-message conn {:type :x}))
+    (Thread/sleep ms)
+    (ports/close conn)
+    (deref done 2000 ::timeout)
+    ((:text client))))
+
+(defn- heartbeats [text] (count (re-seq #": heartbeat" text)))
+
+(deftest ^:integration heartbeats-and-revalidation-keep-their-interval-between-probes
+  ;; The probe wakes the pump each slice; heartbeats and revalidation must not (BOU-1070).
+  (let [probes (atom 0)
+        checks (atom 0)
+        text   (pumped {:heartbeat-ms 300 :probe-ms 20
+                        :gone?        #(do (swap! probes inc) false)
+                        :revalidate   (fn [_] (swap! checks inc) true)}
+                       700)]
+    (is (< 10 @probes) "probed every slice")
+    (is (<= 2 (heartbeats text) 4) "the first, then one per 300 ms, not one per slice")
+    (is (<= 1 @checks 3) "revalidated per heartbeat, not per slice"))
+  (testing "a stream busy with events still revalidates, and closes"
+    (let [conn (sse-adapter/create-sse-connection (random-uuid) nil)
+          done (future (#'sse/pump! conn {:heartbeat-ms 100 :probe-ms 20 :gone? (constantly false)
+                                          :revalidate (constantly false)}
+                                    {} (:out (client-stream))))]
+      (dotimes [_ 20] (Thread/sleep 20) (ports/send-message conn {:type :x}))
+      (is (realized? done) "ended by revalidation, not by the close below")
+      (ports/close conn)))
+  (testing "events reset the heartbeat timer"
+    (is (= 1 (heartbeats (pumped {:heartbeat-ms 300 :probe-ms 20 :gone? (constantly false)}
+                                 0 :events 20)))
+        "only the opening heartbeat while events flow")))
+
+(deftest ^:unit no-probe-off-jetty
+  (is (nil? (#'sse/client-gone-probe (:out (client-stream))))))
