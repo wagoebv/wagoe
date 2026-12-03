@@ -76,5 +76,12 @@
     (is (nil? (refusal {:max-streams 184} {:virtual-threads? true})))
     (is (= {:wagoe/error-code "WGE-109" :http-threads 200}
            (refusal {:max-streams 185} {:virtual-threads? true}))))
+  (testing "a cap set while virtual threads are off: still 50"
+    (is (= 50 (:http-threads (refusal {:max-streams 35} {:max-virtual-threads 2000})))))
+  (testing "explicit nils take the defaults"
+    (is (nil? (refusal {:max-streams nil} {:virtual-threads? true :max-virtual-threads nil}))))
+  (testing "a cap that is not a positive integer is WGE-108's, at listener start"
+    (doseq [bad ["2000" 0 -5 1.5]]
+      (is (nil? (refusal {} {:virtual-threads? true :max-virtual-threads bad})) (pr-str bad))))
   (testing "the scaling page's example boots"
     (is (nil? (refusal {:max-streams 1000} {:virtual-threads? true :max-virtual-threads 1200})))))
