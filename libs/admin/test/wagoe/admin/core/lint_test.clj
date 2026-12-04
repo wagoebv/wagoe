@@ -103,11 +103,15 @@
                               (update-in [:entities :users :list-fields] conj :mfa-secret))))))))
 
 (deftest ^:unit fields-the-admin-shows-without-a-column-are-no-dangling-field
-  ;; A has-many's count, a many-to-many's links, a :query-overrides alias
+  ;; A has-many's count and a many-to-many's links, configured or detected
+  ;; from the allowlist, and a :query-overrides alias
   (is (empty? (sut/lint (-> clean
-                            (update-in [:entities :users :list-fields] into [:notes :groups :company])
-                            (assoc-in [:entities :users :many-to-many] [{:key :groups}])
-                            (assoc-in [:entities :users :query-overrides :field-aliases] {:company :c.name}))))))
+                            (update :allowlist into [:groups :invoice-lines])
+                            (update-in [:entities :users :list-fields] into
+                                       [:notes :notes-by-author-id :groups :invoice-lines :company])
+                            (assoc-in [:entities :users :query-overrides :field-aliases] {:company :c.name})))))
+  (is (= #{:ADM-005} (rules-of (update-in clean [:entities :users :list-fields] conj :orders-by-user-id)))
+      "a -by- form of an entity nobody registered is still dangling"))
 
 (deftest ^:unit an-ignore-needs-a-reason
   (let [facts (update-in clean [:entities :users :list-fields] conj :nmae)

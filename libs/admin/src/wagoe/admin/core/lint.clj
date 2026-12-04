@@ -18,7 +18,6 @@
    puts ^{:wagoe/lint-ignore {:ADM-005 \"reason\"}} on its config skips
    that rule."
   (:require [clojure.string :as str]
-            [wagoe.admin.core.display :as display]
             [wagoe.core.utils.secret-keys :as secret-keys]))
 
 (def ^:private secret-name
@@ -96,20 +95,28 @@
              (str entity " is defined in " (str/join " and " (sort (map second in))))
              "keep one definition")))
 
-(defn- not-columns
-  "Fields the admin shows that are no column of the table: a has-many's
-   count, a many-to-many's links, and a :query-overrides alias."
+(defn- relation-column?
+  "Whether `field` is a column the admin derives from a relation rather than
+   reads from the table: a has-many's count or a many-to-many's links, named
+   after the related entity or `<entity>-by-<foreign-key>`. The admin detects
+   both from allowlisted entities, so any registered one may be named."
+  [{:keys [entities allowlist]} field]
+  (let [known (into (set (keys entities)) allowlist)
+        n     (name field)
+        by    (str/index-of n "-by-")]
+    (boolean (or (known field) (and by (known (keyword (subs n 0 by))))))))
+
+(defn- aliases
+  "The :query-overrides aliases: fields read from a joined table."
   [config]
-  (into (set (keys (display/has-many-columns config)))
-        (concat (keep :key (:many-to-many config))
-                (keys (get-in config [:query-overrides :field-aliases])))))
+  (set (keys (get-in config [:query-overrides :field-aliases]))))
 
 (defn- dangling-fields [{:keys [entities] :as facts}]
   (for [[entity config] entities
-        :let [cols (some-> (entity-columns facts entity config) (into (not-columns config)))]
+        :let [cols (some-> (entity-columns facts entity config) (into (aliases config)))]
         :when cols
         [path field] (distinct (referenced-fields config))
-        :when (not (contains? cols field))]
+        :when (not (or (contains? cols field) (relation-column? facts field)))]
     (finding :ADM-005 entity path
              (str field " is not a column of " (name (table-of entity config)))
              (str "remove " field ", or fix its name"))))
