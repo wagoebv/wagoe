@@ -82,7 +82,7 @@
     (is (seq (:fix f)) (str (:rule f)))
     (is (seq (:message f)) (str (:rule f)))))
 
-(deftest ^:security secret-columns-are-the-ones-the-admin-would-show
+(deftest ^:unit ^:security secret-columns-are-the-ones-the-admin-would-show
   (testing "what secret-keys names, and a hash of a token, are secrets"
     (doseq [col [:password :credentials :api-keys :mfa-secret :refresh-token :reset-token-hash
                  :mfa-backup-codes :salt :token :api-key-hash]]
@@ -91,7 +91,7 @@
     (is (empty? (sut/lint (update-in clean [:columns :users] into
                                      #{:search-vector :tenant-id :user-id :keyboard :idempotency-key}))))))
 
-(deftest ^:security a-hidden-column-must-not-be-listed-or-searched
+(deftest ^:unit ^:security a-hidden-column-must-not-be-listed-or-searched
   (doseq [k [:list-fields :search-fields]]
     (let [fs (sut/lint (update-in clean [:entities :users k] conj :password-hash))]
       (is (= [[:ADM-001 [k]]] (map (juxt :rule :path) fs)) (str k))))
