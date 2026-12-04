@@ -98,6 +98,15 @@ List-view column widths are resolved in three layers:
 
 ---
 
+## Linting the configs (BOU-905)
+
+`bb check:admin` (in `bb check`) lints every entity config against the columns
+of an in-memory H2 that every migration on the classpath has run on: secret
+columns not hidden, admin files nothing includes, fields that are no column,
+and more (`bb guide admin` lists the `ADM-` rules). The rules are data in
+`wagoe.admin.core.lint`; `wagoe.admin.shell.check` gathers the facts. An entity
+skips a rule with `^{:wagoe/lint-ignore {:ADM-005 "reason"}}` on its config.
+
 ## Common Configuration Gotchas
 
 ### 1. Entity Not Visible in Sidebar

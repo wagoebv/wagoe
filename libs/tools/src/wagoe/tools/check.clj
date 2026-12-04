@@ -14,6 +14,7 @@
 (ns wagoe.tools.check
   (:require [wagoe.tools.ansi :refer [bold green red dim]]
             [babashka.process :as process]
+            [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
             [wagoe.tools.test-all :as test-all]))
@@ -97,6 +98,13 @@
     :scope :any
     :label "FC/IS boundaries"
     :cmd   ["bb" "check:fcis"]}
+   ;; Secrets shown in the admin, dead admin files, fields that are no column
+   ;; (BOU-905). Starts a JVM that migrates an in-memory H2: about 10 seconds.
+   {:id    :admin
+    :scope :any
+    :label "Admin entity configs"
+    :task  "check:admin"
+    :cmd   ["bb" "check:admin"]}
    ;; :monorepo, because check-deps walks libs/* and nothing else. A generated
    ;; project has no libs/, so this reported "0 libraries scanned, 0 violations"
    ;; — a green row in `bb check` for a check that cannot fire, which is the
@@ -265,14 +273,27 @@
   (.exists (io/file "libs/tools/src/wagoe/tools/deploy.clj")))
 
 (defn applicable-checks
-  "The checks to run, given whether this is the framework repo. Returns
-   [to-run skipped] so the caller can name what it left out — a silently
-   shorter list reads as a clean run."
-  [checks framework?]
-  (if framework?
-    [checks []]
-    [(filter #(= :any (:scope %)) checks)
-     (remove #(= :any (:scope %)) checks)]))
+  "The checks to run, given whether this is the framework repo and the tasks
+   the project's bb.edn defines. Returns [to-run skipped] so the caller can
+   name what it left out — a silently shorter list reads as a clean run.
+
+   A row with a :task runs only where bb.edn defines it: a project generated
+   before the task existed would otherwise fail on it (BOU-905)."
+  ([checks framework?] (applicable-checks checks framework? nil))
+  ([checks framework? tasks]
+   (if framework?
+     [checks []]
+     (let [runs? #(and (= :any (:scope %))
+                       (or (nil? (:task %)) (nil? tasks) (contains? tasks (:task %))))]
+       [(filter runs? checks) (remove runs? checks)]))))
+
+(defn project-tasks
+  "The task names this project's bb.edn defines, or nil when it cannot tell."
+  []
+  (let [f (io/file "bb.edn")]
+    (when (.exists f)
+      (try (set (map str (keys (:tasks (edn/read-string {:default (fn [_ v] v)} (slurp f))))))
+           (catch Exception _ nil)))))
 
 ;; =============================================================================
 ;; Check execution
@@ -377,7 +398,7 @@
       (print-help)
       (System/exit 0))
     (let [selected (select-checks opts all-checks)
-          [checks skipped] (applicable-checks selected (framework-repo?))
+          [checks skipped] (applicable-checks selected (framework-repo?) (project-tasks))
           _       (do (println)
                       (println (bold "Wagoe Quality Check"))
                       (println (dim "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"))
@@ -409,10 +430,12 @@
       ;; gate without anyone noticing.
       (when (seq skipped)
         (println)
-        (println (dim (str "Skipped " (count skipped) " framework-only check(s): "
+        (println (dim (str "Skipped " (count skipped) " check(s): "
                            (str/join ", " (map (comp name :id) skipped)))))
-        (println (dim "  These check the Wagoe repository itself — its published"))
-        (println (dim "  library set, AGENTS.md sync and rename history — not your project.")))
+        (println (dim "  Most check the Wagoe repository itself — its published"))
+        (println (dim "  library set, AGENTS.md sync and rename history — not your project."))
+        (doseq [{:keys [task]} skipped :when task]
+          (println (dim (str "  " task " is not in your bb.edn: copy it from a newly generated project.")))))
       (println)
       ;; A failing gate exits non-zero, always. This used to be gated on --ci,
       ;; so `bb check` printed its ✗ lines and exited 0 — every `bb check && …`

@@ -7,6 +7,7 @@
          wagoe/user       {:local/root "../user"}
          wagoe/i18n       {:local/root "../i18n"}
          wagoe/core       {:local/root "../core"}
+         wagoe/config     {:local/root "../config"}
          wagoe/ui-style   {:local/root "../ui-style"}
          wagoe/events     {:local/root "../events"}
          integrant/integrant {:mvn/version "1.0.1"}

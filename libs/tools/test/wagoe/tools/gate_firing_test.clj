@@ -1478,7 +1478,9 @@
    Kept as the honest place for a gate that arrives without a seam: the
    alternative is quietly leaving it out of both lists, which the test below
    forbids. An entry here is a to-do, not an exemption."
-  {})
+  {:admin (str "Its rules run on the JVM against a migrated H2, out of reach of this bb suite; "
+               "wagoe.admin.core.lint-test proves each one fires and "
+               "wagoe.admin.shell.check-test runs the facts on the real config (BOU-905).")})
 
 (deftest ^:unit every-gate-is-accounted-for-test
   (let [declared (set (map :id check/all-checks))
