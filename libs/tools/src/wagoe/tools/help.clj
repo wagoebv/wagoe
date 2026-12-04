@@ -173,7 +173,7 @@
   (println "  bb check:admin [profile]                              # Lint against a migrated H2")
   (println)
   (println (cyan "Rules (all fail the check):"))
-  (doseq [{:keys [id doc]} [{:id "ADM-001" :doc "A secret-looking column is not in :hide-fields"}
+  (doseq [{:keys [id doc]} [{:id "ADM-001" :doc "A secret column not in :hide-fields, or a hidden one listed or searched"}
                             {:id "ADM-002" :doc "An admin/*.edn config.edn does not include"}
                             {:id "ADM-003" :doc "An allowlisted entity no file defines"}
                             {:id "ADM-004" :doc "An entity defined in two files"}
@@ -183,7 +183,8 @@
                             {:id "ADM-008" :doc ":detail-tabs that does not resolve"}]]
     (println (str "  " id "  " doc)))
   (println)
-  (println "  Add secret names in .wagoe/check-admin.edn: {:secret-patterns [\"pin\"]}.")
+  (println "  Add secret names in .wagoe/check-admin.edn: {:secret-patterns [\".*-pin\"]},")
+  (println "  each a regex matching a whole kebab-case column name.")
   (println "  Skip a rule for one entity, with a reason, as metadata on its config:")
   (println "  {:orders ^{:wagoe/lint-ignore {:ADM-005 \"computed column\"}} {...}}"))
 

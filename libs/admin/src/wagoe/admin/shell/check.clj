@@ -66,6 +66,18 @@
                         (try (requiring-resolve tabs) (catch Exception _ nil)))]
          tabs)))
 
+(defn file-facts
+  "What the admin/ files beside config.edn say: each file's entities, which
+   ones config.edn includes, and the `entities` as loaded with the metadata
+   their file gave them (an ignore)."
+  [conf-dir config-text entities]
+  (let [files (admin-files conf-dir)
+        metas (into {} (for [[_ m] files, [k v] m] [k (meta v)]))]
+    {:entities     (into {} (for [[k c] entities] [k (vary-meta c merge (metas k))]))
+     :files        (update-vals files (comp set keys))
+     :included     (included-files config-text)
+     :entity-files (into {} (for [[file ks] files, k (keys ks)] [k file]))}))
+
 (defn facts
   "What the rules read, for config profile `profile`."
   [profile]
@@ -73,28 +85,28 @@
         _        (when-not resource
                    (throw (ex-info (str "No conf/" (name profile) "/config.edn on the classpath")
                                    {:type :configuration-error})))
-        conf-dir (.getParentFile (io/file resource))
         admin    (get-in (config/load-config {:profile profile}) [:active :wagoe/admin])
-        files    (admin-files conf-dir)
-        metas    (into {} (for [[_ m] files, [k v] m] [k (meta v)]))
-        entities (into {} (for [[k c] (:entities admin)] [k (vary-meta c merge (metas k))]))
+        from     (file-facts (.getParentFile (io/file resource)) (slurp resource) (:entities admin))
         settings (let [f (io/file settings-file)] (when (.exists f) (edn/read-string (slurp f))))]
-    {:entities        entities
-     :files           (update-vals files (comp set keys))
-     :included        (included-files (slurp resource))
-     :allowlist       (when (= :allowlist (get-in admin [:entity-discovery :mode]))
-                        (set (get-in admin [:entity-discovery :allowlist])))
-     :columns         (migrated-columns (table-keys entities))
-     :resolves?       (resolving-tabs entities)
-     :secret-patterns (concat lint/default-secret-patterns
-                              (map re-pattern (:secret-patterns settings)))
-     :entity-files    (into {} (for [[file ks] files, k (keys ks)] [k file]))}))
+    (assoc from
+           :allowlist       (when (= :allowlist (get-in admin [:entity-discovery :mode]))
+                              (set (get-in admin [:entity-discovery :allowlist])))
+           :columns         (migrated-columns (table-keys (:entities from)))
+           :resolves?       (resolving-tabs (:entities from))
+           :secret-patterns (map re-pattern (:secret-patterns settings)))))
 
-(defn- line [{:keys [entity-files]} {:keys [rule severity entity path message fix]}]
+(defn line
+  "A finding as printed: severity, rule, where, what, and the fix."
+  [{:keys [entity-files]} {:keys [rule severity entity path message fix]}]
   (str (if (= :fail severity) "  FAIL " "  warn ")
        (name rule) "  "
        (when entity (str "admin/" (get entity-files entity "?") " " entity " " (pr-str path) "  "))
        message (when fix (str " — " fix))))
+
+(defn exit-code
+  "1 when a finding fails the check."
+  [findings]
+  (if (some #(= :fail (:severity %)) findings) 1 0))
 
 (defn -main [& [profile]]
   (let [facts    (facts (keyword (or profile "dev")))
@@ -104,4 +116,4 @@
     (println (str (count (:entities facts)) " entities checked, "
                   (count fails) " failing, " (- (count findings) (count fails)) " warnings."))
     (shutdown-agents)
-    (System/exit (if (seq fails) 1 0))))
+    (System/exit (exit-code findings))))

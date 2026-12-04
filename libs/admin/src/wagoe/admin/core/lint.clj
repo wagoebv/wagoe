@@ -16,11 +16,22 @@
    A finding is {:rule :entity :path :message :fix}. An entity whose file
    puts ^{:wagoe/lint-ignore {:ADM-005 \"reason\"}} on its config skips
    that rule."
-  (:require [clojure.string :as str]))
+  (:require [clojure.string :as str]
+            [wagoe.core.utils.secret-keys :as secret-keys]))
 
-(def default-secret-patterns
-  "Column names a user must never see in the admin, unless hidden."
-  [#"password-hash" #".*-secret" #".*-token" #".*backup-codes.*" #".*-key"])
+(def ^:private secret-name
+  "Secrets `secret-keys/secret-key?` does not name: a stored hash of a token,
+   secret or password, which lets whoever reads it check a guess, backup
+   codes, and the secrets the admin always hides."
+  #"(?:.*-)?(?:token|secret|password)-(?:hash|digest)|.*backup-codes.*|salt|hash|password-encrypted")
+
+(defn- secret-column?
+  "Whether `column` names a secret: what `secret-keys/secret-key?` names,
+   `secret-name`, or an app's own pattern."
+  [patterns column]
+  (boolean (or (secret-keys/secret-key? column)
+               (re-matches secret-name (name column))
+               (some #(re-matches % (name column)) patterns))))
 
 (defn- table-of [entity-key config]
   (keyword (str/replace (name (or (:table-name config) entity-key)) "_" "-")))
@@ -50,15 +61,26 @@
 (defn- finding [rule entity path message fix]
   {:rule rule :entity entity :path path :message message :fix fix})
 
-(defn- secrets-shown [{:keys [entities secret-patterns] :as facts}]
-  (for [[entity config] entities
-        :let  [hidden (set (:hide-fields config))]
-        column (sort (entity-columns facts entity config))
-        :when (and (not (hidden column))
-                   (some #(re-matches % (name column)) (or secret-patterns default-secret-patterns)))]
-    (finding :ADM-001 entity [:hide-fields]
-             (str "column " column " looks secret and is not hidden")
-             (str "add " column " to :hide-fields"))))
+(defn- secrets-shown
+  "A secret column not hidden, or a hidden one a list or search still names:
+   the admin lists and searches what those keys say (BOU-905)."
+  [{:keys [entities secret-patterns] :as facts}]
+  (concat
+   (for [[entity config] entities
+         :let  [hidden (set (:hide-fields config))]
+         column (sort (entity-columns facts entity config))
+         :when (and (not (hidden column)) (secret-column? secret-patterns column))]
+     (finding :ADM-001 entity [:hide-fields]
+              (str "column " column " looks secret and is not hidden")
+              (str "add " column " to :hide-fields")))
+   (for [[entity config] entities
+         :let  [hidden (set (:hide-fields config))]
+         k     [:list-fields :search-fields]
+         field (get config k)
+         :when (or (hidden field) (secret-column? secret-patterns field))]
+     (finding :ADM-001 entity [k]
+              (str field " is hidden or secret, and " k " still shows or searches it")
+              (str "remove " field " from " k)))))
 
 (defn- dead-files [{:keys [files included]}]
   (for [file (sort (keys files)) :when (not (contains? included file))]

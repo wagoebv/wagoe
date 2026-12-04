@@ -37,7 +37,7 @@
     (is (= #{:ADM-001}
            (rules-of (-> clean
                          (update-in [:columns :notes] conj :pin)
-                         (assoc :secret-patterns (conj sut/default-secret-patterns #"pin")))))))
+                         (assoc :secret-patterns [#"pin"]))))))
   (testing "ADM-002 a file nothing includes"
     (is (= #{:ADM-002} (rules-of (update clean :files assoc "old.edn" #{})))))
   (testing "ADM-003 allowlisted, defined nowhere"
@@ -64,3 +64,31 @@
     (is (= #{:ADM-005} (rules-of facts)))
     (is (empty? (sut/lint (update-in facts [:entities :users]
                                      vary-meta assoc :wagoe/lint-ignore {:ADM-005 "computed column"}))))))
+
+(deftest ^:unit every-finding-fails-and-says-the-fix
+  (doseq [facts [(update-in clean [:entities :users :hide-fields] disj :password-hash)
+                 (update clean :files assoc "old.edn" #{})
+                 (update clean :allowlist conj :orders)
+                 (-> clean (update :files assoc "users2.edn" #{:users}) (update :included conj "users2.edn"))
+                 (update-in clean [:entities :users :list-fields] conj :nmae)
+                 (update clean :columns dissoc :notes)
+                 (assoc-in clean [:entities :users :has-many 0 :foreign-key] :owner-id)
+                 (assoc clean :resolves? #{})]
+          f (sut/lint facts)]
+    (is (= :fail (:severity f)) (str (:rule f)))
+    (is (seq (:fix f)) (str (:rule f)))
+    (is (seq (:message f)) (str (:rule f)))))
+
+(deftest ^:security secret-columns-are-the-ones-the-admin-would-show
+  (testing "what secret-keys names, and a hash of a token, are secrets"
+    (doseq [col [:password :credentials :api-keys :mfa-secret :refresh-token :reset-token-hash
+                 :mfa-backup-codes :salt :token]]
+      (is (= [:ADM-001] (map :rule (sut/lint (update-in clean [:columns :users] conj col)))) (str col))))
+  (testing "plain columns are not"
+    (is (empty? (sut/lint (update-in clean [:columns :users] into
+                                     #{:search-vector :tenant-id :user-id :keyboard :idempotency-key}))))))
+
+(deftest ^:security a-hidden-column-must-not-be-listed-or-searched
+  (doseq [k [:list-fields :search-fields]]
+    (let [fs (sut/lint (update-in clean [:entities :users k] conj :password-hash))]
+      (is (= [[:ADM-001 [k]]] (map (juxt :rule :path) fs)) (str k)))))
