@@ -22,6 +22,7 @@
    puts ^{:wagoe/lint-ignore {:ADM-005 \"reason\"}} on its config skips
    that rule."
   (:require [clojure.string :as str]
+            [wagoe.admin.core.schema-introspection :as introspection]
             [wagoe.core.utils.secret-keys :as secret-keys]))
 
 (def ^:private secret-name
@@ -221,9 +222,9 @@
       (or (empty? grouped) (empty? ordered)) nil
       (= ordered grouped)
       ["orders the grouped fields as :field-groups does"
-       "drop them from :field-order once the detail page follows :field-groups (BOU-904)"]
+       "drop them from :field-order once the drawer follows :field-groups (BOU-904)"]
       (not= ordered (filterv (set ordered) grouped))
-      ["orders the grouped fields unlike :field-groups: the form follows the groups, the detail page :field-order"
+      ["orders the grouped fields unlike :field-groups: the form follows the groups, the drawer :field-order"
        "make them agree"])))
 
 (defn- contradictions
@@ -242,7 +243,8 @@
    (for [[entity config] entities
          :when (creatable? config)
          f     (sort (:readonly-fields config))
-         :when (and (not= f (:primary-key config :id))
+         ;; The admin fills :id and the timestamps itself
+         :when (and (not (introspection/create-filled-fields f))
                     (:required? (column-info facts entity config f)))]
      (finding :ADM-010 entity [:readonly-fields]
               (str f " is readonly, yet a create must set it: the column is not null without a default")
@@ -259,18 +261,18 @@
          :when message]
      (finding :ADM-010 entity [:field-order] message fix))))
 
+(defn- marker? [v] (and (vector? v) (= :t (first v)) (keyword? (second v))))
+
 (defn- leaves
   "[path value] for every value in `x`, descending maps and vectors; a
    [:t key] marker is one value."
   ([x] (leaves [] x))
   ([path x]
    (cond
-     (and (vector? x) (= :t (first x)) (keyword? (second x))) [[path x]]
+     (marker? x)     [[path x]]
      (map? x)        (mapcat (fn [[k v]] (leaves (conj path k) v)) x)
      (sequential? x) (mapcat (fn [i v] (leaves (conj path i) v)) (range) x)
      :else           [[path x]])))
-
-(defn- marker? [v] (and (vector? v) (= :t (first v))))
 
 (defn- untranslated
   "A [:t key] no catalogue has in some locale, and a string :label beside
@@ -279,7 +281,7 @@
   (concat
    (when (seq translations)
      (for [[entity config] entities
-           [path [_ k]] (distinct (filter (comp marker? second) (leaves config)))
+           [path [_ k]] (filter (comp marker? second) (leaves config))
            locale (sort (keys translations))
            :when (not (contains? (get translations locale) k))]
        (finding :ADM-011 entity path
@@ -292,20 +294,19 @@
          :when (and (= :label (peek path)) (string? v))]
      (finding :ADM-011 entity path
               (str "label " (pr-str v) " is not translated, where the others are")
-              "use a [:t key] marker"))))
-
-(def ^:private legacy-keys
-  [[:query-overrides] [:split-table-update] [:soft-delete-table] [:query-overrides :soft-delete-table]])
+              (if (= [:label] path)
+                "use a [:t key] marker, and set :label-singular"
+                "use a [:t key] marker")))))
 
 (defn- legacy
   "Storage overrides on an entity a module writes: that module can own it."
   [{:keys [entities]}]
   (for [[entity config] entities
         :when (:writer config)
-        path  legacy-keys
-        :when (some? (get-in config path))]
-    (finding :ADM-012 entity path
-             (str (peek path) " beside :writer " (:writer config) ": the module can own this entity")
+        k     [:query-overrides :split-table-update]
+        :when (some? (get config k))]
+    (finding :ADM-012 entity [k]
+             (str k " beside :writer " (:writer config) ": the module can own this entity")
              "move it to the module once :owner exists (BOU-904)")))
 
 (def rules

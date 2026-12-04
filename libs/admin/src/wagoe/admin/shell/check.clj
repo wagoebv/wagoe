@@ -4,15 +4,16 @@
    `wagoe.admin.core.lint` finds. Exits 1 on a :fail finding.
 
    Run on the app's classpath: `clojure -M -m wagoe.admin.shell.check [profile]`.
-   A CLI entry: it opens and migrates its own database, so it names the
-   platform's adapter factory and migrations directly."
+   A CLI entry: it opens and migrates its own database and loads the i18n
+   catalogues, so it names the platform's adapter factory, migrations and the
+   catalogue loader directly."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
+            [malli.core :as m]
             [wagoe.admin.core.lint :as lint]
             [wagoe.config :as config]
             [wagoe.config.secrets :as secrets]
-            [malli.core :as m]
             [wagoe.core.utils.text :as text]
             [wagoe.i18n.shell.catalogue :as catalogue]
             [wagoe.platform.database :as db]
@@ -81,12 +82,13 @@
 
 (defn- schemas
   "{entity-key malli-form} of the schemas `.wagoe/check-admin.edn` names, as
-   the app hands them to the admin. One that does not resolve is left out."
+   the app hands them to the admin. One that does not resolve to a schema is
+   left out."
   [names]
   (into {} (for [[k sym] names
-                 :let [v (try (some-> (requiring-resolve sym) deref) (catch Exception _ nil))]
+                 :let [v (try (some-> (requiring-resolve sym) deref m/form) (catch Exception _ nil))]
                  :when v]
-             [k (m/form v)])))
+             [k v])))
 
 (defn- translations
   "{locale #{key}} of the app's i18n catalogues, or nil without i18n."

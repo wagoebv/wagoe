@@ -13,11 +13,24 @@
     (is (= #{:users :tenants} (set (keys (:entities facts)))))
     (is (= (:included facts) (set (keys (:files facts)))) "every admin file is included")
     (is (= 0 (sut/exit-code (lint/lint facts))))
-    (testing "and warns what BOU-904 removes: enums the schema says, a :field-order the groups say, an untranslated label"
-      (let [warned (set (map (juxt :rule :entity :path) (lint/lint facts)))]
-        (is (contains? warned [:ADM-009 :users [:fields :theme :options]]))
-        (is (contains? warned [:ADM-010 :users [:field-order]]))
-        (is (contains? warned [:ADM-011 :users [:label]]))))
+    (testing "and warns exactly what BOU-904 removes: repeats of the schema, a :field-order the groups say, untranslated labels, storage overrides"
+      (is (= (into (sorted-set)
+                   (concat (for [f [:active :created-at :date-format :name :notifications-email :notifications-push
+                                    :notifications-sms :role :theme :time-format :timezone]]
+                             [:ADM-009 :users [:fields f :type]])
+                           (for [f [:date-format :theme :time-format]] [:ADM-009 :users [:fields f :options]])
+                           [[:ADM-010 :tenants [:field-order]] [:ADM-010 :users [:field-order]]
+                            [:ADM-011 :tenants [:label]] [:ADM-011 :users [:label]]
+                            [:ADM-012 :users [:query-overrides]] [:ADM-012 :users [:split-table-update]]]))
+             (into (sorted-set) (map (juxt :rule :entity :path)) (lint/lint facts)))))
+    (testing "with each column's type and whether a create must set it"
+      (is (= {:type "character varying" :required? true} (get-in facts [:column-info :users :name])))
+      (is (false? (get-in facts [:column-info :users :id :required?])) "the primary key")
+      (is (false? (get-in facts [:column-info :users :avatar-url :required?])) "a nullable column"))
+    (testing "with every locale's keys, and the schemas .wagoe/check-admin.edn names"
+      (is (= #{:en :nl} (set (keys (:translations facts)))))
+      (is (contains? (get-in facts [:translations :nl]) :admin.users/field-email))
+      (is (= :map (first (get-in facts [:schemas :users])))))
     (testing "and fails once a secret is shown"
       (let [fs (filter #(= :fail (:severity %))
                        (lint/lint (update-in facts [:entities :users :hide-fields] disj :password-hash)))]
@@ -60,3 +73,9 @@
                                     "  #include \"./admin/b.edn\"\n"
                                     "  ;; #include \"admin/c.edn\"\n]}")))))
 
+(deftest ^:unit a-schema-or-catalogue-that-is-not-there-is-left-out
+  (is (= {} (#'sut/schemas {:x 'no.such.ns/schema})))
+  (is (= {} (#'sut/schemas nil)))
+  (is (= {} (#'sut/schemas {:x 'clojure.core/inc})) "a var that is no schema")
+  (is (nil? (#'sut/translations {})) "no i18n")
+  (is (= #{:en :nl} (set (keys (#'sut/translations {:catalogue-paths ["wagoe/i18n/translations"]}))))))
