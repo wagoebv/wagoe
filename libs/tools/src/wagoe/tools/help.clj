@@ -105,6 +105,7 @@
   (println (cyan "Quality gates:"))
   (println "  bb check                                              # Every gate that applies here")
   (println "  bb check:fcis                                         # FC/IS enforcement")
+  (println "  bb check:admin                                        # Admin entity configs")
   (println "  bb check:placeholder-tests                            # Detect placeholder tests")
   (println)
   (println (dim "Suites are defined in tests.edn; each test carries one tier tag.")))
@@ -162,6 +163,29 @@
   (println "  bb check:ports                                        # Every module has a ports.clj")
   (println)
   (println (dim "Core functions are pure: the same input always gives the same output.")))
+
+(defn- help-topic-admin []
+  (println (bold "Admin Entity Configs"))
+  (println)
+  (println "  Each entity is an admin/<entity>.edn beside config.edn, included under")
+  (println "  :wagoe/admin :entities. Its shape is checked at boot; its meaning by:")
+  (println)
+  (println "  bb check:admin [profile]                              # Lint against a migrated H2")
+  (println)
+  (println (cyan "Rules (all fail the check):"))
+  (doseq [{:keys [id doc]} [{:id "ADM-001" :doc "A secret-looking column is not in :hide-fields"}
+                            {:id "ADM-002" :doc "An admin/*.edn config.edn does not include"}
+                            {:id "ADM-003" :doc "An allowlisted entity no file defines"}
+                            {:id "ADM-004" :doc "An entity defined in two files"}
+                            {:id "ADM-005" :doc "A field that is no column of the entity's table"}
+                            {:id "ADM-006" :doc "A table no migration creates"}
+                            {:id "ADM-007" :doc ":has-many to no entity, or on no column"}
+                            {:id "ADM-008" :doc ":detail-tabs that does not resolve"}]]
+    (println (str "  " id "  " doc)))
+  (println)
+  (println "  Add secret names in .wagoe/check-admin.edn: {:secret-patterns [\"pin\"]}.")
+  (println "  Skip a rule for one entity, with a reason, as metadata on its config:")
+  (println "  {:orders ^{:wagoe/lint-ignore {:ADM-005 \"computed column\"}} {...}}"))
 
 (defn- help-topic-config []
   (println (bold "Configuration Guide"))
@@ -226,6 +250,7 @@
    "testing"  help-topic-testing
    "database" help-topic-database
    "fcis"     help-topic-fcis
+   "admin"    help-topic-admin
    "config"   help-topic-config
    "seed"     help-topic-seed})
 

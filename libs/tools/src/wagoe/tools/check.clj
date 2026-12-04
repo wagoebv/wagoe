@@ -97,6 +97,12 @@
     :scope :any
     :label "FC/IS boundaries"
     :cmd   ["bb" "check:fcis"]}
+   ;; Secrets shown in the admin, dead admin files, fields that are no column
+   ;; (BOU-905). Starts a JVM that migrates an in-memory H2: about 10 seconds.
+   {:id    :admin
+    :scope :any
+    :label "Admin entity configs"
+    :cmd   ["bb" "check:admin"]}
    ;; :monorepo, because check-deps walks libs/* and nothing else. A generated
    ;; project has no libs/, so this reported "0 libraries scanned, 0 violations"
    ;; — a green row in `bb check` for a check that cannot fire, which is the
