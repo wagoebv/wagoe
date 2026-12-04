@@ -451,7 +451,7 @@ set -e
 grep -qE "Summary: .*0 failed" /tmp/check.log \
   || { grep -E "Summary" /tmp/check.log | head -3
        fail "bb check exited 0 but its summary does not say 0 failed"; }
-grep -q "Skipped .* framework-only" /tmp/check.log \
+grep -qE "Skipped [0-9]+ check\(s\):" /tmp/check.log \
   || fail "bb check did not report the framework-only checks it skipped (BOU-264)"
 ok "gates pass, and the skipped framework-only checks are named"
 
