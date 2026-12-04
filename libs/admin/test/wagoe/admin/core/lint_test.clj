@@ -40,8 +40,11 @@
                          (assoc :secret-patterns [#"pin"]))))))
   (testing "ADM-002 a file nothing includes"
     (is (= #{:ADM-002} (rules-of (update clean :files assoc "old.edn" #{})))))
-  (testing "ADM-003 allowlisted, defined nowhere"
-    (is (= #{:ADM-003} (rules-of (update clean :allowlist conj :orders)))))
+  (testing "an allowlisted entity needs no file, and may be a :has-many child"
+    (is (empty? (sut/lint (-> clean
+                              (update :allowlist conj :orders)
+                              (assoc-in [:columns :orders] #{:id :user-id})
+                              (update-in [:entities :users :has-many] conj {:entity :orders :foreign-key :user-id}))))))
   (testing "ADM-004 defined in two files"
     (is (= #{:ADM-004} (rules-of (-> clean (update :files assoc "users2.edn" #{:users}) (update :included conj "users2.edn"))))))
   (testing "ADM-005 a field that is no column, wherever it is named"
@@ -55,7 +58,8 @@
     (is (= #{:ADM-006} (rules-of (update clean :columns dissoc :notes)))))
   (testing "ADM-007 :has-many to no entity, or on no column"
     (is (= #{:ADM-007} (rules-of (assoc-in clean [:entities :users :has-many] [{:entity :orders :foreign-key :user-id}]))))
-    (is (= #{:ADM-007} (rules-of (assoc-in clean [:entities :users :has-many 0 :foreign-key] :owner-id)))))
+    (is (= #{:ADM-007} (rules-of (assoc-in clean [:entities :users :has-many 0 :foreign-key] :owner-id))))
+    (is (= #{:ADM-007} (rules-of (assoc-in clean [:entities :users :has-many] [{:table :order_itemz :foreign-key :order-id}])))))
   (testing "ADM-008 :detail-tabs that does not resolve"
     (is (= #{:ADM-008} (rules-of (assoc clean :resolves? #{}))))))
 
@@ -68,7 +72,6 @@
 (deftest ^:unit every-finding-fails-and-says-the-fix
   (doseq [facts [(update-in clean [:entities :users :hide-fields] disj :password-hash)
                  (update clean :files assoc "old.edn" #{})
-                 (update clean :allowlist conj :orders)
                  (-> clean (update :files assoc "users2.edn" #{:users}) (update :included conj "users2.edn"))
                  (update-in clean [:entities :users :list-fields] conj :nmae)
                  (update clean :columns dissoc :notes)
@@ -82,7 +85,7 @@
 (deftest ^:security secret-columns-are-the-ones-the-admin-would-show
   (testing "what secret-keys names, and a hash of a token, are secrets"
     (doseq [col [:password :credentials :api-keys :mfa-secret :refresh-token :reset-token-hash
-                 :mfa-backup-codes :salt :token]]
+                 :mfa-backup-codes :salt :token :api-key-hash]]
       (is (= [:ADM-001] (map :rule (sut/lint (update-in clean [:columns :users] conj col)))) (str col))))
   (testing "plain columns are not"
     (is (empty? (sut/lint (update-in clean [:columns :users] into
@@ -91,4 +94,25 @@
 (deftest ^:security a-hidden-column-must-not-be-listed-or-searched
   (doseq [k [:list-fields :search-fields]]
     (let [fs (sut/lint (update-in clean [:entities :users k] conj :password-hash))]
-      (is (= [[:ADM-001 [k]]] (map (juxt :rule :path) fs)) (str k)))))
+      (is (= [[:ADM-001 [k]]] (map (juxt :rule :path) fs)) (str k))))
+  (testing "a secret listed and not hidden is reported twice: unhidden, and listed"
+    (is (= [[:ADM-001 [:hide-fields]] [:ADM-001 [:list-fields]]]
+           (map (juxt :rule :path)
+                (sut/lint (-> clean
+                              (update-in [:columns :users] conj :mfa-secret)
+                              (update-in [:entities :users :list-fields] conj :mfa-secret))))))))
+
+(deftest ^:unit fields-the-admin-shows-without-a-column-are-no-dangling-field
+  ;; A has-many's count, a many-to-many's links, a :query-overrides alias
+  (is (empty? (sut/lint (-> clean
+                            (update-in [:entities :users :list-fields] into [:notes :groups :company])
+                            (assoc-in [:entities :users :many-to-many] [{:key :groups}])
+                            (assoc-in [:entities :users :query-overrides :field-aliases] {:company :c.name}))))))
+
+(deftest ^:unit an-ignore-needs-a-reason
+  (let [facts (update-in clean [:entities :users :list-fields] conj :nmae)
+        with  #(update-in facts [:entities :users] vary-meta assoc :wagoe/lint-ignore %)]
+    (is (= #{:ADM-005} (rules-of (with {:ADM-005 nil}))))
+    (is (= #{:ADM-005} (rules-of (with {:ADM-005 " "}))))
+    (is (= #{:ADM-005} (rules-of (with #{:ADM-005}))))))
+

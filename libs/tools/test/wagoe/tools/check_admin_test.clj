@@ -8,3 +8,8 @@
          (sut/command true "/tmp/l.xml" "test")))
   (is (= ["clojure" "-J-Dlogback.configurationFile=/tmp/l.xml" "-M" "-m" "wagoe.admin.shell.check"]
          (sut/command false "/tmp/l.xml" nil))))
+
+(deftest ^:unit only-a-declared-admin-dependency-counts
+  ;; The generated deps.edn names wagoe-admin in a comment as well
+  (is (true? (sut/admin-dependency? "{:deps {com.wagoe/wagoe-admin {:mvn/version \"1\"}}}")))
+  (is (false? (sut/admin-dependency? ";; arrived through wagoe-admin\n{:deps {com.wagoe/wagoe-user {:mvn/version \"1\"}}}"))))

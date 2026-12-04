@@ -655,3 +655,14 @@
     (is (= (count check/all-checks) stated)
         (str "quality-gates.md says " stated " checks; all-checks has "
              (count check/all-checks)))))
+
+(deftest ^:unit a-row-whose-task-the-project-lacks-is-skipped
+  ;; A project generated before check:admin existed has no such task (BOU-905)
+  (let [rows [{:id :fcis :scope :any :cmd ["bb" "check:fcis"]}
+              {:id :admin :scope :any :task "check:admin" :cmd ["bb" "check:admin"]}
+              {:id :deps :scope :monorepo :cmd ["bb" "check:deps"]}]
+        ids  (fn [[run skip]] [(mapv :id run) (mapv :id skip)])]
+    (is (= [[:fcis] [:admin :deps]] (ids (check/applicable-checks rows false #{"check:fcis"}))))
+    (is (= [[:fcis :admin] [:deps]] (ids (check/applicable-checks rows false #{"check:fcis" "check:admin"}))))
+    (is (= [[:fcis :admin] [:deps]] (ids (check/applicable-checks rows false nil))) "unknown tasks: run it")
+    (is (= [[:fcis :admin :deps] []] (ids (check/applicable-checks rows true #{}))))))

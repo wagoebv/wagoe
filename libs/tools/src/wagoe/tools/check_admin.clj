@@ -3,8 +3,8 @@
    The rules need every table's columns, so this runs
    `wagoe.admin.shell.check` on the JVM, which migrates an in-memory H2."
   (:require [babashka.process :as process]
+            [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [clojure.string :as str]
             [wagoe.tools.check :as check]))
 
 (def ^:private quiet-logback
@@ -25,11 +25,15 @@
          (if framework? "-M:db" "-M") "-m" "wagoe.admin.shell.check"]
         (when profile [profile])))
 
-(defn- admin-on-classpath?
-  "Whether the app depends on wagoe-admin, without starting a JVM to ask."
-  []
+(defn admin-dependency?
+  "Whether `deps-text` declares wagoe-admin. Read, not searched: the generated
+   deps.edn names it in a comment too."
+  [deps-text]
+  (boolean (some-> deps-text edn/read-string :deps (contains? 'com.wagoe/wagoe-admin))))
+
+(defn- admin-on-classpath? []
   (let [deps (io/file "deps.edn")]
-    (and (.exists deps) (str/includes? (slurp deps) "wagoe-admin"))))
+    (and (.exists deps) (admin-dependency? (slurp deps)))))
 
 (defn -main [& [profile]]
   (let [framework? (check/framework-repo?)]

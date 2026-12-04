@@ -9,7 +9,8 @@
      :entities  {entity-key config}, as the app loads them
      :files     {file-name #{entity-key}}, each admin/*.edn by what it defines
      :included  #{file-name}, the files config.edn includes
-     :allowlist #{entity-key}, or nil without an allowlist
+     :allowlist #{entity-key}, or nil without an allowlist; an entity it
+              names needs no file
      :columns   {table-key #{column-key}}, kebab-case, of a migrated database
      :resolves? #{symbol}, the :detail-tabs symbols that resolve
 
@@ -17,13 +18,14 @@
    puts ^{:wagoe/lint-ignore {:ADM-005 \"reason\"}} on its config skips
    that rule."
   (:require [clojure.string :as str]
+            [wagoe.admin.core.display :as display]
             [wagoe.core.utils.secret-keys :as secret-keys]))
 
 (def ^:private secret-name
   "Secrets `secret-keys/secret-key?` does not name: a stored hash of a token,
-   secret or password, which lets whoever reads it check a guess, backup
+   secret, password or key, which lets whoever reads it check a guess, backup
    codes, and the secrets the admin always hides."
-  #"(?:.*-)?(?:token|secret|password)-(?:hash|digest)|.*backup-codes.*|salt|hash|password-encrypted")
+  #"(?:.*-)?(?:token|secret|password|key)s?-(?:hash|digest)|.*backup-codes.*|salt|hash|password-encrypted")
 
 (defn- secret-column?
   "Whether `column` names a secret: what `secret-keys/secret-key?` names,
@@ -87,12 +89,6 @@
     (finding :ADM-002 nil [] (str file " is not included by config.edn")
              (str "add #include \"admin/" file "\" to :entities, or delete it"))))
 
-(defn- allowlisted-without-config [{:keys [allowlist entities]}]
-  (for [entity (sort allowlist) :when (not (contains? entities entity))]
-    (finding :ADM-003 entity [:entity-discovery :allowlist]
-             (str entity " is allowlisted but no file defines it")
-             "add its admin/*.edn, or drop it from the allowlist")))
-
 (defn- defined-twice [{:keys [files]}]
   (for [[entity in] (group-by first (for [[file ks] files, k ks] [k file]))
         :when (< 1 (count in))]
@@ -100,9 +96,17 @@
              (str entity " is defined in " (str/join " and " (sort (map second in))))
              "keep one definition")))
 
+(defn- not-columns
+  "Fields the admin shows that are no column of the table: a has-many's
+   count, a many-to-many's links, and a :query-overrides alias."
+  [config]
+  (into (set (keys (display/has-many-columns config)))
+        (concat (keep :key (:many-to-many config))
+                (keys (get-in config [:query-overrides :field-aliases])))))
+
 (defn- dangling-fields [{:keys [entities] :as facts}]
   (for [[entity config] entities
-        :let [cols (entity-columns facts entity config)]
+        :let [cols (some-> (entity-columns facts entity config) (into (not-columns config)))]
         :when cols
         [path field] (distinct (referenced-fields config))
         :when (not (contains? cols field))]
@@ -117,18 +121,20 @@
              (str "table " (name (table-of entity config)) " does not exist after every migration")
              "fix :table-name, or add the migration that creates it")))
 
-(defn- has-many-gaps [{:keys [entities columns]}]
+(defn- has-many-gaps [{:keys [entities columns allowlist]}]
   (for [[entity config] entities
         [i {child :entity fk :foreign-key table :table}] (map-indexed vector (:has-many config))
         :let [child-table (some-> (or table (get-in entities [child :table-name]) child) kebab)
               cols        (get columns child-table)
               problem     (cond
-                            (and child (not (contains? entities child)))
+                            (and child (not (contains? entities child)) (not (contains? allowlist child)))
                             (str child " is not a registered entity")
+                            (and child-table (nil? cols) (not (contains? entities child)))
+                            (str "table " (name child-table) " does not exist")
                             (and fk cols (not (contains? cols (kebab fk))))
                             (str fk " is not a column of " (name child-table)))]
         :when problem]
-    (finding :ADM-007 entity [:has-many i] problem "fix :entity or :foreign-key")))
+    (finding :ADM-007 entity [:has-many i] problem "fix :entity, :table or :foreign-key")))
 
 (defn- unresolved-tabs [{:keys [entities resolves?]}]
   (for [[entity {tabs :detail-tabs}] entities
@@ -141,15 +147,18 @@
   "Every rule, in id order. :fail rules fail `bb check:admin`."
   [{:id :ADM-001 :severity :fail :doc "A secret-looking column is not hidden" :check secrets-shown}
    {:id :ADM-002 :severity :fail :doc "An admin/*.edn nothing includes" :check dead-files}
-   {:id :ADM-003 :severity :fail :doc "An allowlisted entity no file defines" :check allowlisted-without-config}
    {:id :ADM-004 :severity :fail :doc "An entity defined in two files" :check defined-twice}
    {:id :ADM-005 :severity :fail :doc "A field that is no column" :check dangling-fields}
    {:id :ADM-006 :severity :fail :doc "An entity whose table does not exist" :check unknown-tables}
    {:id :ADM-007 :severity :fail :doc ":has-many to no entity or no column" :check has-many-gaps}
    {:id :ADM-008 :severity :fail :doc ":detail-tabs that does not resolve" :check unresolved-tabs}])
 
-(defn- ignored? [entities {:keys [rule entity]}]
-  (contains? (:wagoe/lint-ignore (meta (get entities entity))) rule))
+(defn- ignored?
+  "Whether the entity skips the rule, with a reason: an ignore without one
+   does not count."
+  [entities {:keys [rule entity]}]
+  (let [why (get (:wagoe/lint-ignore (meta (get entities entity))) rule)]
+    (and (string? why) (not (str/blank? why)))))
 
 (defn lint
   "Findings of every rule over `facts`, each with its :severity, minus those

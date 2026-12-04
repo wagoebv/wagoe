@@ -48,3 +48,10 @@
   (is (= 1 (sut/exit-code [{:severity :warn} {:severity :fail}])))
   (is (str/starts-with? (sut/line {} {:rule :ADM-002 :severity :fail :message "m" :fix "f"})
                         "  FAIL ADM-002  m — f")))
+
+(deftest ^:unit an-include-counts-only-when-it-is-code
+  (is (= #{"a.edn" "b.edn"}
+         (#'sut/included-files (str "{:entities #merge [#include \"admin/a.edn\"\n"
+                                    "  #include \"./admin/b.edn\"\n"
+                                    "  ;; #include \"admin/c.edn\"\n]}")))))
+

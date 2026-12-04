@@ -15,6 +15,7 @@
              [wagoe.tools.check       :as check]
              [wagoe.tools.lint-imports :as lint-imports]
              [wagoe.tools.check-fcis  :as check-fcis]
+             [wagoe.tools.check-admin :as check-admin]
              [wagoe.tools.check-tests :as check-tests]
              [wagoe.tools.check-ports :as check-ports]
              [wagoe.tools.check-hygiene :as check-hygiene]
@@ -54,6 +55,8 @@
                      :task (apply lint-imports/-main *command-line-args*)}
   check:lint        {:doc "clj-kondo, as `bb check` runs it (the pre-commit hook calls this)"
                      :task (check/lint)}
+  check:admin       {:doc "Lint the admin's entity configs (bb check:admin [profile])"
+                     :task (apply check-admin/-main *command-line-args*)}
   check:fcis        {:doc "FC/IS boundary enforcement"
                      :task (check-fcis/-main)}
   check:placeholder-tests {:doc "Detect placeholder (is true) assertions in test files"

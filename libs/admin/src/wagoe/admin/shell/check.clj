@@ -11,10 +11,12 @@
             [clojure.string :as str]
             [wagoe.admin.core.lint :as lint]
             [wagoe.config :as config]
+            [wagoe.config.secrets :as secrets]
             [wagoe.core.utils.text :as text]
             [wagoe.platform.database :as db]
             [wagoe.platform.shell.adapters.database.factory :as factory]
-            [wagoe.platform.shell.database.migrations :as mig]))
+            [wagoe.platform.shell.database.migrations :as mig]
+            [wagoe.platform.shell.module-registry :as registry]))
 
 (def ^:private settings-file ".wagoe/check-admin.edn")
 
@@ -31,7 +33,8 @@
 (defn- included-files
   "The admin/ files config.edn names in an #include."
   [config-text]
-  (set (map second (re-seq #"#include\s+\"admin/([^\"]+)\"" config-text))))
+  (let [code (str/replace config-text #"(?m);.*$" "")]
+    (set (map second (re-seq #"#include\s+\"(?:\./)?admin/([^\"]+)\"" code)))))
 
 (defn- table-keys
   "Every table the entities name, as the database spells it."
@@ -47,11 +50,11 @@
 (defn- migrated-columns
   "{table-key #{column-key}} of `tables` on a fresh H2 with every migration
    the classpath holds, kebab-case. A table that does not exist is left out."
-  [tables]
+  [tables enabled-libs]
   (let [ctx (factory/db-context
              (factory/h2-config (str "mem:check_admin_" (System/nanoTime) ";DB_CLOSE_DELAY=-1")))]
     (try
-      (mig/migrate-datasource! (:datasource ctx))
+      (mig/migrate-datasource! (:datasource ctx) enabled-libs)
       (into {}
             (for [t tables
                   :let [cols (try (db/get-table-info ctx (keyword t)) (catch Exception _ nil))]
@@ -81,17 +84,22 @@
 (defn facts
   "What the rules read, for config profile `profile`."
   [profile]
-  (let [resource (io/resource (str "conf/" (name profile) "/config.edn"))
+  (let [profile  (keyword (config/normalize-env (name profile)))
+        resource (io/resource (str "conf/" (name profile) "/config.edn"))
         _        (when-not resource
                    (throw (ex-info (str "No conf/" (name profile) "/config.edn on the classpath")
                                    {:type :configuration-error})))
-        admin    (get-in (config/load-config {:profile profile}) [:active :wagoe/admin])
+        ;; Secrets are not needed, and CI may not have them
+        active   (:active (config/read-config-resource resource profile {::secrets/optional? true}))
+        admin    (:wagoe/admin active)
         from     (file-facts (.getParentFile (io/file resource)) (slurp resource) (:entities admin))
         settings (let [f (io/file settings-file)] (when (.exists f) (edn/read-string (slurp f))))]
     (assoc from
            :allowlist       (when (= :allowlist (get-in admin [:entity-discovery :mode]))
                               (set (get-in admin [:entity-discovery :allowlist])))
-           :columns         (migrated-columns (table-keys (:entities from)))
+           ;; Only the enabled modules' tables, as at boot
+           :columns         (migrated-columns (table-keys (:entities from))
+                                              (registry/enabled-libraries active))
            :resolves?       (resolving-tabs (:entities from))
            :secret-patterns (map re-pattern (:secret-patterns settings)))))
 
