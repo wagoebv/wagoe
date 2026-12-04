@@ -5,21 +5,26 @@
             [wagoe.admin.core.lint :as lint]
             [wagoe.admin.shell.check :as sut]))
 
-(deftest ^:integration the-framework-admin-config-passes
+(deftest ^:integration the-framework-admin-config-passes-with-warnings
   ;; Columns come from a migrated H2, so a secret column is seen without a
   ;; database running (BOU-905).
   (let [facts (sut/facts :dev)]
     (is (contains? (get-in facts [:columns :auth-users]) :password-hash))
     (is (= #{:users :tenants} (set (keys (:entities facts)))))
     (is (= (:included facts) (set (keys (:files facts)))) "every admin file is included")
-    (is (empty? (lint/lint facts)))
+    (is (= 0 (sut/exit-code (lint/lint facts))))
+    (testing "and warns what BOU-904 removes: enums the schema says, a :field-order the groups say, an untranslated label"
+      (let [warned (set (map (juxt :rule :entity :path) (lint/lint facts)))]
+        (is (contains? warned [:ADM-009 :users [:fields :theme :options]]))
+        (is (contains? warned [:ADM-010 :users [:field-order]]))
+        (is (contains? warned [:ADM-011 :users [:label]]))))
     (testing "and fails once a secret is shown"
-      (let [shown (sut/facts :dev)
-            fs    (lint/lint (update-in shown [:entities :users :hide-fields] disj :password-hash))]
+      (let [fs (filter #(= :fail (:severity %))
+                       (lint/lint (update-in facts [:entities :users :hide-fields] disj :password-hash)))]
         (is (= [:ADM-001] (map :rule fs)))
         (is (= 1 (sut/exit-code fs)))
         (is (re-find #"FAIL ADM-001  admin/users.edn :users \[:hide-fields\].*add :password-hash to :hide-fields"
-                     (sut/line shown (first fs))))))))
+                     (sut/line facts (first fs))))))))
 
 (defn- temp-conf-dir [files]
   (let [dir (.toFile (java.nio.file.Files/createTempDirectory

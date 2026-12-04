@@ -13,6 +13,10 @@
               names needs no file
      :columns   {table-key #{column-key}}, kebab-case, of a migrated database
      :resolves? #{symbol}, the :detail-tabs symbols that resolve
+     :column-info {table-key {column-key {:type \"VARCHAR\" :required? bool}}},
+              :required? when an INSERT must name it (not null, no default)
+     :schemas   {entity-key malli-form}, the schemas the app names
+     :translations {locale #{key}}, or nil without i18n
 
    A finding is {:rule :entity :path :message :fix}. An entity whose file
    puts ^{:wagoe/lint-ignore {:ADM-005 \"reason\"}} on its config skips
@@ -150,15 +154,174 @@
              (str tabs " does not resolve")
              "fix the symbol, or put its namespace on the classpath")))
 
+(defn- unwrap
+  "A Malli form without its :maybe."
+  [s]
+  (if (and (vector? s) (= :maybe (first s))) (recur (second s)) s))
+
+(defn- schema-entries
+  "{field child-form} of a [:map ...] form."
+  [form]
+  (when (and (vector? form) (= :map (first form)))
+    (into {} (for [e (rest form) :when (vector? e)] [(first e) (last e)]))))
+
+(defn- schema-type
+  "The admin field type a Malli form says, or nil."
+  [s]
+  (let [s (unwrap s)]
+    (case (if (vector? s) (first s) s)
+      (:string :re) :string
+      :boolean      :boolean
+      :int          :int
+      :uuid         :uuid
+      (inst? :inst) :instant
+      :enum         :enum
+      nil)))
+
+(defn- written-twice?
+  "Whether a field config's `k` says what schema form `s` says."
+  [k field s]
+  (case k
+    :type    (= (:type field) (schema-type s))
+    :options (and (= :enum (schema-type s))
+                  (= (set (map #(if (vector? %) (first %) %) (:options field)))
+                     (set (remove map? (rest (unwrap s))))))))
+
+(defn- schema-repeats
+  "A :type or :options the entity's Malli schema already says (BOU-904 reads it)."
+  [{:keys [entities schemas]}]
+  (for [[entity config] entities
+        :let  [entries (schema-entries (get schemas entity))]
+        :when entries
+        [f field] (sort-by key (:fields config))
+        :let  [s (get entries f)]
+        :when s
+        k     [:type :options]
+        :when (and (contains? field k) (written-twice? k field s))]
+    (finding :ADM-009 entity [:fields f k]
+             (str f " " k " repeats the schema's " (pr-str s))
+             (str "drop " k " once the admin reads the schema (BOU-904)"))))
+
+(defn- column-info
+  "The database's view of `field`: primary table first, then the split one."
+  [{:keys [column-info]} entity config field]
+  (or (get-in column-info [(table-of entity config) field])
+      (some-> (get-in config [:split-table-update :secondary-table]) kebab
+              (#(get-in column-info [% field])))))
+
+(defn- creatable? [config]
+  (not (or (:create-redirect-url config) (false? (get-in config [:permissions :create])))))
+
+(defn- field-order-clash
+  "What :field-order says about the grouped fields that :field-groups says too."
+  [config]
+  (let [grouped (vec (mapcat :fields (:field-groups config)))
+        ordered (filterv (set grouped) (:field-order config))]
+    (cond
+      (or (empty? grouped) (empty? ordered)) nil
+      (= ordered grouped)
+      ["orders the grouped fields as :field-groups does"
+       "drop them from :field-order once the detail page follows :field-groups (BOU-904)"]
+      (not= ordered (filterv (set ordered) grouped))
+      ["orders the grouped fields unlike :field-groups: the form follows the groups, the detail page :field-order"
+       "make them agree"])))
+
+(defn- contradictions
+  "Config that says two things: grouped yet hidden, readonly yet needed on
+   create, searched yet no text, or a :field-order beside :field-groups."
+  [{:keys [entities] :as facts}]
+  (concat
+   (for [[entity config] entities
+         :let  [hidden (set (:hide-fields config))]
+         [i group] (map-indexed vector (:field-groups config))
+         f     (:fields group)
+         :when (hidden f)]
+     (finding :ADM-010 entity [:field-groups i :fields]
+              (str f " is grouped and hidden")
+              (str "remove " f " from the group or from :hide-fields")))
+   (for [[entity config] entities
+         :when (creatable? config)
+         f     (sort (:readonly-fields config))
+         :when (and (not= f (:primary-key config :id))
+                    (:required? (column-info facts entity config f)))]
+     (finding :ADM-010 entity [:readonly-fields]
+              (str f " is readonly, yet a create must set it: the column is not null without a default")
+              (str "give the column a default, or take " f " out of :readonly-fields")))
+   (for [[entity config] entities
+         f     (:search-fields config)
+         :let  [t (:type (column-info facts entity config f))]
+         :when (and t (not (re-find #"(?i)char|text|clob|string" t)))]
+     (finding :ADM-010 entity [:search-fields]
+              (str f " is searched as text, but its column is " t)
+              (str "remove " f " from :search-fields, or filter on it")))
+   (for [[entity config] entities
+         :let  [[message fix] (field-order-clash config)]
+         :when message]
+     (finding :ADM-010 entity [:field-order] message fix))))
+
+(defn- leaves
+  "[path value] for every value in `x`, descending maps and vectors; a
+   [:t key] marker is one value."
+  ([x] (leaves [] x))
+  ([path x]
+   (cond
+     (and (vector? x) (= :t (first x)) (keyword? (second x))) [[path x]]
+     (map? x)        (mapcat (fn [[k v]] (leaves (conj path k) v)) x)
+     (sequential? x) (mapcat (fn [i v] (leaves (conj path i) v)) (range) x)
+     :else           [[path x]])))
+
+(defn- marker? [v] (and (vector? v) (= :t (first v))))
+
+(defn- untranslated
+  "A [:t key] no catalogue has in some locale, and a string :label beside
+   translated ones."
+  [{:keys [entities translations]}]
+  (concat
+   (when (seq translations)
+     (for [[entity config] entities
+           [path [_ k]] (distinct (filter (comp marker? second) (leaves config)))
+           locale (sort (keys translations))
+           :when (not (contains? (get translations locale) k))]
+       (finding :ADM-011 entity path
+                (str k " has no " (name locale) " translation")
+                (str "add " k " to the " (name locale) " catalogue"))))
+   (for [[entity config] entities
+         :let  [ls (leaves config)]
+         :when (some (comp marker? second) ls)
+         [path v] ls
+         :when (and (= :label (peek path)) (string? v))]
+     (finding :ADM-011 entity path
+              (str "label " (pr-str v) " is not translated, where the others are")
+              "use a [:t key] marker"))))
+
+(def ^:private legacy-keys
+  [[:query-overrides] [:split-table-update] [:soft-delete-table] [:query-overrides :soft-delete-table]])
+
+(defn- legacy
+  "Storage overrides on an entity a module writes: that module can own it."
+  [{:keys [entities]}]
+  (for [[entity config] entities
+        :when (:writer config)
+        path  legacy-keys
+        :when (some? (get-in config path))]
+    (finding :ADM-012 entity path
+             (str (peek path) " beside :writer " (:writer config) ": the module can own this entity")
+             "move it to the module once :owner exists (BOU-904)")))
+
 (def rules
-  "Every rule, in id order. :fail rules fail `bb check:admin`."
+  "Every rule, in id order. :fail rules fail `bb check:admin`; :warn rules
+   become :fail once BOU-904 lands."
   [{:id :ADM-001 :severity :fail :doc "A secret-looking column is not hidden" :check secrets-shown}
    {:id :ADM-002 :severity :fail :doc "An admin/*.edn nothing includes" :check dead-files}
    {:id :ADM-004 :severity :fail :doc "An entity defined in two files" :check defined-twice}
    {:id :ADM-005 :severity :fail :doc "A field that is no column" :check dangling-fields}
    {:id :ADM-006 :severity :fail :doc "An entity whose table does not exist" :check unknown-tables}
    {:id :ADM-007 :severity :fail :doc ":has-many to no entity or no column" :check has-many-gaps}
-   {:id :ADM-008 :severity :fail :doc ":detail-tabs that does not resolve" :check unresolved-tabs}])
+   {:id :ADM-008 :severity :fail :doc ":detail-tabs that does not resolve" :check unresolved-tabs}
+   {:id :ADM-009 :severity :warn :doc ":type or :options the schema says" :check schema-repeats}
+   {:id :ADM-010 :severity :warn :doc "Config that contradicts itself" :check contradictions}
+   {:id :ADM-011 :severity :warn :doc "A label without a translation" :check untranslated}
+   {:id :ADM-012 :severity :warn :doc "Storage overrides beside a :writer" :check legacy}])
 
 (defn- ignored?
   "Whether the entity skips the rule, with a reason: an ignore without one
