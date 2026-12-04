@@ -1,0 +1,2 @@
+{;; The Malli schemas the app hands the admin (system_config.clj), for ADM-009
+ :schemas {:users wagoe.user.schema/User}}

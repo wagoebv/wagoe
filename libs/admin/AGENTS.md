@@ -106,6 +106,8 @@ columns not hidden, admin files nothing includes, fields that are no column,
 and more (`bb guide admin` lists the `ADM-` rules). The rules are data in
 `wagoe.admin.core.lint`; `wagoe.admin.shell.check` gathers the facts. An entity
 skips a rule with `^{:wagoe/lint-ignore {:ADM-005 "reason"}}` on its config.
+ADM-009 to ADM-012 only warn until BOU-904 gives them a fix; ADM-009 compares
+with the schemas `.wagoe/check-admin.edn` names under `:schemas`.
 
 ## Common Configuration Gotchas
 

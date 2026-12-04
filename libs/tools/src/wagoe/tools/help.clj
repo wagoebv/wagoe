@@ -172,18 +172,23 @@
   (println)
   (println "  bb check:admin [profile]                              # Lint against a migrated H2")
   (println)
-  (println (cyan "Rules (all fail the check):"))
+  (println (cyan "Rules (FAIL fails the check; warn becomes FAIL with BOU-904):"))
   (doseq [{:keys [id doc]} [{:id "ADM-001" :doc "A secret column not in :hide-fields, or a hidden one listed or searched"}
                             {:id "ADM-002" :doc "An admin/*.edn config.edn does not include"}
                             {:id "ADM-004" :doc "An entity defined in two files"}
                             {:id "ADM-005" :doc "A field that is no column, count, link or alias of the entity"}
                             {:id "ADM-006" :doc "A table no migration creates"}
                             {:id "ADM-007" :doc ":has-many to no entity, or on no column"}
-                            {:id "ADM-008" :doc ":detail-tabs that does not resolve"}]]
+                            {:id "ADM-008" :doc ":detail-tabs that does not resolve"}
+                            {:id "ADM-009" :doc "warn: :type or :options the entity's Malli schema already says"}
+                            {:id "ADM-010" :doc "warn: grouped and hidden, readonly yet needed on create, a non-text search field, :field-order beside :field-groups"}
+                            {:id "ADM-011" :doc "warn: a [:t key] missing in a locale, or a string :label beside [:t] ones"}
+                            {:id "ADM-012" :doc "warn: :query-overrides or :split-table-update beside a :writer"}]]
     (println (str "  " id "  " doc)))
   (println)
   (println "  Add secret names in .wagoe/check-admin.edn: {:secret-patterns [\".*-pin\"]},")
-  (println "  each a regex matching a whole kebab-case column name.")
+  (println "  each a regex matching a whole kebab-case column name, and the schemas")
+  (println "  the app gives the admin, for ADM-009: {:schemas {:users app.user.schema/User}}.")
   (println "  Skip a rule for one entity, with a reason, as metadata on its config:")
   (println "  {:orders ^{:wagoe/lint-ignore {:ADM-005 \"computed column\"}} {...}}")
   (println "  An ignore covers the whole entity: ignoring ADM-001 hides every secret column from it."))

@@ -4,15 +4,18 @@
    `wagoe.admin.core.lint` finds. Exits 1 on a :fail finding.
 
    Run on the app's classpath: `clojure -M -m wagoe.admin.shell.check [profile]`.
-   A CLI entry: it opens and migrates its own database, so it names the
-   platform's adapter factory and migrations directly."
+   A CLI entry: it opens and migrates its own database and loads the i18n
+   catalogues, so it names the platform's adapter factory, migrations and the
+   catalogue loader directly."
   (:require [clojure.edn :as edn]
             [clojure.java.io :as io]
             [clojure.string :as str]
+            [malli.core :as m]
             [wagoe.admin.core.lint :as lint]
             [wagoe.config :as config]
             [wagoe.config.secrets :as secrets]
             [wagoe.core.utils.text :as text]
+            [wagoe.i18n.shell.catalogue :as catalogue]
             [wagoe.platform.database :as db]
             [wagoe.platform.shell.adapters.database.factory :as factory]
             [wagoe.platform.shell.database.migrations :as mig]
@@ -47,9 +50,13 @@
              :when t]
          (str/replace (name t) "-" "_"))))
 
+(defn- column-key [n]
+  (keyword (str/replace (text/lower-case (name n)) "_" "-")))
+
 (defn- migrated-columns
-  "{table-key #{column-key}} of `tables` on a fresh H2 with every migration
-   the classpath holds, kebab-case. A table that does not exist is left out."
+  "{table-key {column-key {:type :required?}}} of `tables` on a fresh H2 with
+   every migration the classpath holds, kebab-case. A table that does not
+   exist is left out."
   [tables enabled-libs]
   (let [ctx (factory/db-context
              (factory/h2-config (str "mem:check_admin_" (System/nanoTime) ";DB_CLOSE_DELAY=-1")))]
@@ -60,7 +67,11 @@
                   :let [cols (try (db/get-table-info ctx (keyword t)) (catch Exception _ nil))]
                   :when (seq cols)]
               [(keyword (str/replace t "_" "-"))
-               (set (map #(keyword (str/replace (text/lower-case (name (:name %))) "_" "-")) cols))]))
+               (into {} (for [c cols]
+                          [(column-key (:name c))
+                           {:type      (:type c)
+                            :required? (boolean (and (:not-null c) (nil? (:default c))
+                                                     (not (:generated c)) (not (:primary-key c))))}]))]))
       (finally (factory/close-db-context! ctx)))))
 
 (defn- resolving-tabs [entities]
@@ -68,6 +79,22 @@
              :when (and (symbol? tabs)
                         (try (requiring-resolve tabs) (catch Exception _ nil)))]
          tabs)))
+
+(defn- schemas
+  "{entity-key malli-form} of the schemas `.wagoe/check-admin.edn` names, as
+   the app hands them to the admin. One that does not resolve to a schema is
+   left out."
+  [names]
+  (into {} (for [[k sym] names
+                 :let [v (try (some-> (requiring-resolve sym) deref m/form) (catch Exception _ nil))]
+                 :when v]
+             [k v])))
+
+(defn- translations
+  "{locale #{key}} of the app's i18n catalogues, or nil without i18n."
+  [{:keys [catalogue-path catalogue-paths]}]
+  (when-let [paths (or catalogue-paths (some-> catalogue-path vector))]
+    (update-vals (catalogue/load-catalogue paths) (comp set keys))))
 
 (defn file-facts
   "What the admin/ files beside config.edn say: each file's entities, which
@@ -93,14 +120,17 @@
         active   (:active (config/read-config-resource resource profile {::secrets/optional? true}))
         admin    (:wagoe/admin active)
         from     (file-facts (.getParentFile (io/file resource)) (slurp resource) (:entities admin))
-        settings (let [f (io/file settings-file)] (when (.exists f) (edn/read-string (slurp f))))]
+        settings (let [f (io/file settings-file)] (when (.exists f) (edn/read-string (slurp f))))
+        ;; Only the enabled modules' tables, as at boot
+        info     (migrated-columns (table-keys (:entities from)) (registry/enabled-libraries active))]
     (assoc from
            :allowlist       (when (= :allowlist (get-in admin [:entity-discovery :mode]))
                               (set (get-in admin [:entity-discovery :allowlist])))
-           ;; Only the enabled modules' tables, as at boot
-           :columns         (migrated-columns (table-keys (:entities from))
-                                              (registry/enabled-libraries active))
+           :columns         (update-vals info (comp set keys))
+           :column-info     info
            :resolves?       (resolving-tabs (:entities from))
+           :schemas         (schemas (:schemas settings))
+           :translations    (translations (:wagoe/i18n active))
            :secret-patterns (map re-pattern (:secret-patterns settings)))))
 
 (defn line
