@@ -4,7 +4,6 @@
          wagoe/core {:local/root "../core"}
          wagoe/shared-ui  {:local/root "../shared-ui"}
          wagoe/platform-sql {:local/root "../platform-sql"}
-         wagoe/admin      {:local/root "../admin"}
          wagoe/user       {:local/root "../user"}
          wagoe/i18n       {:local/root "../i18n"}
          integrant/integrant {:mvn/version "1.0.1"}
@@ -16,6 +15,8 @@
  :aliases
  {:test      {:extra-paths ["test"]
               :extra-deps  {lambdaisland/kaocha {:mvn/version "1.91.1392"}
+                            ;; admin_delete_test drives the admin against this store
+                            wagoe/admin {:local/root "../admin"}
                             com.h2database/h2 {:mvn/version "2.5.252"}}
               :main-opts   ["-m" "kaocha.runner"]}
 

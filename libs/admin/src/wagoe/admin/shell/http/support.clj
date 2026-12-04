@@ -13,6 +13,7 @@
    [wagoe.admin.core.ui.base :as ui-base]
    [wagoe.admin.core.ui.filters :as ui-filters]
    [wagoe.admin.ports :as ports]
+   [wagoe.admin.shell.entity-workflows :as entity-workflows]
    [wagoe.core.utils.redirect :as redirect]
    [wagoe.core.utils.text :as text]
    [wagoe.admin.shell.permissions :as shell-permissions]
@@ -985,7 +986,7 @@
         entity-type (get-in entity-config [:workflow :entity-type])
         pk          (:primary-key entity-config :id)]
     (if (and workflows entity-type (seq records))
-      (let [states (ports/entity-workflows workflows entity-type (map #(get % pk) records))]
+      (let [states (entity-workflows/states workflows entity-type (map #(get % pk) records))]
         (mapv #(if-let [w (get states (get % pk))] (assoc % :admin/workflow w) %) records))
       records)))
 

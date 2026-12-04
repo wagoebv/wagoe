@@ -415,3 +415,18 @@
 (deftest ^:unit the-repository-declares-exactly-what-it-uses
   (let [vs (sut/dependency-mismatches (sut/library-entries) (sut/read-config))]
     (is (empty? vs) (str/join "\n" (map sut/describe-violation vs)))))
+
+(deftest ^:unit only-admin-may-declare-admin
+  ;; BOU-880: a module contributes to the admin through a port in core.
+  (is (= [{:type :admin-dependent :lib "workflow"}]
+         (sut/admin-dependents {"admin" #{"core" "user"} "workflow" #{"core" "admin"} "user" #{"core"}})))
+  (is (str/includes? (sut/describe-violation {:type :admin-dependent :lib "workflow"})
+                     "wagoe.platform.ports.admin"))
+  (testing "it fails the check"
+    (let [dir (temp-lib "{:deps {wagoe/admin {:local/root \"../admin\"}}}" "wagoe.admin.ports")]
+      (try
+        (is (some #{{:type :admin-dependent :lib "probe"}}
+                  (:hard (sut/violations [["probe" dir]] {}))))
+        (finally (delete-tree! dir)))))
+  (testing "no library in this repository declares it"
+    (is (empty? (sut/admin-dependents (sut/build-declared-graph (sut/library-entries)))))))

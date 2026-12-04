@@ -562,7 +562,7 @@ What it does, and what it deliberately does not:
 
 | admin, workflow
 | Entangled
-| `workflow` depends on `admin`'s schema provider — a one-directional dep, but a heavy one: slicing it means the schema provider goes over the wire or gets extracted behind its own port. `admin→user` is now one-directional too, so this is coupling to untangle, no longer a cycle to break.
+| `workflow` no longer depends on `admin`: the admin reads workflow state through a port in core. Slicing them apart means that port goes over the wire. `admin→user` is one-directional, so this is coupling to untangle, not a cycle to break.
 |===
 
 [TIP]
@@ -570,7 +570,7 @@ What it does, and what it deliberately does not:
 Recommended path: prove the remote-port adapter by extracting *payments* as a
 standalone service (it depends on `core` alone), then `user`, which the
 reference topology slices out. `admin`/`workflow` are last — not because of
-cycles any more, but because of the shared schema provider.
+cycles any more, but because the admin reads workflow state in process.
 ====
 
 == Known gaps & roadmap

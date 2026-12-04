@@ -1,7 +1,7 @@
 (ns wagoe.workflow.shell.module-wiring-test
   (:require [clojure.test :refer [deftest is testing]]
             [integrant.core :as ig]
-            [wagoe.admin.ports :as admin-ports]
+            [wagoe.platform.ports.admin :as admin-ports]
             [wagoe.workflow.shell.module-wiring :as wiring]))
 
 (deftest ^:unit the-admin-port-is-built-only-when-the-admin-is-on

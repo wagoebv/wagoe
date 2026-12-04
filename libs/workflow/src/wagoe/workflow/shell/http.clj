@@ -23,8 +23,6 @@
    admin pages need an admin. In a tenant, both are the tenant's: its admins
    (`access/tenant-admin?`) and grants scoped {:tenant-id <its id>}."
   (:require [clojure.string :as str]
-            [wagoe.admin.core.permissions :as admin-permissions]
-            [wagoe.admin.core.ui.layout :as admin-layout]
             [wagoe.core.utils.text :as text]
             [wagoe.shared.ui.core.form :as form]
             [wagoe.shared.ui.core.htmx :as htmx]
@@ -435,19 +433,17 @@
 ;; =============================================================================
 
 (defn- admin-only
-  "Admit an admin the admin module admits who is an admin of the request's
-   tenant. The pages list the instances of the schema the request runs in: its
-   tenant's, or without a tenant the public one."
-  [handler]
-  (fn [request]
-    (let [user   (:user request)
-          admin? (access/tenant-admin? request)]
+  "Admit an admin of the request's tenant. The pages list the instances of
+   the schema the request runs in: its tenant's, or without a tenant the
+   public one."
+  [admin]
+  (fn [handler]
+    (fn [request]
       ;; Admin as held here, so a tenant's admin by membership is one (BOU-1020)
-      (if (and admin?
-               (admin-permissions/can-access-admin? (admin-permissions/here user admin?))
+      (if (and (access/tenant-admin? request)
                (access/in-tenant-scope? request))
         (handler request)
-        (html-response request (admin-layout/admin-forbidden-page nil user) 403)))))
+        (html-response request (workflow-ui/forbidden-page (page-opts request admin)) 403)))))
 
 (defn workflow-web-routes
   "Web routes for the workflow admin UI, as Reitit data.
@@ -465,7 +461,7 @@
      user-service - IUserService (for authentication middleware)
      admin        - {:logo-url} for the admin shell, or nil"
   [store registry user-service admin]
-  (let [middleware [(user-middleware/flexible-authentication-middleware user-service) admin-only]]
+  (let [middleware [(user-middleware/flexible-authentication-middleware user-service) (admin-only admin)]]
     [["/workflows"
       {:middleware middleware
        :get {:handler (fn [req] (handle-list-instances-web store registry admin req))

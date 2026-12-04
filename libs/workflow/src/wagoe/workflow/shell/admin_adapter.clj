@@ -1,9 +1,8 @@
 (ns wagoe.workflow.shell.admin-adapter
-  "The admin's `IEntityWorkflows` port over this module's store (BOU-563).
-   Here and not in the admin, because this library depends on the admin and
-   not the other way round."
+  "`IEntityWorkflows` over this module's store (BOU-563), for the admin. The
+   port is in core, so neither library depends on the other (BOU-880)."
   (:require [clojure.tools.logging :as log]
-            [wagoe.admin.ports :as admin-ports]
+            [wagoe.platform.ports.admin :as admin-ports]
             [wagoe.workflow.ports :as ports]
             [wagoe.workflow.shell.persistence :as persistence])
   (:import [wagoe.workflow.shell.persistence WorkflowStore]))

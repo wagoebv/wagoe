@@ -322,7 +322,8 @@ Who may call them:
 - Every route, and the admin pages under `/web/admin/workflows`, answers 403 to a
   caller outside the request's tenant: with a tenant resolved, not a member,
   not one of its users (`:tenant-id`) and not a platform admin; without one, a
-  user who has a `:tenant-id`. The admin pages also need `can-access-admin?`.
+  user who has a `:tenant-id`. The admin pages also need an admin there
+  (`access/tenant-admin?`); the library does not depend on the admin (BOU-880).
 
 Bodies are kebab-case JSON, as in a scaffolded API: start takes `workflow-id`, `entity-type`
 and `entity-id`; a transition answers `{"instance" … "audit-entry" …}`, the instance carrying

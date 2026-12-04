@@ -107,7 +107,7 @@
 ;; Graph building
 ;; ---------------------------------------------------------------------------
 
-(defn- build-declared-graph
+(defn build-declared-graph
   "Build adjacency map from deps.edn: {lib-name -> #{dep-lib-names}}."
   [lib-entries]
   (into {}
@@ -239,6 +239,17 @@
     (concat
      (map (fn [d] {:type :core-declared-dep :dep d}) declared-deps)
      (map (fn [d] {:type :core-actual-dep :dep d}) actual-deps))))
+
+(defn admin-dependents
+  "Libraries other than admin that declare it in :deps. A module contributes
+   to the admin through `wagoe.platform.ports.admin` and never depends on it,
+   so an app without the admin loses nothing else (BOU-880). Test aliases may.
+
+   Public for the same reason as `find-all-cycles`."
+  [declared-graph]
+  (for [[lib deps] (sort declared-graph)
+        :when (and (not= "admin" lib) (contains? deps "admin"))]
+    {:type :admin-dependent :lib lib}))
 
 ;; ---------------------------------------------------------------------------
 ;; Third-party dependency declaration
@@ -621,6 +632,9 @@
     (str "core/deps.edn declares dependency on " (ansi/red (:dep v)))
     :core-actual-dep
     (str "core source requires " (ansi/red (:dep v)) " (core must be dependency-free)")
+    :admin-dependent
+    (str (:lib v) "/deps.edn declares " (ansi/red "admin")
+         " — contribute through wagoe.platform.ports.admin instead")
     :declared-cycle
     (str "circular dependency in deps.edn: " (ansi/red (str/join " -> " (:path v))))
     :actual-cycle
@@ -648,13 +662,15 @@
          " which maps to no artifact — add it to ns-prefix->artifact,"
          " or add the library to babashka-runtime-libs if bb runs it")))
 
-(defn -main [& _args]
-  (let [entries        (lib-dirs)
-        declared-graph (build-declared-graph entries)
+(defn violations
+  "What `bb check:deps` reports for `entries` under `config`: :hard fails it,
+   :allowed-tp and :allowed-actual are only printed."
+  [entries config]
+  (let [declared-graph (build-declared-graph entries)
         refs           (all-wagoe-refs entries)
         actual-graph   (build-actual-graph entries refs)
         core-issues        (check-core-independence declared-graph actual-graph)
-        mismatches         (dependency-mismatches entries (read-config) refs)
+        mismatches         (dependency-mismatches entries config refs)
         declared-cycles    (find-all-cycles declared-graph)
         actual-cycles      (find-all-cycles actual-graph)
         allowed-actual     (filter allowed-cycle? actual-cycles)
@@ -666,12 +682,18 @@
         unreadable          (unreadable-deps-files entries)
         unmapped            (unmapped-third-party-namespaces entries)
         hard-failures  (concat core-issues
+                               (admin-dependents declared-graph)
                                (map (fn [p] {:type :declared-cycle :path p}) declared-cycles)
                                (map (fn [p] {:type :actual-cycle :path p}) new-actual)
                                mismatches
                                (map #(assoc % :type :undeclared-third-party) new-tp)
                                (map #(assoc % :type :unreadable-deps) unreadable)
                                (map #(assoc % :type :unmapped-ns) unmapped))]
+    {:hard hard-failures :allowed-tp allowed-tp :allowed-actual allowed-actual}))
+
+(defn -main [& _args]
+  (let [entries (lib-dirs)
+        {hard-failures :hard :keys [allowed-tp allowed-actual]} (violations entries (read-config))]
     (when (seq allowed-tp)
       (println (ansi/yellow "Third-party dependencies used but not declared (allowlisted):"))
       (doseq [v (sort-by (juxt :lib (comp str :artifact)) allowed-tp)]
