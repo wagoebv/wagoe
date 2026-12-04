@@ -294,7 +294,7 @@
          :when (and (= :label (peek path)) (string? v))]
      (finding :ADM-011 entity path
               (str "label " (pr-str v) " is not translated, where the others are")
-              (if (= [:label] path)
+              (if (and (= [:label] path) (not (:label-singular config)))
                 "use a [:t key] marker, and set :label-singular"
                 "use a [:t key] marker")))))
 

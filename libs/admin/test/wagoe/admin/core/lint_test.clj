@@ -206,7 +206,11 @@
         "without catalogues no marker is checked")
     (is (some #{[:field-groups 0 :label]}
               (map :path (warn (assoc-in facts [:entities :users :field-groups] [{:id :a :label "A" :fields []}]) :ADM-011)))
-        "a group's string label too")))
+        "a group's string label too")
+    (let [label-fix (fn [facts] (some #(when (= [:label] (:path %)) (:fix %)) (warn facts :ADM-011)))]
+      (is (re-find #":label-singular" (label-fix facts)))
+      (is (not (re-find #":label-singular" (label-fix (assoc-in facts [:entities :users :label-singular] "User"))))
+          "only when it is missing"))))
 
 (deftest ^:unit adm-012-storage-overrides-beside-a-writer
   (let [facts (-> clean
