@@ -1,0 +1,280 @@
+= Admin entity configuration reference
+// Generated from wagoe.admin.schema/EntityOverrides by `bb admin:reference`. Do not edit.
+
+Every key an entity may set under `:wagoe/admin :entities`, generated from the schema the admin checks at startup. A key not listed here stops the application with its path. Every key is optional unless marked required.
+
+== Display
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:label` |`+any+` |Plural name in the sidebar and headings; a string or a [:t key] marker (default: the table, humanised)
+|`:label-singular` |`+any+` |One record, in buttons and toasts (default: :label made singular by English rules)
+|`:description` |`+any+` |One line under the heading of the list
+|`:icon` |`+any+` |Sidebar icon name
+|`:sidebar-hidden` |`+any+` |true: left out of the sidebar, still reachable by URL (default: true for a join table)
+|`:module` |`+keyword or string+` |Sidebar group the entity sits in
+|`:title-field` |`+keyword+` |What a record is called, linking to it (derived: name, title, label, email, slug, number)
+|===
+
+== List
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:list-fields` |`+any+` |Columns of the list, in order (default: every shown field)
+|`:search-fields` |`+any+` |Fields the search box searches
+|`:default-sort` |`+any+` |Field the list sorts on (default: the primary key)
+|`:default-sort-dir` |`+any+` |:asc (default) or :desc
+|`:facet` |`+keyword+` |Enum shown as tabs with counts (derived: an enum called status or state)
+|`:summary` |`+[map]+` |Up to four tiles above the list
+|`:list-url` |`+string+` |A module's own list page: the admin's list redirects there with its query
+|===
+
+=== `:summary`
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:label` |`+any+` |Tile heading
+|`:agg` |`+[:enum :count :sum :avg :min :max]+` |Aggregate over the rows
+|`:field` |`+keyword+` |Field the aggregate reads; none for :count
+|`:where` |`+{keyword any}+` |Field -> value the rows must have
+|===
+
+== Form and record view
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:detail-fields` |`+any+` |Fields of the drawer, in order (default: every shown field)
+|`:editable-fields` |`+any+` |Fields the form edits (default: every field not read-only)
+|`:hide-fields` |`+any+` |Fields never shown, such as a password hash; not required on create
+|`:readonly-fields` |`+any+` |Fields shown but never edited
+|`:field-order` |`+any+` |Order of the form and the drawer; fields not named keep their order after these
+|`:field-groups` |`+[map]+` |Sections of the edit page, in order; fields in none go under Other
+|`:detail-tabs` |`+symbol or [map]+` |Links beside the edit page, as tabs; \{id} in :href is the record's key. A symbol names a var that holds them, in the module that owns the pages
+|`:create-redirect-url` |`+any+` |Where New goes, for an entity another page creates
+|===
+
+=== `:field-groups`
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:id` |`+any+` |Group id
+|`:label` |`+any+` |Section heading; a string or a [:t key] marker
+|`:fields` |`+any+` |Fields in the section, in order
+|===
+
+=== `:detail-tabs`
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:key` |`+keyword+` |Tab id
+|`:label` (required) |`+any+` |Tab label; a string or a [:t key] marker
+|`:href` (required) |`+string+` |Link; \{id} is replaced by the record's key
+|===
+
+== Fields
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:fields` |`+{keyword map}+` |Per field: what the columns don't say
+|===
+
+=== `:fields`
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:name` |`+any+` |The column this field reads; defaults to the key
+|`:label` |`+any+` |Label in forms, lists and filters; a string or a [:t key] marker
+|`:type` |`+any+` |Logical type, when the column's type guesses wrong (:string :text :int :decimal :boolean :instant :date :time :uuid :json :binary :enum)
+|`:widget` |`+any+` |Form input, when the type's default is wrong (:text-input :textarea :select :checkbox :file-input ...)
+|`:required` |`+any+` |true: the form refuses an empty value; defaults to the column's NOT NULL
+|`:readonly` |`+any+` |true: shown, never edited
+|`:hidden` |`+any+` |true: never shown
+|`:searchable` |`+any+` |Whether the search box searches this field
+|`:sortable` |`+any+` |Whether the list sorts on this field
+|`:filterable` |`+any+` |false: left out of the filter, for a field the search box covers
+|`:primary-key` |`+any+` |true: this field is the record's key
+|`:default-value` |`+any+` |The column has a database default: the field is not required, and an empty value is left to the database
+|`:options` |`+any+` |[[value label] ...] for an :enum field
+|`:min` |`+any+` |Smallest number, or shortest string
+|`:max` |`+any+` |Largest number, or longest string
+|`:pattern` |`+any+` |Regex the value must match
+|`:help-text` |`+any+` |One line under the input in the form
+|`:placeholder` |`+any+` |Text in the empty input
+|`:width` |`+any+` |Column weight in the list, wider when higher; defaults by display role, then type
+|`:rows` |`+any+` |Height of a textarea in lines (default 4; 8 for :markdown)
+|`:editor-script` |`+string+` |URL of the app's script that turns a :markdown textarea into an editor
+|`:display` |`+[:enum :boolean :count :date :datetime :email :enum :file :identifier :links :money :number :percent :relation :text :title :url]+` |Display role in the list, when the name rule misfires (ADR-040)
+|`:tones` |`+{keyword [:enum :danger :info :neutral :success :warning]}+` |Enum value -> tone of its badge
+|`:currency` |`+string+` |ISO currency of a :money field (default: the :ui :currency)
+|`:urgency` |`+boolean or map+` |Date colouring: past is danger, within :warn-days a warning; :until {field [values]} stops it
+|`:total` |`+boolean+` |true: the list shows this field's total for the page
+|`:options-source` |`+[:enum :timezones]+` |A combobox over a list the admin knows, rather than a text input
+|===
+
+=== `:fields` `:urgency`
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:warn-days` |`+[:int {:min 0}]+` |Days ahead that count as soon (default 7)
+|`:until` |`+{keyword [any]}+` |Field -> values that end the urgency, such as {:status [:paid]}
+|===
+
+== Relations
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:has-many` |`+[map]+` |Child records shown on the edit page
+|`:parent-context` |`+map+` |On a child entity: the parent's fields shown above its record
+|`:join-table` |`+boolean+` |true: a join table whatever its keys and columns; false: never one
+|===
+
+=== `:has-many`
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:entity` |`+any+` |Child entity; it must be in the allowlist
+|`:table` |`+any+` |Child table, as the database names it
+|`:foreign-key` |`+any+` |Column in the child that holds this record's key
+|`:label` |`+any+` |Section heading
+|`:fields` |`+any+` |Child columns shown
+|`:editable` |`+any+` |false: a read-only table
+|`:min` |`+[:int {:min 0}]+` |Create with, and never delete below, this many children
+|`:on-delete` |`+[:enum :cascade :restrict]+` |:cascade deletes the children with the record; :restrict (default) refuses
+|===
+
+=== `:parent-context`
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:label` |`+any+` |Heading
+|`:fields` |`+any+` |Parent fields shown
+|===
+
+== Persistence
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:table-name` |`+any+` |Table, when it differs from the entity key
+|`:primary-key` |`+any+` |Key column (default: the table's primary key, else :id)
+|`:soft-delete` |`+any+` |true: delete sets deleted_at; the record stays
+|`:writer` |`+keyword+` |Saves and deletes through this module's IEntityWriter, not SQL
+|`:query-overrides` |`+map+` |The SELECT for an entity over more than one table
+|`:split-table-update` |`+map+` |Writes some fields to a second table
+|===
+
+=== `:query-overrides`
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:from` |`+any+` |HoneySQL :from
+|`:join` |`+any+` |HoneySQL :join
+|`:select` |`+any+` |Columns, qualified
+|`:field-aliases` |`+any+` |Field -> qualified column, for search, filter and sort
+|`:soft-delete-table` |`+any+` |Table whose deleted_at a delete sets
+|===
+
+=== `:split-table-update`
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:secondary-table` |`+any+` |Table that holds them
+|`:secondary-fields` |`+any+` |Fields written there
+|===
+
+== Access
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:permissions` |`+map+` |Limits on top of the user's permissions
+|`:platform-fields` |`+#{keyword}+` |Fields only a platform admin writes, such as a tenant's status and limits
+|`:scope` |`+{keyword keyword or symbol or fn?}+` |Scope key -> the field it lies in, or a fn (a symbol in EDN) from the allowed values to a HoneySQL condition (ADR-041 §4)
+|===
+
+=== `:permissions`
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:create` |`+any+` |false: no New button and create refused, for an entity another module creates
+|`:create-hint` |`+any+` |Text where New would be, naming where these are created
+|`:delete` |`+[:enum :platform-admin]+` |:platform-admin: only a platform admin deletes
+|===
+
+== Integration
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:workflow` |`+map+` |Shows each record's wagoe.workflow state
+|===
+
+=== `:workflow`
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:entity-type` (required) |`+keyword+` |The workflow's entity type
+|===
+
+== UI
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:ui` |`+map+` |This entity's :ui, over the global one
+|===
+
+=== `:ui`
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:field-grouping` |`+map+` |Field grouping display configuration
+|`:currency` |`+string+` |ISO currency for :money fields without their own :currency (default EUR; ADR-040)
+|===
+
+=== `:ui` `:field-grouping`
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:other-label` |`+string+` |Label for the 'other' group containing ungrouped fields (default: 'Other')
+|===
