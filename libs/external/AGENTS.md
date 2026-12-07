@@ -141,11 +141,13 @@ failures; SOAP: also faults named in `:retry-faults`), once per call after its r
 
 ## Dependencies
 
-- `clj-http/clj-http 3.13.1` — Twilio REST calls
-- `cheshire/cheshire 6.2.0` — JSON parsing
-- `jakarta.mail/jakarta.mail-api 2.1.5` + `org.eclipse.angus/angus-mail 2.0.5` (Jakarta Mail 2) — SMTP and IMAP
-- `commons-net/commons-net 3.13.0` — FTPS
-- `metosin/malli 0.20.1` — schema validation
+Versions live in `deps.edn`.
+
+- `clj-http` — Twilio REST calls
+- `cheshire` — JSON parsing
+- `jakarta.mail-api` + `angus-mail` (Jakarta Mail 2) — SMTP and IMAP
+- `commons-net` — FTPS
+- `malli` — schema validation
 
 ## Key Pitfalls
 

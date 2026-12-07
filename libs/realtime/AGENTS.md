@@ -176,7 +176,7 @@ See [ADR-035](../../dev-docs/adr/ADR-035-realtime-redis-scaling.adoc) for the fu
 
 ## Gotchas
 
-1. **Provider determines replica-safety** — the default `:memory` provider stores the connection registry and pub/sub state in process-local atoms; it is single-server only and requires sticky sessions when load-balanced. The `:redis` provider (shipped in BOU-85) scales across replicas — use it for any multi-instance deployment.
+1. **Provider determines replica-safety** — the default `:memory` provider stores the connection registry and pub/sub state in process-local atoms; it is single-server only and requires sticky sessions when load-balanced. The `:redis` provider scales across replicas — use it for any multi-instance deployment.
 2. **No JWT verifier ships** — `:jwt-verifier` on `:wagoe/realtime` is an `IJWTVerifier` the application supplies; `jwt-adapter` holds only `TestJWTAdapter`
 3. **Messages get JSON-encoded** via Cheshire before sending over WebSocket
 4. **Topic subscriptions are server-side only** - no client-side subscribe/unsubscribe protocol messages

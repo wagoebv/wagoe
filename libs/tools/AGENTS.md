@@ -10,7 +10,7 @@ Developer tooling for the Wagoe framework: scaffolding, AI assistance, config ma
 
 ## Getting started
 
-`libs/tools` is included in the monorepo and wired into the root `bb.edn` through its `:paths`. No Clojars dependency needed — the tasks are available out of the box in every Wagoe project.
+Inside this monorepo `libs/tools` is wired into the root `bb.edn` through its `:paths`. A project made by `wagoe new` gets the same tasks from `com.wagoe/wagoe-tools` in its `bb.edn` `:deps`.
 
 The root `bb.edn` wiring looks like this:
 
@@ -78,9 +78,7 @@ bb doctor --all              # Config checks plus the environment checks of bb d
 
 A module whose library is genuinely missing is not checked here: it throws
 `:wagoe/module-library-missing` at boot, naming the library and both ways out
-(BOU-326). The check that scanned app source for a `module-wiring` require per
-active module was removed with BOU-324 — it enforced a contract BOU-326 replaced,
-and told readers to require namespaces that do not exist.
+(BOU-326).
 
 **Example output:**
 
@@ -209,8 +207,7 @@ bb scaffold field --module-name foo --entity Foo --name price --type decimal
 ```
 
 `bb scaffold` works inside an existing project. To create a new one, use the
-Wagoe CLI: `wagoe new my-app`. (`bb scaffold new` was removed in BOU-259 — it
-had a duplicate, drifted copy of the project templates.)
+Wagoe CLI: `wagoe new my-app`.
 
 ---
 
@@ -407,7 +404,7 @@ Important release note:
 - `bb deploy --all` publishes every artifact listed in `wagoe.tools.deploy/all-libs`. `wagoe-tools` is the first entry in that list, not an exclusion. The only directory under `libs/` that `all-libs` omits is `e2e`, which is a test harness rather than a library.
 - A Git tag only triggers the GitHub Actions workflow; actual artifact versions still come from each artifact's `build.clj`.
 - For a tagged full release, bump every included artifact to an unpublished version first, otherwise the workflow will fail on the first duplicate version.
-- Each artifact is installed into `~/.m2` before it is deployed, so the next library in the sequence resolves it locally. The run used to sleep 30s per artifact waiting for Clojars to index — a guess that, when wrong, left the suite half published.
+- Each artifact is installed into `~/.m2` before it is deployed, so the next library in the sequence resolves it locally.
 
 ### `bb migrate` — Database migrations
 

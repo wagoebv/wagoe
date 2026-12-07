@@ -79,7 +79,7 @@ Local web UI at `localhost:9999` providing x-ray vision into the running system.
 
 - Integrant component (`:wagoe/dashboard`) starts Jetty on port 9999
 - Server-rendered Hiccup + HTMX polling for live updates
-- Request capture middleware wraps main HTTP handler (port 3000)
+- Request capture middleware wraps the main HTTP handler
 - Dark theme CSS in `resources/dashboard/assets/dashboard.css`
 - All data access through existing introspection functions
 
@@ -131,7 +131,7 @@ Generate scaffold specs from Malli schemas for quick module prototyping.
 
 ## Phase 6: Jobs, Config, Security + AI REPL
 
-Three new dashboard pages and three new AI-powered REPL commands. The nav sidebar now has **10 items** total: Overview, Routes, Requests, Schemas, Database, Errors, Jobs, Config, Security, Docs.
+The nav sidebar has 10 items: Overview, Routes, Requests, Schemas, Database, Errors, Jobs, Config, Security, Docs.
 
 ### Dashboard Pages
 
@@ -157,7 +157,7 @@ Editable view of the running system config with secret redaction.
 - Each top-level key gets its own card with an editable `<textarea>`
 - **Preview Changes** button — HTMX POST to `/dashboard/fragments/config-preview` — shows a diff and lists affected components
 - **Apply** button — HTMX POST to `/dashboard/fragments/config-apply` — restarts affected components; always confirms with a browser dialog
-- **REPL only.** Apply restarts components by rewriting `integrant.repl.state`, which only `(go)` fills. Started any other way (e.g. `wagoe.main`) the page shows the config read-only, without Preview or Apply, and a direct POST to the apply route is refused with `:system-not-running` — it previously reported success while restarting nothing
+- **REPL only.** Apply restarts components by rewriting `integrant.repl.state`, which only `(go)` fills. Started any other way (e.g. `wagoe.main`) the page shows the config read-only, without Preview or Apply, and a direct POST to the apply route is refused with `:system-not-running`
 - Key files: `shell/dashboard/pages/config.clj`, `core/config_editor.clj`
 
 #### Security Status — `/dashboard/security`
@@ -181,7 +181,7 @@ Point-in-time security posture of the running application.
 
 ### AI REPL Commands
 
-Three new commands exposed via the `ai/` alias (namespace `wagoe.ai.shell.repl`):
+Three commands exposed via the `ai/` alias (namespace `wagoe.ai.shell.repl`):
 
 ```clojure
 (ai/review "path/to/file.clj")

@@ -145,7 +145,7 @@ Require the wiring namespace in your system config loader:
 ## 6. DB Migration
 
 Run before first use. When `wagoe-geo` is on the classpath, `clojure -M:migrate up`
-now auto-discovers the library migration. Manual application is only needed if
+auto-discovers the library migration. Manual application is only needed if
 you are not using the standard Wagoe migration CLI:
 
 ```sql

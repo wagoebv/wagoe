@@ -89,8 +89,8 @@ Both are supported. Prefer the port when you care about keeping
 definition in a project that is not policing boundaries.
 
 **Linting:** the macro defines a var clj-kondo cannot see from a published jar,
-so the bound name reads as an unresolved symbol. From 1.0.0-rc-4,
-`wagoe-workflow` ships a clj-kondo export carrying the rule (BOU-503) — but an
+so the bound name reads as an unresolved symbol. `wagoe-workflow` ships a
+clj-kondo export carrying the rule (BOU-503) — but an
 export only applies once it has been copied into the project's
 `.clj-kondo/imports/`. clj-kondo does not read exports during an ordinary lint,
 and `bb check` passes source paths rather than the classpath. Import them once,
@@ -100,8 +100,8 @@ and again after changing dependencies:
 bb lint:imports     # writes .clj-kondo/imports/ — commit it
 ```
 
-After that the project needs no `:lint-as` entry of its own. Before rc-4, or if
-you would rather not commit the imports, keep the rule local:
+After that the project needs no `:lint-as` entry of its own. If you would rather
+not commit the imports, keep the rule local:
 
 ```clojure
 {:lint-as {wagoe.workflow.shell.registry/defworkflow clojure.core/def}}
@@ -214,7 +214,7 @@ A test evaluates the example above, so keep it runnable.
 A guard is a function of one map that returns truthy (allow) or falsy (reject).
 Put it under `:guards` in the workflow definition. The map holds:
 
-- every key of the request's `:context`, as before
+- every key of the request's `:context`
 - `:workflow/instance`, the stored instance (`:entity-type`, `:entity-id`, `:current-state`, ...)
 - `:workflow/entity`, a delay, when the workflow has an `:entity-loader`.
   Deref it to call `(entity-loader entity-type entity-id)`; it is loaded only when
@@ -375,15 +375,14 @@ does not count. Instances a tenant started before BOU-748 live in `public`.
 
 ## Gotchas
 
-1. **`defonce` has no docstring** — do not add a docstring to `defonce` in Clojure (only takes 2 args).
-2. **Registry lives in the shell** — the definition registry (`defworkflow`, `register-workflow!`, `get-workflow`, `list-workflows`, `unregister-workflow!`, `clear-registry!`, `create-workflow-registry`) is in `wagoe.workflow.shell.registry`; `wagoe.workflow.core.machine` is pure (state-machine introspection only). `clear-registry!` is provided for tests; always call it in fixtures.
-3. **Side effects are best-effort** — a failure to enqueue is logged as a warning but does not roll back the transition.
-4. **`find-instance` is on `IWorkflowStore`, not `IWorkflowEngine`** — use `*store*` in tests, not `*service*`.
-5. **snake_case only at DB boundary** — all internal maps use kebab-case; `instance->db`/`db->instance` handle conversion.
-6. **Hooks are best-effort** — exceptions inside hook functions are caught and logged; they do NOT roll back the transition.
-7. **Auto-transitions bypass permissions** — they fire with `[:system]` roles; only mark transitions `:auto? true` when no user authorisation is required.
-8. **One instance per workflow and entity** — a unique index on `(workflow_id, entity_type, entity_id)`; `start-workflow!` for an entity that has one returns it, so two racing lazy starts end with one instance.
-9. **Route paths omit the `/api` prefix** — `workflow-routes` returns Reitit route data (`[["/path" {:get ...}]]`) at paths relative to the mount point. Writing `/api/workflow` there serves it at `/api/v1/api/workflow`; the platform adds `/api/v1` itself.
+1. **Registry lives in the shell** — the definition registry (`defworkflow`, `register-workflow!`, `get-workflow`, `list-workflows`, `unregister-workflow!`, `clear-registry!`, `create-workflow-registry`) is in `wagoe.workflow.shell.registry`; `wagoe.workflow.core.machine` is pure (state-machine introspection only). `clear-registry!` is provided for tests; always call it in fixtures.
+2. **Side effects are best-effort** — a failure to enqueue is logged as a warning but does not roll back the transition.
+3. **`find-instance` is on `IWorkflowStore`, not `IWorkflowEngine`** — use `*store*` in tests, not `*service*`.
+4. **snake_case only at DB boundary** — all internal maps use kebab-case; `instance->db`/`db->instance` handle conversion.
+5. **Hooks are best-effort** — exceptions inside hook functions are caught and logged; they do NOT roll back the transition.
+6. **Auto-transitions bypass permissions** — they fire with `[:system]` roles; only mark transitions `:auto? true` when no user authorisation is required.
+7. **One instance per workflow and entity** — a unique index on `(workflow_id, entity_type, entity_id)`; `start-workflow!` for an entity that has one returns it, so two racing lazy starts end with one instance.
+8. **Route paths omit the `/api` prefix** — `workflow-routes` returns Reitit route data (`[["/path" {:get ...}]]`) at paths relative to the mount point. Writing `/api/workflow` there serves it at `/api/v1/api/workflow`; the platform adds `/api/v1` itself.
 
 ## Testing
 

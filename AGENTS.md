@@ -10,7 +10,7 @@
 
 ## Pull request flow
 
-Since 26 November 2026 every change goes through a pull request (ADR-045), as
+Every change goes through a pull request (ADR-045), as
 CONTRIBUTING.md "Core team: a pull request per ticket" describes; the
 `handle-linear-code-ticket` skill runs it. Agents in particular:
 

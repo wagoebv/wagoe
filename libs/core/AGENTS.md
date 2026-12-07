@@ -36,8 +36,8 @@ return `nil` for invalid input by design.
 
 | Namespace | Key fns / vars |
 |-----------|----------------|
-| `wagoe.core.utils.validation` | Value predicates the CLI validates arguments with: `valid-output-format?` (the user CLI validates `--format` with it) and `valid-uuid?` (no caller in this repository). Its copy of the validate/result API was removed in BOU-323 — schema validation goes through `wagoe.core.validation`, result shapes through `wagoe.core.validation.result` |
-| `wagoe.core.validation` | Cached compiled `validator` / `explainer` / `decoder` (memoized), `valid?`, `explain`. Nothing else: the second copy of the result API, and the `WAG_DEVEX_VALIDATION` fork that chose a return shape at runtime, were removed in BOU-323 |
+| `wagoe.core.utils.validation` | Value predicates the CLI validates arguments with: `valid-output-format?` (the user CLI validates `--format` with it) and `valid-uuid?` (no caller in this repository). Schema validation goes through `wagoe.core.validation`, result shapes through `wagoe.core.validation.result` |
+| `wagoe.core.validation` | Cached compiled `validator` / `explainer` / `decoder` (memoized), `valid?`, `explain`; nothing else |
 | `wagoe.core.validation.result` | Canonical result format: `success-result`, `failure-result`, `error-map`, `warning-map`, predicates `validation-passed?` / `validation-failed?` / `has-warnings?`, accessors `get-errors` / `get-warnings` / `get-validated-data`, grouping `errors-by-field` / `errors-by-code`, `first-error`, `error-count`, `merge-results`, `add-error` / `add-warning` |
 | `wagoe.core.validation.codes` | Error-code catalog: `common-error-codes`, `user-error-codes`, `billing-error-codes`, `workflow-error-codes`, merged `error-code-catalog`; lookups `get-error-code-info`, `error-code-exists?`, `get-error-codes-by-category`, `get-error-codes-for-field`, `suggest-error-code` |
 | `wagoe.core.validation.messages` | Templating + "did you mean?" engine (Damerau-Levenshtein): `render-message`, `render-suggestion`, `enhance-error`, `interpolate-template`, `suggest-similar-value`, `format-field-name`, hint builders `create-did-you-mean-suggestion` / `create-expected-value-hint` / `create-range-hint` / `create-length-hint` / `create-dependency-hint` |
@@ -120,8 +120,7 @@ keep everything internal kebab-case.
 
 Building a result map for a caller? That shape lives in
 `wagoe.core.validation.result` — `success-result`, `failure-result`,
-`error-map`. There is one implementation of each; BOU-323 removed the copies
-that used to live in `wagoe.core.validation` and `wagoe.core.utils.validation`.
+`error-map`, the only implementation of each.
 
 ## Interceptor Pipeline
 
@@ -163,12 +162,9 @@ interceptor metadata.
 - **`string->int` / `string->boolean` pass through on failure** (return the
   original value), while the CLI `parse-int` / `parse-bool` / `parse-uuid-string`
   return `nil`. Pick the right one for your call site.
-- **One namespace per job, since BOU-323.** `wagoe.core.validation` caches
+- **One namespace per job.** `wagoe.core.validation` caches
   compiled Malli validators; `wagoe.core.validation.result` owns the result
-  shape; `wagoe.core.utils.validation` is two value predicates. Two of the
-  three used to define `validate-with-transform`, and the one in
-  `wagoe.core.validation` chose its return shape at runtime from
-  `WAG_DEVEX_VALIDATION` — both are gone.
+  shape; `wagoe.core.utils.validation` is two value predicates.
 - **`default-error-mappings` lives in `wagoe.core.http.error-status`**. The
   vars of that name in `interceptor-context` and platform's `problem-details`
   point at it (BOU-871), so there is one table.

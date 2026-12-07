@@ -92,9 +92,6 @@ example. A recurring handler also lists its default schedule under
 `:recurring {job-type {:cron "*/15 * * * *"}}`; one under `:wagoe/jobs
 :recurring` wins (BOU-856, the user module's `:wagoe.user/expire-access`).
 
-Until BOU-418 this namespace wired none of this — `:wagoe/jobs` was a settings
-passthrough, so `java -jar wagoe.jar worker` booted and processed nothing.
-
 ## DB-backed adapter (`adapters.db`)
 
 Durable jobs on your existing SQL database (H2 or PostgreSQL) — no Redis
@@ -125,8 +122,8 @@ required, survives a Redis outage.
 - `job_store` is the **history and dead-letter** table, separate from
   `job_queue`, which holds only work still to do (`ack-job!` deletes the row).
   The worker records outcomes on `IJobStore`, so a DB queue without a DB store
-  would lose every failed job on restart — which is what this adapter had until
-  BOU-418. `adapter_surface_test.clj` sweeps all three stores against one table
+  would lose every failed job on restart. `adapter_surface_test.clj` sweeps all
+  three stores against one table
   of cases, so the three cannot drift apart.
 
 ### Transactional enqueue (outbox)
@@ -317,9 +314,6 @@ running → retrying → pending → running → ...
 - Dead letter queue after max retries exhausted
 - Tune with `:workers {:retry-config {:initial-delay-ms … :max-delay-ms … :jitter false}}`
 
-Until BOU-418 this section described something the worker did not do: a
-retryable failure was recorded as `:retrying`, acked, and never run again.
-
 The replacement is written **before** the claim is released, never after: acking
 first leaves a window in which the job is neither queued nor in flight, and a
 process that dies there loses it with nothing to reclaim. That order requires an
@@ -370,7 +364,7 @@ Jobs dequeued by priority: critical > high > normal > low.
 
 ## Gotchas
 
-1. **Register handlers BEFORE starting workers** - late registration doesn't affect running workers
+1. **Workers look a handler up per job** - a late `register-handler!` serves the next job; until then its jobs are re-enqueued (see Missing Handlers)
 2. **Handlers are NOT transactional** - use `process-tenant-job!` for tenant-scoped DB operations
 3. **Tenant jobs fail explicitly** if tenant not found (safety-first, not silent fallback). A job with
    `:metadata {:tenant-id ...}` runs through the worker's `:tenant-runner`, tenant's `:wagoe/in-tenant`, which the wiring adds when

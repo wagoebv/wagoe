@@ -419,7 +419,7 @@ as `:wagoe/rights` (under `:report` too; a platform admin's are not read).
 
 ## Database Integration
 
-The platform library provides database context and connection pooling:
+Database context and connection pooling ship in wagoe-platform-sql, which platform depends on:
 
 ```clojure
 ;; resources/conf/{env}/config.edn — the one database adapter key under :active

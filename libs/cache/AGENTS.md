@@ -63,8 +63,7 @@ supports every method below.
 | **redis** | Jedis pool + Nippy | production, multi-replica, microservices | environments without a Redis instance |
 
 Selection happens in `module-wiring` via the config `:provider` key
-(`:redis` or `:memory`). An absent provider means `:memory`; an unknown one throws, where it used to fall back with
-a warning.
+(`:redis` or `:memory`). An absent provider means `:memory`; an unknown one throws.
 
 ## Integrant Wiring
 
