@@ -26,7 +26,7 @@
 
 (deftest ^:unit the-real-schema-walk-reaches-nested-keys
   (let [described (fn described [s path]
-                    (mapcat (fn [[k props child]]
+                    (mapcat (fn [[k _ child]]
                               (let [p (conj path k)]
                                 (cons p (when-let [inner (#'sut/inner-map child)]
                                           (described inner p)))))
