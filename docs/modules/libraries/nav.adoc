@@ -9,6 +9,7 @@
 ** xref:libraries:shared-ui.adoc[shared-ui]
 ** xref:libraries:user.adoc[user]
 ** xref:libraries:admin.adoc[admin]
+*** xref:libraries:admin-config-reference.adoc[Config reference]
 ** xref:libraries:storage.adoc[storage]
 ** xref:libraries:scaffolder.adoc[scaffolder]
 ** xref:libraries:cache.adoc[cache]

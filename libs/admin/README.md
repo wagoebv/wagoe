@@ -107,6 +107,8 @@ Use Aero's `#merge` + `#include` to load them:
 
 ## Entity Configuration Reference
 
+The complete list of keys is the [config reference](../../docs/modules/libraries/pages/admin-config-reference.adoc), generated from the schema by `bb admin:reference`. The example below shows the common ones.
+
 This is the full schema for a single entity config file. All keys are optional unless noted. A key not listed here, or one in the wrong map, stops the application at startup with its path, e.g. `unknown key at [:entities :invoices :fields :has-many]`.
 
 ```clojure

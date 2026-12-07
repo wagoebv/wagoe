@@ -299,78 +299,142 @@
 ;; left loose, because the admin reads each with its own default.
 
 (defn- closed-map
-  "A closed map of optional keys. An entry is a key (any value) or [key schema]."
+  "A closed map of optional keys. An entry is [key description] (any value) or
+   [key description schema]; the description is what the generated reference
+   says about the key (BOU-903)."
   [& entries]
   (into [:map {:closed true}]
-        (map (fn [e] (if (vector? e)
-                       [(first e) {:optional true} (second e)]
-                       [e {:optional true} :any])))
+        (map (fn [[k description schema]]
+               [k {:optional true :description description} (or schema :any)]))
         entries))
 
 (def DisplayRole (into [:enum] (sort display/roles)))
 
 (def FieldOverride
-  (closed-map :name :label :type :widget :required :readonly :hidden :searchable
-              :sortable :filterable :primary-key :default-value :options :min :max
-              :pattern :help-text :placeholder :width :rows
-              ;; The app's script that makes a :markdown textarea an editor
-              [:editor-script :string]
-              ;; The overview (ADR-040)
-              [:display DisplayRole]
-              [:tones [:map-of :keyword (into [:enum] (sort display/tones))]]
-              [:currency :string]
-              [:urgency [:or :boolean
-                         [:map {:closed true}
-                          [:warn-days {:optional true} [:int {:min 0}]]
-                          [:until {:optional true} [:map-of :keyword [:sequential :any]]]]]]
-              [:total :boolean]
-              ;; A combobox over a list the admin knows, rather than a text input
-              [:options-source [:enum :timezones]]))
+  (closed-map
+   [:name "The column this field reads; defaults to the key"]
+   [:label "Label in forms, lists and filters; a string or a [:t key] marker"]
+   [:type "Logical type, when the column's type guesses wrong (:string :text :int :decimal :boolean :instant :date :time :uuid :json :binary :enum)"]
+   [:widget "Form input, when the type's default is wrong (:text-input :textarea :select :checkbox :file-input ...)"]
+   [:required "true: the form refuses an empty value; defaults to the column's NOT NULL"]
+   [:readonly "true: shown, never edited"]
+   [:hidden "true: never shown"]
+   [:searchable "Whether the search box searches this field"]
+   [:sortable "Whether the list sorts on this field"]
+   [:filterable "false: left out of the filter, for a field the search box covers"]
+   [:primary-key "true: this field is the record's key"]
+   [:default-value "Value a new record starts with"]
+   [:options "[[value label] ...] for an :enum field"]
+   [:min "Smallest number, or shortest string"]
+   [:max "Largest number, or longest string"]
+   [:pattern "Regex the value must match"]
+   [:help-text "One line under the input in the form"]
+   [:placeholder "Text in the empty input"]
+   [:width "Column weight in the list, wider when higher; defaults by type"]
+   [:rows "Height of a textarea in lines (default 4)"]
+   [:editor-script "URL of the app's script that turns a :markdown textarea into an editor" :string]
+   [:display "Display role in the list, when the name rule misfires (ADR-040)" DisplayRole]
+   [:tones "Enum value -> tone of its badge" [:map-of :keyword (into [:enum] (sort display/tones))]]
+   [:currency "ISO currency of a :money field (default: the :ui :currency)" :string]
+   [:urgency "Date colouring: past is danger, within :warn-days a warning; :until {field [values]} stops it"
+    [:or :boolean
+     [:map {:closed true}
+      [:warn-days {:optional true :description "Days ahead that count as soon"} [:int {:min 0}]]
+      [:until {:optional true :description "Field -> values that end the urgency, such as {:status [:paid]}"}
+       [:map-of :keyword [:sequential :any]]]]]]
+   [:total "true: the list shows this field's total for the page" :boolean]
+   [:options-source "A combobox over a list the admin knows, rather than a text input" [:enum :timezones]]))
 
 (def SummaryEntry
-  (closed-map :label
-              [:agg [:enum :count :sum :avg :min :max]]
-              [:field :keyword]
-              [:where [:map-of :keyword :any]]))
+  (closed-map
+   [:label "Tile heading"]
+   [:agg "Aggregate over the rows" [:enum :count :sum :avg :min :max]]
+   [:field "Field the aggregate reads; none for :count" :keyword]
+   [:where "Field -> value the rows must have" [:map-of :keyword :any]]))
 
 (def HasManyEntry
-  (closed-map :entity :table :foreign-key :label :fields :editable
-              [:min [:int {:min 0}]]
-              [:on-delete [:enum :cascade :restrict]]))
+  (closed-map
+   [:entity "Child entity; it must be in the allowlist"]
+   [:table "Child table, as the database names it"]
+   [:foreign-key "Column in the child that holds this record's key"]
+   [:label "Section heading"]
+   [:fields "Child columns shown"]
+   [:editable "false: a read-only table"]
+   [:min "Create with, and never delete below, this many children" [:int {:min 0}]]
+   [:on-delete ":cascade deletes the children with the record; :restrict (default) refuses" [:enum :cascade :restrict]]))
 
 (def EntityOverrides
-  (closed-map :label :label-singular :description :icon :sidebar-hidden :table-name :primary-key
-              :list-fields :detail-fields :search-fields :editable-fields
-              :hide-fields :readonly-fields :field-order :default-sort
-              :default-sort-dir :soft-delete :create-redirect-url
-              ;; A module's own list page for the entity: the admin's list redirects there (BOU-1003)
-              [:list-url :string]
-              [:writer :keyword]
-              ;; Links beside the edit page, as tabs; `{id}` in :href is the record's key.
-              ;; A symbol names a var holding them, the module that owns the pages.
-              [:detail-tabs [:or :symbol [:sequential [:map {:closed true} [:key {:optional true} :keyword] [:label :any] [:href :string]]]]]
-              ;; The sidebar group the entity sits in (BOU-777)
-              [:module [:or :keyword :string]]
-              ;; true: a join table whatever its keys and columns; false: never
-              [:join-table :boolean]
-              [:fields [:map-of :keyword FieldOverride]]
-              [:field-groups [:sequential (closed-map :id :label :fields)]]
-              [:has-many [:sequential HasManyEntry]]
-              [:parent-context (closed-map :label :fields)]
-              [:permissions (closed-map :create :create-hint [:delete [:enum :platform-admin]])]
-              ;; Fields only a platform admin writes, a tenant's status and limits (BOU-1011)
-              [:platform-fields [:set :keyword]]
-              ;; Scope key -> the field it lies in, or a fn (a symbol in EDN)
-              ;; from the allowed values to a HoneySQL condition (ADR-041 §4)
-              [:scope [:map-of :keyword [:or :keyword :symbol fn?]]]
-              [:query-overrides (closed-map :from :join :select :field-aliases :soft-delete-table)]
-              [:split-table-update (closed-map :secondary-table :secondary-fields)]
-              [:workflow [:map {:closed true} [:entity-type :keyword]]]
-              [:ui UIConfig]
-              ;; The overview (ADR-040)
-              [:title-field :keyword]
-              [:facet :keyword]
-              [:summary [:sequential {:max 4} SummaryEntry]]))
+  (closed-map
+   [:label "Plural name in the sidebar and headings; a string or a [:t key] marker (default: the table, humanised)"]
+   [:label-singular "One record, in buttons and toasts (default: :label made singular by English rules)"]
+   [:description "One line under the heading of the list"]
+   [:icon "Sidebar icon name"]
+   [:sidebar-hidden "true: left out of the sidebar, still reachable by URL"]
+   [:table-name "Table, when it differs from the entity key"]
+   [:primary-key "Key column (default :id)"]
+   [:list-fields "Columns of the list, in order (default: every shown field)"]
+   [:detail-fields "Fields of the record view, in order (default: every shown field)"]
+   [:search-fields "Fields the search box searches"]
+   [:editable-fields "Fields the form edits (default: every field not read-only)"]
+   [:hide-fields "Fields never shown, such as a password hash; not required on create"]
+   [:readonly-fields "Fields shown but never edited"]
+   [:field-order "Order of the record view; fields not named follow in column order"]
+   [:default-sort "Field the list sorts on (default :id)"]
+   [:default-sort-dir ":asc (default) or :desc"]
+   [:soft-delete "true: delete sets deleted_at; the record stays"]
+   [:create-redirect-url "Where New goes, for an entity another page creates"]
+   [:list-url "A module's own list page: the admin's list redirects there with its query" :string]
+   [:writer "Saves and deletes through this module's IEntityWriter, not SQL" :keyword]
+   [:detail-tabs "Links beside the edit page, as tabs; {id} in :href is the record's key. A symbol names a var that holds them, in the module that owns the pages"
+    [:or :symbol [:sequential [:map {:closed true}
+                               [:key {:optional true :description "Tab id"} :keyword]
+                               [:label {:description "Tab label; a string or a [:t key] marker"} :any]
+                               [:href {:description "Link; {id} is replaced by the record's key"} :string]]]]]
+   [:module "Sidebar group the entity sits in" [:or :keyword :string]]
+   [:join-table "true: a join table whatever its keys and columns; false: never one" :boolean]
+   [:fields "Per field: what the columns don't say" [:map-of :keyword FieldOverride]]
+   [:field-groups "Sections of the form and record view, in order; fields in none go under Other"
+    [:sequential (closed-map [:id "Group id"]
+                             [:label "Section heading; a string or a [:t key] marker"]
+                             [:fields "Fields in the section, in order"])]]
+   [:has-many "Child records shown on the record view" [:sequential HasManyEntry]]
+   [:parent-context "On a child entity: the parent's fields shown above its record"
+    (closed-map [:label "Heading"] [:fields "Parent fields shown"])]
+   [:permissions "What the admin may do here beyond the user's permissions"
+    (closed-map [:create "false: no New button and create refused, for an entity another module creates"]
+                [:create-hint "Text where New would be, naming where these are created"]
+                [:delete ":platform-admin: only a platform admin deletes" [:enum :platform-admin]])]
+   [:platform-fields "Fields only a platform admin writes, such as a tenant's status and limits" [:set :keyword]]
+   [:scope "Scope key -> the field it lies in, or a fn (a symbol in EDN) from the allowed values to a HoneySQL condition (ADR-041 §4)"
+    [:map-of :keyword [:or :keyword :symbol fn?]]]
+   [:query-overrides "The SELECT for an entity over more than one table"
+    (closed-map [:from "HoneySQL :from"]
+                [:join "HoneySQL :join"]
+                [:select "Columns, qualified"]
+                [:field-aliases "Field -> qualified column, for search, filter and sort"]
+                [:soft-delete-table "Table whose deleted_at a delete sets"])]
+   [:split-table-update "Writes some fields to a second table"
+    (closed-map [:secondary-table "Table that holds them"]
+                [:secondary-fields "Fields written there"])]
+   [:workflow "Shows each record's wagoe.workflow state"
+    [:map {:closed true} [:entity-type {:description "The workflow's entity type"} :keyword]]]
+   [:ui "This entity's :ui, over the global one" UIConfig]
+   [:title-field "What a record is called, linking to it (derived: name, title, label, email, slug, number)" :keyword]
+   [:facet "Enum shown as tabs with counts (derived: an enum called status or state)" :keyword]
+   [:summary "Up to four tiles above the list" [:sequential {:max 4} SummaryEntry]]))
+
+(def entity-key-groups
+  "The reference's sections, each with its EntityOverrides keys in order."
+  [["Display" [:label :label-singular :description :icon :sidebar-hidden :module :title-field]]
+   ["List" [:list-fields :search-fields :default-sort :default-sort-dir :facet :summary :list-url]]
+   ["Form and record view" [:detail-fields :editable-fields :hide-fields :readonly-fields
+                            :field-order :field-groups :detail-tabs :create-redirect-url]]
+   ["Fields" [:fields]]
+   ["Relations" [:has-many :parent-context :join-table]]
+   ["Persistence" [:table-name :primary-key :soft-delete :writer :query-overrides :split-table-update]]
+   ["Access" [:permissions :platform-fields :scope]]
+   ["Integration" [:workflow]]
+   ["UI" [:ui]]])
 
 (def ^:private entities-explainer
   (m/explainer [:map [:entities {:optional true} [:map-of :keyword EntityOverrides]]]))
