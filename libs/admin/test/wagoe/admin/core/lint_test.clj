@@ -120,3 +120,102 @@
     (is (= #{:ADM-005} (rules-of (with {:ADM-005 " "}))))
     (is (= #{:ADM-005} (rules-of (with #{:ADM-005}))))))
 
+(defn- warn [facts rule] (filter #(= rule (:rule %)) (sut/lint facts)))
+
+(deftest ^:unit the-rules-bou-904-makes-fail-only-warn
+  (is (= [:ADM-009 :ADM-010 :ADM-011 :ADM-012]
+         (map :id (filter #(= :warn (:severity %)) sut/rules)))))
+
+(deftest ^:unit adm-009-a-type-or-options-the-schema-says
+  (let [facts (-> clean
+                  (assoc-in [:entities :users :fields :name] {:type :string})
+                  (assoc-in [:entities :users :fields :theme] {:type :enum :options [[:light "L"] [:dark "D"]]})
+                  (assoc-in [:entities :users :fields :role] {:type :enum :options [[:admin "A"] [:user "U"]]})
+                  (assoc :schemas {:users [:map [:name [:string {:min 1}]]
+                                           [:theme {:optional true} [:maybe [:enum :light :dark]]]
+                                           [:role [:enum :admin]]]}))]
+    (is (= #{[:fields :name :type] [:fields :theme :type] [:fields :theme :options] [:fields :role :type]}
+           (set (map :path (warn facts :ADM-009))))
+        "options that differ from the enum are no repeat")
+    (is (empty? (warn (dissoc facts :schemas) :ADM-009)) "no schema, no finding")))
+
+(deftest ^:unit adm-009-reads-each-schema-type
+  (doseq [[schema same other] [[:int :int :string] [:boolean :boolean :int] [:uuid :uuid :string]
+                               ['inst? :instant :date] [[:re #"x"] :string :text] [[:maybe :string] :string :text]]]
+    (let [facts (fn [t] (-> clean
+                            (assoc-in [:entities :users :fields :name] {:type t})
+                            (assoc :schemas {:users [:map [:name schema]]})))]
+      (is (= 1 (count (warn (facts same) :ADM-009))) (str schema " says " same))
+      (is (empty? (warn (facts other) :ADM-009)) (str schema " does not say " other))))
+  (testing "an enum with properties"
+    (is (= 1 (count (warn (-> clean
+                              (assoc-in [:entities :users :fields :name] {:options [:a :b]})
+                              (assoc :schemas {:users [:map [:name [:enum {:title "T"} :a :b]]]}))
+                          :ADM-009))))))
+
+(deftest ^:unit adm-010-contradictions
+  (testing "grouped and hidden"
+    (is (= [[:field-groups 0 :fields]]
+           (map :path (warn (assoc-in clean [:entities :users :field-groups]
+                                      [{:id :a :fields [:email :password-hash]}])
+                            :ADM-010)))))
+  (testing "readonly, yet a create must set it"
+    (let [facts (-> clean
+                    (assoc-in [:entities :users :readonly-fields] #{:id :created-at :name})
+                    (assoc :column-info {:users {:id {:required? true} :created-at {:required? true} :name {:required? true}}}))]
+      (is (= ["name"] (map #(re-find #"name" (:message %)) (warn facts :ADM-010)))
+          "not :id or :created-at, which the admin fills itself")
+      (is (empty? (warn (assoc-in facts [:entities :users :create-redirect-url] "/x") :ADM-010))
+          "not when the admin does not create it")
+      (is (empty? (warn (assoc-in facts [:entities :users :permissions :create] false) :ADM-010)))
+      (is (empty? (warn (assoc-in facts [:column-info :users :name :required?] false) :ADM-010)))
+      (is (= 1 (count (warn (-> facts
+                                (assoc-in [:entities :users :readonly-fields] #{:email})
+                                (assoc-in [:entities :users :split-table-update :secondary-table] :auth_users)
+                                (assoc-in [:column-info :auth-users :email :required?] true))
+                            :ADM-010)))
+          "on the split table too")))
+  (testing "searched, but no text"
+    (let [facts (-> clean
+                    (assoc-in [:entities :users :search-fields] [:email :id])
+                    (assoc :column-info {:users {:email {:type "CHARACTER VARYING"} :id {:type "UUID"}}}))]
+      (is (= 1 (count (warn facts :ADM-010))))
+      (is (re-find #":id" (:message (first (warn facts :ADM-010)))))))
+  (testing ":field-order repeating or contradicting :field-groups"
+    (let [grouped (assoc-in clean [:entities :users :field-groups] [{:id :a :fields [:email :name]}])]
+      (is (re-find #"as :field-groups does"
+                   (:message (first (warn (assoc-in grouped [:entities :users :field-order] [:email :name :id]) :ADM-010)))))
+      (is (re-find #"unlike"
+                   (:message (first (warn (assoc-in grouped [:entities :users :field-order] [:name :email]) :ADM-010)))))
+      (is (empty? (warn (assoc-in grouped [:entities :users :field-order] [:id]) :ADM-010))
+          "a :field-order of only ungrouped fields says nothing twice")
+      (let [two (assoc-in clean [:entities :users :field-groups] [{:id :a :fields [:email]} {:id :b :fields [:name]}])]
+        (is (= [[:field-order]] (map :path (warn (assoc-in two [:entities :users :field-order] [:email :name]) :ADM-010))))
+        (is (re-find #"unlike" (:message (first (warn (assoc-in two [:entities :users :field-order] [:name :email]) :ADM-010)))))))))
+
+(deftest ^:unit adm-011-untranslated
+  (let [facts (-> clean
+                  (assoc-in [:entities :users :label] "Users")
+                  (assoc-in [:entities :users :fields :email :label] [:t :admin/email])
+                  (assoc :translations {:en #{:admin/email} :nl #{}}))]
+    (is (= #{[[:label] nil] [[:fields :email :label] "nl"]}
+           (set (map (juxt :path #(re-find #"nl" (:message %))) (warn facts :ADM-011)))))
+    (is (empty? (warn (assoc-in clean [:entities :users :label] "Users") :ADM-011))
+        "a string label in a config without markers is no mix")
+    (is (= [[:label]] (map :path (warn (dissoc facts :translations) :ADM-011)))
+        "without catalogues no marker is checked")
+    (is (some #{[:field-groups 0 :label]}
+              (map :path (warn (assoc-in facts [:entities :users :field-groups] [{:id :a :label "A" :fields []}]) :ADM-011)))
+        "a group's string label too")
+    (let [label-fix (fn [facts] (some #(when (= [:label] (:path %)) (:fix %)) (warn facts :ADM-011)))]
+      (is (re-find #":label-singular" (label-fix facts)))
+      (is (not (re-find #":label-singular" (label-fix (assoc-in facts [:entities :users :label-singular] "User"))))
+          "only when it is missing"))))
+
+(deftest ^:unit adm-012-storage-overrides-beside-a-writer
+  (let [facts (-> clean
+                  (assoc-in [:entities :users :split-table-update] {:secondary-table :auth_users})
+                  (assoc-in [:entities :users :query-overrides] {:soft-delete-table :auth_users}))]
+    (is (empty? (warn facts :ADM-012)) "no writer, nothing to own")
+    (is (= #{[:split-table-update] [:query-overrides]}
+           (set (map :path (warn (assoc-in facts [:entities :users :writer] :user) :ADM-012)))))))
