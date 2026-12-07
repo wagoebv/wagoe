@@ -77,7 +77,10 @@
               (is (= 403 status))
               (is (html? resp))
               (is (str/includes? (str body) "admin-forbidden"))
-              (is (str/includes? (str body) "POST /api/v1/tenants"))))
+              (is (str/includes? (str body) "POST /api/v1/tenants"))
+              (is (str/includes? (str body) "Tenants cannot be created in the admin.")
+                  "the [:t] label, translated")
+              (is (not (str/includes? (str body) "admin.tenants/title")))))
 
           (testing "a posted create is refused the same way and writes nothing"
             (let [resp (request! app :post "/web/admin/tenants"
@@ -127,10 +130,16 @@
                                                :created-at now}]})
             (let [resp (request! app :delete (str "/web/admin/tenants/" tenant))]
               (is (= 409 (:status resp)))
-              (is (str/includes? (str (get-in resp [:headers "HX-Trigger"])) "1 Users")))
+              (is (str/includes? (str (get-in resp [:headers "HX-Trigger"]))
+                                 "Cannot delete Tenant: Users (1) still refer to it")))
             (is (nil? (:deleted-at (db/execute-one! ctx {:select [:deleted-at] :from [:tenants] :where [:= :id tenant]}))))
             (is (nil? (:deleted-at (db/execute-one! ctx {:select [:deleted-at] :from [:auth_users] :where [:= :id user]}))))
-            (is (= tenant (str (:tenant-id (db/execute-one! ctx {:select [:tenant-id] :from [:users] :where [:= :id user]})))))))
+            (is (= tenant (str (:tenant-id (db/execute-one! ctx {:select [:tenant-id] :from [:users] :where [:= :id user]})))))
+            (testing "without its users it is deleted, the toast naming one tenant"
+              (db/execute-update! ctx {:delete-from :users :where [:= :id user]})
+              (let [resp (request! app :delete (str "/web/admin/tenants/" tenant))]
+                (is (str/includes? (str (:headers resp)) "Tenant deleted"))
+                (is (not (str/includes? (str (:headers resp)) "admin.tenants")))))))
         #{:tenants :users}))))
 
 (deftest ^:integration ^:security a-tenants-admin-cannot-change-its-status-limits-or-existence

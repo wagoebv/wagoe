@@ -836,7 +836,8 @@
  :admin/config-error-not-on-form   "{entity} kan hier niet worden aangemaakt: kolom '{column}' is NOT NULL zonder standaardwaarde, en {field} staat niet op het aanmaakformulier. Geef de kolom een standaardwaarde, of maak {field} bewerkbaar in de admin-config."
  :admin/config-error-split-table  "{entity} kan hier niet worden aangemaakt: het is verdeeld over twee tabellen, en het aanmaken in de admin schrijft alleen de eerste. Geef het een :create-redirect-url in de admin-config."
  :admin/config-error-upload       "{field} staat niet op dit formulier: widget en type zijn het oneens over een bestand. :widget :file-input vraagt een :binary veld (een BLOB- of BYTEA-kolom), en een :binary veld vraagt :file-input. Pas de admin-config aan."
- :admin/delete-restricted          "Kan {entity} niet verwijderen: {count} {child} verwijzen er nog naar"
+ :admin/delete-below-min           "{child}: minstens {min} nodig per {parent}, dit zou er {left} overlaten"
+ :admin/delete-restricted          "Kan {entity} niet verwijderen: {child} ({count}) verwijzen er nog naar"
  :admin/entity-card-count          {:one "{count} record" :many "{count} records"}
  :admin/button-clear-all-filters   "Alles wissen"
  :admin/filter-add-option          "+ Filter toevoegen..."

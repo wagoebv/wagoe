@@ -1,6 +1,7 @@
 {:tenants
- {:label       "Tenants"
-  :description "Multi-tenant organizations"
+ {:label       [:t :admin.tenants/title]
+  :label-singular [:t :admin.tenants/title-singular]
+  :description [:t :admin.tenants/description]
   :icon        :building-2
   :table-name  :tenants
   :soft-delete true
@@ -10,12 +11,12 @@
   ;; The slug names the schema, so it cannot change after create.
   :readonly-fields #{:id :slug :schema-name :created-at :updated-at}
   ;; The tenant service derives schema_name and provisions the schema, so
-  ;; create tenants with POST /api/v1/tenants, not here (BOU-534).
+  ;; create tenants with POST /api/v1/tenants, not here.
   :permissions {:create false :create-hint "POST /api/v1/tenants"
-                ;; Only a platform admin removes a tenant, or sets its status and limits (BOU-1011)
+                ;; Only a platform admin removes a tenant, or sets its status and limits.
                 :delete :platform-admin}
   :platform-fields #{:status :settings}
-  ;; A tenant's admin sees only their own tenant (BOU-954)
+  ;; A tenant's admin sees only their own tenant.
   :scope       {:tenant-id :id}
   :fields
   {:slug       {:label [:t :admin.tenants/field-slug]}

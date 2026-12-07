@@ -141,9 +141,11 @@
         admin  {:id (random-uuid) :role :admin :active true}
         resp   ((delete/delete-entity-handler svc sp min-one)
                 {:request-method :delete :user admin :session {:user admin} :headers {}
-                 :path-params {:entity "dc-lines" :id (str (first lines))}})]
+                 :path-params {:entity "dc-lines" :id (str (first lines))}
+                 :i18n/t (fn ([k] (name k)) ([k p] (str (name k) " min " (:min p) " left " (:left p))))})]
     (is (= 409 (:status resp)))
-    (is (str/includes? (get-in resp [:headers "HX-Trigger"]) "showToast"))
+    (is (str/includes? (get-in resp [:headers "HX-Trigger"]) "delete-below-min min 1 left 0")
+        "the toast is the translated :admin/delete-below-min")
     (is (some? (row :dc_lines (first lines))))))
 
 (defn- note! [invoice-id]

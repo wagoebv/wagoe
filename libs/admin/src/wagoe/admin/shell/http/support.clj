@@ -377,11 +377,10 @@
         ([k _params _n] (name k)))))
 
 (defn translate
-  "Key `k` translated for `request`, with `params`; a param that is a [:t key]
-   marker, such as an entity's :label, is translated first."
+  "Key `k` translated for `request`, with `params`; a [:t key] marker among
+   them, such as an entity's :label, is translated first."
   [request k params]
-  (let [t (t-fn request)]
-    (t k (update-vals (or params {}) #(if (and (vector? %) (= :t (first %))) (apply t (rest %)) %)))))
+  (i18n/resolve-markers [:t k (or params {})] (t-fn request)))
 
 (defn refusal?
   "Whether `e` is a write refused by a rule: a :conflict, shown to the user
@@ -405,8 +404,7 @@
 
 (defn refusal-message
   "What to tell the user about refusal `e`: its :message-key translated with
-   its :message-params (a [:t key] marker among them translated too), a
-   unique key's translation, or its message."
+   its :message-params, a unique key's translation, or its message."
   [request e]
   (let [{:keys [message-key message-params constraint]} (ex-data e)]
     (cond
@@ -480,8 +478,7 @@
   [request user entity-name entity-config]
   (let [{:keys [create create-hint]} (:permissions entity-config)]
     (when (false? create)
-      (let [label (:label entity-config)
-            label (or label (name entity-name))]
+      (let [label (or (:label entity-config) (name entity-name))]
         (-> (html-response request
                            (admin-ui/admin-forbidden-page
                             [:span
@@ -755,35 +752,35 @@
    (foreign-key-options admin-service config entity-configs entity-name
                         (get-in entity-configs [entity-name :editable-fields]) values))
   ([admin-service config entity-configs entity-name fields values]
-   (let [entity-config (get entity-configs entity-name)
-         page-size     (get-in config [:pagination :max-page-size] 200)]
-     (into (into {} (for [field fields :when (timezone-field? entity-config field)]
-                      [field (timezone-combobox entity-name field values)]))
-           (for [[field parent] (introspection/declared-parents entity-name entity-configs)
-                 :when (some #{field} fields)
-                 :let  [parent-cfg (get entity-configs parent)
-                        label      (label-field parent-cfg)
-                        page       (try (ports/list-entities admin-service parent
-                                                             {:limit page-size :sort label :sort-dir :asc})
-                                        (catch Exception e
-                                          (log/warn e "foreign key left as a text input: parent rows unreadable"
-                                                    {:entity entity-name :field field :parent parent})
-                                          ::unreadable))
-                        rows       (:records page)
-                        current    (some-> (get values field) str)
-                        readable?  (not= ::unreadable page)
-                        fits?      (and readable? (<= (:total-count page 0) (count rows)))]
-                 :when (and readable? (or fits? (text-label? parent-cfg)))]
-             (if-not fits?
-               [field {:url   (options-url entity-name field)
-                       :label (when current (current-label admin-service parent parent-cfg rows current))}]
-               (let [options (mapv #(row->option parent-cfg %) rows)]
-                 [field (cond->> (cond-> options
+  (let [entity-config (get entity-configs entity-name)
+        page-size     (get-in config [:pagination :max-page-size] 200)]
+    (into (into {} (for [field fields :when (timezone-field? entity-config field)]
+                     [field (timezone-combobox entity-name field values)]))
+          (for [[field parent] (introspection/declared-parents entity-name entity-configs)
+                :when (some #{field} fields)
+                :let  [parent-cfg (get entity-configs parent)
+                       label      (label-field parent-cfg)
+                       page       (try (ports/list-entities admin-service parent
+                                                            {:limit page-size :sort label :sort-dir :asc})
+                                       (catch Exception e
+                                         (log/warn e "foreign key left as a text input: parent rows unreadable"
+                                                   {:entity entity-name :field field :parent parent})
+                                         ::unreadable))
+                       rows       (:records page)
+                       current    (some-> (get values field) str)
+                       readable?  (not= ::unreadable page)
+                       fits?      (and readable? (<= (:total-count page 0) (count rows)))]
+                :when (and readable? (or fits? (text-label? parent-cfg)))]
+            (if-not fits?
+              [field {:url   (options-url entity-name field)
+                      :label (when current (current-label admin-service parent parent-cfg rows current))}]
+              (let [options (mapv #(row->option parent-cfg %) rows)]
+                [field (cond->> (cond-> options
                                   ;; A parent the list does not show (soft-deleted): kept,
                                   ;; so saving the form does not change it.
-                                   (and current (not-any? #(= current (first %)) options))
-                                   (conj [current current]))
-                          (not (get-in entity-config [:fields field :required])) (into [["" "—"]]))])))))))
+                                  (and current (not-any? #(= current (first %)) options))
+                                  (conj [current current]))
+                         (not (get-in entity-config [:fields field :required])) (into [["" "—"]]))])))))))
 
 (defn- all-entity-configs [schema-provider]
   (:configs (entity-configs schema-provider)))

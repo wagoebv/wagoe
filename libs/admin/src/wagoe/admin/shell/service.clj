@@ -587,6 +587,12 @@
         :when  (and (= entity-name (:entity rel)) (pos-int? (:min rel)))]
     (assoc rel :parent-cfg parent-cfg)))
 
+(defn- text
+  "`label` when it is a string, else `fallback`: a [:t key] marker reads as
+   itself in a log line."
+  [label fallback]
+  (if (string? label) label fallback))
+
 (defn- check-minimums!
   "Refuse to delete `records` of `entity-name` when that would leave a parent
    with fewer children than its has-many :min. Read before the delete, not
@@ -599,9 +605,14 @@
                                      live (:total (db/execute-one! db-ctx (assoc query :select [[:%count.* :total]])) 0)
                                      left (- live (count doomed))]]
     (when (< left (:min rel))
-      (throw (ex-info (str (:label rel (name entity-name)) ": at least " (:min rel)
-                           " required per " (:label (:parent-cfg rel)) ", this would leave " (max left 0))
-                      {:type        :conflict
+      (throw (ex-info (str (text (:label rel) (name entity-name)) ": at least " (:min rel)
+                           " required per " (text (:label (:parent-cfg rel)) "parent") ", this would leave " (max left 0))
+                      {:type           :conflict
+                       :message-key    :admin/delete-below-min
+                       :message-params {:child  (:label rel (name entity-name))
+                                        :min    (:min rel)
+                                        :parent (:label (:parent-cfg rel) "")
+                                        :left   (max left 0)}
                        :entity-name entity-name
                        :parent-id   parent-id
                        :min         (:min rel)})))))
@@ -613,12 +624,6 @@
    who may belong to others), must not start deleting them."
   [relationship]
   (:on-delete relationship :restrict))
-
-(defn- text
-  "`label` when it is a string, else `fallback`: a [:t key] marker reads as
-   itself in a log line."
-  [label fallback]
-  (if (string? label) label fallback))
 
 (defn- assert-unrestricted!
   "Refuse to delete `ids` of `entity-name` while a restricting has-many has
@@ -634,14 +639,14 @@
       (throw (ex-info (str "Cannot delete " (text (:label cfg) (name entity-name)) ": "
                            n " " (text (:label rel) (name (:entity rel))) " still refer to it")
                       {:type           :conflict
-                       ;; A label may be a [:t key] marker, so the user's text is translated
+                       ;; A label may be a [:t key] marker: the user's text is translated
                        :message-key    :admin/delete-restricted
-                       :message-params {:entity (:label cfg (name entity-name))
+                       :message-params {:entity (introspection/singular-label cfg entity-name)
                                         :count  n
                                         :child  (:label rel (name (:entity rel)))}
-                       :entity-name    entity-name
-                       :child          (:entity rel)
-                       :count          n})))))
+                       :entity-name entity-name
+                       :child       (:entity rel)
+                       :count       n})))))
 
 (defn- soft-deletable? [entity-config]
   (or (:soft-delete entity-config false) (contains? (:fields entity-config) :deleted-at)))
@@ -735,7 +740,7 @@
           :let  [entity-type (get-in (ports/get-entity-config schema-provider entity) [:workflow :entity-type])]
           :when entity-type]
     (entity-workflows/remove! workflows (assoc tx :transaction-of (:datasource db-ctx))
-                              entity-type (parse-uuid id))))
+                                entity-type (parse-uuid id))))
 
 (defn- delete-records!
   "Delete `ids` of `entity-name` with their children, in one transaction.
