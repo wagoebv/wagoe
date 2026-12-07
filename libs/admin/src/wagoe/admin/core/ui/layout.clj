@@ -232,7 +232,7 @@
      entity-config: Its config, carrying :create-config-errors"
   [entity-name entity-config]
   (let [label (:label entity-config)
-        label (if (string? label) label (name entity-name))]
+        label (or label (name entity-name))]
     [:div.error-page.admin-config-error
      [:h1 [:t :admin/page-config-error-title]]
      (for [{:keys [kind column field]} (:create-config-errors entity-config)]

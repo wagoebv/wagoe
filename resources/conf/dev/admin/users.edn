@@ -1,5 +1,6 @@
 {:users
- {:label           "Users"
+ {:label           [:t :admin.users/title]
+  :label-singular  [:t :admin.users/title-singular]
   :icon            :users
   ;; Keep the list view compact but include the most important identity fields.
   :list-fields     [:email :name :role :active :created-at]
@@ -20,10 +21,10 @@
                      :tenant-id :login-count :last-login}
 
   ;; Updates and deletes go through the user service, so they are audited,
-  ;; end the user's sessions where they should, and keep one admin (BOU-665).
+  ;; end the user's sessions where they should, and keep one admin.
   :writer          :user
 
-  ;; A tenant's admin sees and changes only their tenant's users (BOU-954)
+  ;; A tenant's admin sees and changes only their tenant's users
   :scope           {:tenant-id :tenant-id}
 
   ;; Split-table update: fields listed under :secondary-fields are written to
@@ -39,7 +40,7 @@
   :create-redirect-url "/web/users/new"
 
   ;; One user list: the user module's, which filters on groups, roles and
-  ;; permissions. This list redirects there (BOU-1003).
+  ;; permissions. This list redirects there.
   :list-url "/web/users"
 
   ;; The user module's pages for a user, as tabs beside the edit page

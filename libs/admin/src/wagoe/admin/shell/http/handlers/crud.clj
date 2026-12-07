@@ -373,8 +373,8 @@
             (toast/redirect-with-toast
              (or (support/safe-return-to request) (str "/web/admin/" (name entity-name)))
              :success
-             ((support/t-fn request) :admin/flash-updated
-                                     {:label (introspection/singular-label entity-config entity-name)}))
+             (support/translate request :admin/flash-updated
+                                {:label (introspection/singular-label entity-config entity-name)}))
             (support/html-response request
                                    (admin-ui/admin-layout
                                     (admin-ui/entity-detail-page entity-name entity-config updated-record {} permissions

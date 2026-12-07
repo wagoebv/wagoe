@@ -258,7 +258,9 @@
         admin  {:id (random-uuid) :role :admin :active true}
         resp   ((delete/delete-entity-handler svc sp cfg)
                 {:request-method :delete :user admin :session {:user admin} :headers {}
-                 :path-params {:entity "dc-invoices" :id (str id)}})]
+                 :path-params {:entity "dc-invoices" :id (str id)}
+                 :i18n/t (fn ([k] (name k)) ([k p] (str (name k) " " (:count p) " " (:child p))))})]
     (is (= 409 (:status resp)))
-    (is (str/includes? (get-in resp [:headers "HX-Trigger"]) "Notes"))
+    (is (str/includes? (get-in resp [:headers "HX-Trigger"]) "delete-restricted 1 Notes")
+        "the toast is the translated :admin/delete-restricted, with the child's label")
     (is (some? (row :dc_invoices id)))))

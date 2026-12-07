@@ -13,14 +13,13 @@
     (is (= #{:users :tenants} (set (keys (:entities facts)))))
     (is (= (:included facts) (set (keys (:files facts)))) "every admin file is included")
     (is (= 0 (sut/exit-code (lint/lint facts))))
-    (testing "and warns exactly what BOU-904 removes: repeats of the schema, a :field-order the groups say, untranslated labels, storage overrides"
+    (testing "and warns exactly what BOU-904 removes: repeats of the schema, a :field-order the groups say, storage overrides"
       (is (= (into (sorted-set)
                    (concat (for [f [:active :created-at :date-format :name :notifications-email :notifications-push
                                     :notifications-sms :role :theme :time-format :timezone]]
                              [:ADM-009 :users [:fields f :type]])
                            (for [f [:date-format :theme :time-format]] [:ADM-009 :users [:fields f :options]])
                            [[:ADM-010 :tenants [:field-order]] [:ADM-010 :users [:field-order]]
-                            [:ADM-011 :tenants [:label]] [:ADM-011 :users [:label]]
                             [:ADM-012 :users [:query-overrides]] [:ADM-012 :users [:split-table-update]]]))
              (into (sorted-set) (map (juxt :rule :entity :path)) (lint/lint facts)))))
     (testing "with each column's type and whether a create must set it"

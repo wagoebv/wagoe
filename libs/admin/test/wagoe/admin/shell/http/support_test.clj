@@ -112,3 +112,15 @@
     (is (= {} (support/parse-query-params {"role" "admin" "remove_filter" "role"}))))
   (testing "limit and offset"
     (is (= {:limit 5 :offset 10} (support/parse-query-params {"limit" "5" "offset" "10"})))))
+
+(deftest ^:unit a-refusal-translates-a-marker-among-its-params
+  (let [t   {:admin/delete-restricted "Cannot delete {entity}: {count} {child} still refer to it"
+             :admin.users/title       "Users"}
+        req {:i18n/t (fn
+                       ([k] (t k (name k)))
+                       ([k p] (reduce-kv (fn [s pk v] (.replace ^String s (str "{" (name pk) "}") (str v)))
+                                         (t k (name k)) p)))}
+        e   (ex-info "log line" {:type           :conflict
+                                 :message-key    :admin/delete-restricted
+                                 :message-params {:entity "Tenant" :count 1 :child [:t :admin.users/title]}})]
+    (is (= "Cannot delete Tenant: 1 Users still refer to it" (support/refusal-message req e)))))

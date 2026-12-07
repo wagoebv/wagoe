@@ -614,6 +614,12 @@
   [relationship]
   (:on-delete relationship :restrict))
 
+(defn- text
+  "`label` when it is a string, else `fallback`: a [:t key] marker reads as
+   itself in a log line."
+  [label fallback]
+  (if (string? label) label fallback))
+
 (defn- assert-unrestricted!
   "Refuse to delete `ids` of `entity-name` while a restricting has-many has
    live children, naming the child and how many."
@@ -625,12 +631,17 @@
                                      :let [{:keys [query]} (related-query schema-provider (str id) rel)]]
                                  (:total (db/execute-one! db-ctx (assoc query :select [[:%count.* :total]])) 0)))]
             :when (pos? n)]
-      (throw (ex-info (str "Cannot delete " (:label cfg (name entity-name)) ": "
-                           n " " (:label rel (name (:entity rel))) " still refer to it")
-                      {:type        :conflict
-                       :entity-name entity-name
-                       :child       (:entity rel)
-                       :count       n})))))
+      (throw (ex-info (str "Cannot delete " (text (:label cfg) (name entity-name)) ": "
+                           n " " (text (:label rel) (name (:entity rel))) " still refer to it")
+                      {:type           :conflict
+                       ;; A label may be a [:t key] marker, so the user's text is translated
+                       :message-key    :admin/delete-restricted
+                       :message-params {:entity (:label cfg (name entity-name))
+                                        :count  n
+                                        :child  (:label rel (name (:entity rel)))}
+                       :entity-name    entity-name
+                       :child          (:entity rel)
+                       :count          n})))))
 
 (defn- soft-deletable? [entity-config]
   (or (:soft-delete entity-config false) (contains? (:fields entity-config) :deleted-at)))
@@ -724,7 +735,7 @@
           :let  [entity-type (get-in (ports/get-entity-config schema-provider entity) [:workflow :entity-type])]
           :when entity-type]
     (entity-workflows/remove! workflows (assoc tx :transaction-of (:datasource db-ctx))
-                                entity-type (parse-uuid id))))
+                              entity-type (parse-uuid id))))
 
 (defn- delete-records!
   "Delete `ids` of `entity-name` with their children, in one transaction.
