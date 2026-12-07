@@ -231,8 +231,7 @@
      entity-name:   Keyword entity name
      entity-config: Its config, carrying :create-config-errors"
   [entity-name entity-config]
-  (let [label (:label entity-config)
-        label (or label (name entity-name))]
+  (let [label (or (:label entity-config) (name entity-name))]
     [:div.error-page.admin-config-error
      [:h1 [:t :admin/page-config-error-title]]
      (for [{:keys [kind column field]} (:create-config-errors entity-config)]
