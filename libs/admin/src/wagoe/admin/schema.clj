@@ -378,7 +378,7 @@
    [:editable-fields "Fields the form edits (default: every field not read-only)"]
    [:hide-fields "Fields never shown, such as a password hash; not required on create"]
    [:readonly-fields "Fields shown but never edited"]
-   [:field-order "Order of the form, the drawer and the record summary; fields not named keep their order after these"]
+   [:field-order "Order of the form and the drawer; fields not named keep their order after these"]
    [:default-sort "Field the list sorts on (default: the primary key)"]
    [:default-sort-dir ":asc (default) or :desc"]
    [:soft-delete "true: delete sets deleted_at; the record stays"]

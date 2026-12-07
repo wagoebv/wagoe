@@ -17,6 +17,8 @@
                            "vector"     [:vector [:map [:width :int]]]
                            "set"        [:set [:map [:width :int]]]
                            "or"         [:or :boolean [:map [:width :int]]]
+                           "maybe"      [:maybe [:map [:width :int]]]
+                           "and"        [:and [:map [:width :int]] map?]
                            "or, then sequential" [:or :symbol [:sequential [:map [:width :int]]]]}]
     (testing wrapper
       (is (= [[:fields :width]]

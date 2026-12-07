@@ -50,7 +50,7 @@
   (str "[cols=\"2,2,5\"]\n|===\n|Key |Type |Meaning\n\n"
        (str/join (for [{:keys [key description schema required?]} rows]
                    (str "|`" key "`" (when required? " (required)")
-                        " |`+" (str/replace (type-label schema) "|" "\\|") "+` |" (cell description) "\n")))
+                        " |`+" (type-label schema) "+` |" (cell description) "\n")))
        "|===\n"))
 
 (defn- nested-sections

@@ -55,7 +55,7 @@ Every key an entity may set under `:wagoe/admin :entities`, generated from the s
 |`:editable-fields` |`+any+` |Fields the form edits (default: every field not read-only)
 |`:hide-fields` |`+any+` |Fields never shown, such as a password hash; not required on create
 |`:readonly-fields` |`+any+` |Fields shown but never edited
-|`:field-order` |`+any+` |Order of the form, the drawer and the record summary; fields not named keep their order after these
+|`:field-order` |`+any+` |Order of the form and the drawer; fields not named keep their order after these
 |`:field-groups` |`+[map]+` |Sections of the edit page, in order; fields in none go under Other
 |`:detail-tabs` |`+symbol or [map]+` |Links beside the edit page, as tabs; \{id} in :href is the record's key. A symbol names a var that holds them, in the module that owns the pages
 |`:create-redirect-url` |`+any+` |Where New goes, for an entity another page creates
