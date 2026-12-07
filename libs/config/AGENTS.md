@@ -64,13 +64,10 @@ reads `WAGOE_SECRETS_DIR`, else `/run/secrets`, trimmed.
   Anything that prints config must pass it through `redact`; the devtools config
   page and `(config :section)` do.
 
-## Why this is a library (BOU-306)
+## Why this is a library
 
-Four published libraries read configuration. They used to do it with
-`requiring-resolve` against a `wagoe.config` the monorepo and `wagoe new` both
-happened to provide — a convention nothing declared and nothing checked, in one
-case resting on a private var. Anyone assembling a Wagoe application by hand had
-no such namespace.
-
-`bb check:isolation` now fails a library that loads a namespace it neither owns
-nor declares, so the shape cannot come back.
+Libraries that read configuration depend on this one instead of
+`requiring-resolve`-ing a `wagoe.config` the app happens to provide: nothing
+declares or checks that, and a hand-assembled app has no such namespace.
+`bb check:isolation` fails a library that loads a namespace it neither owns nor
+declares.

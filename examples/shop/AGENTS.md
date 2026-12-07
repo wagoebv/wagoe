@@ -42,7 +42,7 @@ wagoe add <module>          # add an optional module
 wagoe list modules          # human-readable module list
 wagoe list modules --json   # machine-readable catalogue (for AI tools)
 
-# Scaffolding — ALWAYS prefer this over hand-writing module code
+# Scaffolding — use this instead of hand-writing module code
 bb scaffold ai "product module with name, price, stock" --yes   # natural language (needs AI provider)
 bb scaffold generate --module-name product --entity Product \
   --field name:string:required --field price:decimal:required   # explicit, no AI needed
@@ -63,8 +63,8 @@ bb check                              # quality gates for code you wrote
 ```
 
 `wagoe doctor` is the front door. The individual checks behind it
-(`bb doctor:env`, `bb doctor`, `bb smoke-check`, `bb guide next`) still exist
-and are what CI calls; reach for one directly only when you already know which.
+(`bb doctor:env`, `bb doctor`, `bb smoke-check`, `bb guide next`) are what CI
+calls; use one directly when you already know which.
 
 ---
 
@@ -223,7 +223,7 @@ short, human and to the point. Say the thing, then stop.
 
 ### Adding new functionality
 
-**Step -1 — check existing Wagoe modules FIRST.** Before designing or writing
+**Step -1 — check existing Wagoe modules.** Before designing or writing
 anything, check whether a Wagoe module already provides the functionality
 (auth, storage, jobs, email, cache, search, payments, realtime, workflow, …):
 

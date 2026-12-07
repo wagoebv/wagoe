@@ -35,7 +35,7 @@ S3 / S3-compatible, and Google Cloud Storage adapters behind a single
 
 ## Ports
 
-### `IFileStorage` — the storage seam (both adapters implement it)
+### `IFileStorage` — the storage seam (every adapter implements it)
 
 ```clojure
 (store-file          [this file-data metadata])       ; => {:key :url :size :content-type :stored-at}
@@ -134,7 +134,7 @@ they refuse to boot without it (WGE-107).
 - The download route streams: `IFileStreams/open-file` opens the file and
   checks its size and time before and after, so the version it reports is the
   streamed bytes' (BOU-1106). Replaced while it opened, it falls back to
-  `retrieve-file`. An adapter without `IFileStreams` is read whole, as before.
+  `retrieve-file`. An adapter without `IFileStreams` is read whole.
 
 ### S3 (`create-s3-storage` / `close-s3-storage`)
 

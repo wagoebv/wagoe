@@ -55,7 +55,7 @@ Read opens the detail page; without write it renders read-only. Many-to-many tit
 entity's read, and a save keeps the links the user could not see.
 A belongs-to value must name a record the user may read, else the save fails on that field; an unchanged one
 and one into an entity the admin does not expose are not checked (BOU-997).
-`:require-role` is deprecated and enforces nothing (outside `:off` it logs a warning); `wagoe add admin` and `bb setup` no longer write it.
+`:require-role` is deprecated and enforces nothing (outside `:off` it logs a warning); don't write it.
 Moving an app to `:enforce`: `docs/modules/guides/pages/authorization.adoc`.
 Granting entity access as an administrator: `docs/modules/guides/pages/managing-access.adoc`.
 
@@ -225,8 +225,8 @@ Example subscriber that starts a workflow: see "Lifecycle Events" in
 
 ## Deletes, children, workflows (BOU-563)
 
-- **Hard delete is the default.** A `deleted_at` column no longer switches soft
-  delete on; set `:soft-delete true`. `parse-table-metadata` always answers
+- **Hard delete is the default.** Only `:soft-delete true` turns soft delete on;
+  a `deleted_at` column alone does not. `parse-table-metadata` always answers
   `:soft-delete false`.
 - **Every has-many restricts** unless its entry says `:on-delete :cascade`:
   while it has live rows the delete is refused with `:conflict`, 409, naming
@@ -315,8 +315,7 @@ Example subscriber that starts a workflow: see "Lifecycle Events" in
   has no create flag, and an update validates the merged row, which has one.
   An empty field with a default is left out of the insert, so it gets it.
 - `validate-entity-data` returns `{field [message]}`; the handlers use it
-  as is. They used to pass it through `explain->field-errors`, which reads
-  Malli explain data and returned nothing: 422 with no field marked.
+  as is.
 - `forms/off-form-errors` are errors on fields the form does not show. The
   error summary names them "(not on this form)", and `log-rejected!` logs them
   at warn. Other rejections log at info.
@@ -352,30 +351,6 @@ clj-nrepl-eval -p <port> "(require '[integrant.repl :as ig-repl]) (ig-repl/reset
 ```
 
 **Important**: UI changes require REPL reload to take effect.
-
-#### JavaScript in Hiccup Attributes
-
-```clojure
-;; ❌ WRONG - Inconsistent or broken logic
-[:input {:type "checkbox"
-         :onchange "if (this.checked) { /* count all */ } else { /* show 0 */ }"}]
-
-;; ❌ ALSO WRONG - Queries before DOM updates complete
-[:input {:type "checkbox"
-         :onchange "elements.forEach(el => el.checked = this.checked);
-                    const checked = document.querySelectorAll('input:checked').length;
-                    document.getElementById('count').textContent = checked + ' selected';"}]
-
-;; ✅ CORRECT - Use setTimeout to query AFTER DOM updates
-[:input {:type "checkbox"
-         :onchange "elements.forEach(el => el.checked = this.checked);
-                    setTimeout(() => {
-                      const checked = document.querySelectorAll('input:checked').length;
-                      document.getElementById('count').textContent = checked + ' selected';
-                    }, 0);"}]
-```
-
-**Key Lesson**: When toggling multiple elements, always query the actual DOM state AFTER the update completes. Use `setTimeout(..., 0)` to defer the query to the next event loop tick, ensuring all `.checked` properties are updated first.
 
 #### Icon Usage
 
@@ -601,29 +576,11 @@ Both values are submitted when checkbox is checked, resulting in an array.
 
 **Prevention**: Always assume form values might be arrays (Ring can submit multiple values for same field name).
 
-### 2. Flash Messages - Map vs Sequence Confusion
+### 2. Flash Messages Are One Map
 
-**Problem**: Iterating over flash message map produces invalid Hiccup.
-
-**Symptom**: `IllegalArgumentException: No implementation of method: :write-body-to-stream`
-
-**Root Cause**: Code expecting sequence of messages, but receiving single map:
-```clojure
-;; ❌ WRONG - Iterating over map structure
-(for [[type message] flash]  ; flash is {:type :error :message "..."}
-  [:div {:class (str "alert-" type)} message])
-;; Produces: [:div {:class "alert-type"} :error] [:div {:class "alert-message"} "..."]
-```
-
-**Solution**: Access map keys directly:
-```clojure
-;; ✅ CORRECT - Direct map access
-(when flash
-  [:div {:class (str "alert alert-" (name (:type flash)))}
-   (:message flash)])
-```
-
-**Prevention**: Be explicit about data structure contracts. If flash is a map, document it and access it as a map. Don't iterate over maps unless you truly want key-value pairs.
+A flash is a single map (`{:type :success :message "Saved"}` or `{:success "Saved"}`), not a
+sequence. Pass `(:flash request)` to the page layout, which renders it as a toast; don't
+render it by hand (platform AGENTS.md → Flash messages).
 
 ### 3. HTMX Target Mismatch - Fragment Nesting
 
@@ -665,11 +622,7 @@ Both values are submitted when checkbox is checked, resulting in an array.
 
 ### 4. Split-Table Entities Missing `:create-redirect-url`
 
-**Problem**: Clicking "New" on a split-table entity in admin crashes with `StreamableResponseBody` / `PersistentArrayMap` error.
-
-**Symptom**: `java.lang.IllegalArgumentException: No implementation of method: :write-body-to-stream of protocol: #'ring.core.protocols/StreamableResponseBody found for class: clojure.lang.PersistentArrayMap`
-
-**Root Cause**: When an entity has `:split-table-update` but no `:create-redirect-url`, the admin renders its own generic create form. On submit, `create-entity` throws `:cannot-create-split-table-entity` because the generic flow only writes to one table. The exception bubbles to Reitit's `exception/exception-middleware`. (The crash itself is fixed as of BOU-321: error responses no longer set their own `Content-Type`, so Muuntaja encodes them — including on an `Accept: text/html` request, which falls back to the default format. The pairing below is still required, or the create form 500s instead of working.)
+**Problem**: An entity with `:split-table-update` but no `:create-redirect-url` gets the admin's generic create form, which writes one table only, so `create-entity` throws `:cannot-create-split-table-entity` and the create page 500s.
 
 **Solution**: Always pair `:split-table-update` with `:create-redirect-url`:
 ```clojure
@@ -768,7 +721,7 @@ When making UI changes, always test:
 3. **Refresh browser** (Cmd+R / Ctrl+R)
 4. **Test in both light and dark mode**
 5. **Test responsive behavior** (resize window)
-6. **Commit changes** (after explicit user permission)
+6. **Ship** through the pull request flow in the root AGENTS.md
 
 ## Links
 

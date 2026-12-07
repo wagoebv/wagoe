@@ -201,9 +201,7 @@ is what a consumer replaying after a restart wants — and `{:since t}` is
 publisher created it, not when the broker received it. A consumer saves the
 timestamp of the last event it handled and asks for what came after; comparing
 against arrival time would use a different clock, and an inclusive comparison
-would hand back the event it just processed. Both backends agree;
-they did not until BOU-93, where the Redis read returned the oldest n and so
-replayed the start of the stream while omitting everything just missed.
+would hand back the event it just processed. Both backends agree.
 
 Redis **Streams**, not Redis pub/sub. Pub/sub is fire-and-forget: a subscriber
 that is restarting when an event is published never learns it happened, and

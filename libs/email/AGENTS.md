@@ -196,12 +196,11 @@ links sign people in (BOU-1092). An unknown `:provider` falls back to it.
 5. **Gmail** requires a 16-char App Password, not the account password.
 6. **Port ↔ transport security:** 587 → `:tls? true`; 465 → `:ssl? true`
    (`:tls? false`); 25 → both false. `create-smtp-sender` defaults `:tls? true`.
-7. **HTML body:** put the HTML beside the text as `:html-body` (BOU-???);
+7. **HTML body:** put the HTML beside the text as `:html-body`;
    `email->outbound` passes it on and the external MIME builder sends both as
    `multipart/alternative`. Keep `:body`: clients that show no HTML read it.
 8. **Attachments are supported** (BOU-150): put an `:attachments` vector on the
    `Email`; `email->outbound` passes it through to the external MIME builder.
-   (Earlier docs claiming "no attachment support" are stale.)
 9. **`LoggingEmailSender` holds a `defonce` atom** — a shell-layer dev sink,
    intentionally outside FC/IS core-purity rules.
 

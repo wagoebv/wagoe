@@ -74,8 +74,7 @@ stdio MCP puts JSON-RPC on stdout, so anything else written there breaks the
 client. This library ships a `logback.xml` targeting stderr — and that is not
 enough, because the server does not control the classpath it runs on.
 
-Measured from the monorepo root with the previously documented `-Sdeps`
-command: **88 lines of logback output before the first JSON-RPC response**.
+Measured from the monorepo root with an `-Sdeps` command: **88 lines of logback output before the first JSON-RPC response**.
 `-Sdeps` merges with the repository's `deps.edn`, which puts `resources/` on
 the classpath, and that `logback.xml`'s console appender targets stdout. Two
 `logback.xml` files also warn, and a warning makes logback dump its whole

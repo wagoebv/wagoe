@@ -166,10 +166,10 @@ clojure -M:clj-kondo --lint libs/i18n/src libs/i18n/test
 `:catalogue-paths` (a vector) merges several catalogues, later paths winning. The component exposes
 `{:catalogue cat :default-locale :en :catalogue-paths [...] :dev? bool}`.
 
-**Wiring it into the HTTP pipeline (BOU-131).** The middleware is now built by
-this module as `:wagoe/i18n-http-middleware` and injected into
-`:wagoe/http-handler` as `:i18n-middleware` — the shape BOU-200 established for
-tenant. Platform no longer requires `wagoe.i18n.shell.middleware`, so an app
+**Wiring it into the HTTP pipeline.** This module builds the middleware as
+`:wagoe/i18n-http-middleware`, injected into `:wagoe/http-handler` as
+`:i18n-middleware` (the same shape as tenant). Platform does not require
+`wagoe.i18n.shell.middleware`, so an app
 that translates nothing need not ship this library:
 
 ```clojure

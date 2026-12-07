@@ -291,7 +291,7 @@ sets on `:wagoe/db-context`, as `migrate up` does for public.
 ### `wrap-tenant-membership` (from `membership_middleware`)
 
 Enriches the Ring request with `:tenant-membership` for the current user+tenant pair.
-Must run **after** both `wrap-tenant-resolution` (platform) and user authentication middleware.
+Must run **after** both `wrap-tenant-resolution` (`wagoe.tenant.shell.tenant-middleware`) and user authentication middleware.
 
 ```clojure
 (require '[wagoe.tenant.shell.membership-middleware :refer [wrap-tenant-membership]])

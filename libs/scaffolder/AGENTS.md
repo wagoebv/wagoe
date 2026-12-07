@@ -83,10 +83,6 @@ Wagoe CLI:
 wagoe new my-app
 ```
 
-`bb scaffold new` was removed in BOU-259: it generated projects from its own
-copy of the templates, which had drifted until the result carried no
-`com.wagoe` dependencies and no entry point. Supersedes ADR-002.
-
 ### `entity` — Add an Entity to an Existing Module
 
 ```bash

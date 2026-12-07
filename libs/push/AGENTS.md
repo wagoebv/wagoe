@@ -28,8 +28,8 @@ Multi-platform push notification delivery for FCM (Firebase), APNs (Apple) and W
 
 Eight, under `resources/wagoe/push/migrations/`, revealed to the runner by
 `resources/wagoe/migration-paths/push.edn`. Without that manifest the directory is never read —
-`bb migrate up` reports nothing pending and the first query fails on a missing table, which
-is how push shipped until BOU-423. `libs/tools/test/.../migration_manifests_test.clj` fails
+`bb migrate up` reports nothing pending and the first query fails on a missing table.
+`libs/tools/test/.../migration_manifests_test.clj` fails
 when a library adds migrations and forgets the manifest.
 
 ## Protocol: IPushService
@@ -156,8 +156,8 @@ store implements it, with the tenant of the device sent to, and fall back to `ma
 `defpush` registers into a global `defonce` atom. Use `clear-registry!` in tests to reset state.
 
 **Linting:** the macro binds a var clj-kondo cannot see from a published jar,
-so the bound name reads as an unresolved symbol. From 1.0.0-rc-4,
-`wagoe-push` ships a clj-kondo export carrying the rule (BOU-503) — but an
+so the bound name reads as an unresolved symbol. `wagoe-push` ships a
+clj-kondo export carrying the rule (BOU-503) — but an
 export applies only once copied into `.clj-kondo/imports/`. clj-kondo does not
 read exports during an ordinary lint, and `bb check` passes source paths rather
 than the classpath. Import them once, and again after changing dependencies:
@@ -166,7 +166,7 @@ than the classpath. Import them once, and again after changing dependencies:
 bb lint:imports     # writes .clj-kondo/imports/ — commit it
 ```
 
-Before rc-4, or if you would rather not commit the imports, keep the rule local:
+If you would rather not commit the imports, keep the rule local:
 
 ```clojure
 {:lint-as {wagoe.push.shell.registry/defpush clojure.core/def}}
