@@ -323,15 +323,15 @@
    [:sortable "Whether the list sorts on this field"]
    [:filterable "false: left out of the filter, for a field the search box covers"]
    [:primary-key "true: this field is the record's key"]
-   [:default-value "Value a new record starts with"]
+   [:default-value "The column has a database default: the field is not required, and an empty value is left to the database"]
    [:options "[[value label] ...] for an :enum field"]
    [:min "Smallest number, or shortest string"]
    [:max "Largest number, or longest string"]
    [:pattern "Regex the value must match"]
    [:help-text "One line under the input in the form"]
    [:placeholder "Text in the empty input"]
-   [:width "Column weight in the list, wider when higher; defaults by type"]
-   [:rows "Height of a textarea in lines (default 4)"]
+   [:width "Column weight in the list, wider when higher; defaults by display role, then type"]
+   [:rows "Height of a textarea in lines (default 4; 8 for :markdown)"]
    [:editor-script "URL of the app's script that turns a :markdown textarea into an editor" :string]
    [:display "Display role in the list, when the name rule misfires (ADR-040)" DisplayRole]
    [:tones "Enum value -> tone of its badge" [:map-of :keyword (into [:enum] (sort display/tones))]]
@@ -339,7 +339,7 @@
    [:urgency "Date colouring: past is danger, within :warn-days a warning; :until {field [values]} stops it"
     [:or :boolean
      [:map {:closed true}
-      [:warn-days {:optional true :description "Days ahead that count as soon"} [:int {:min 0}]]
+      [:warn-days {:optional true :description "Days ahead that count as soon (default 7)"} [:int {:min 0}]]
       [:until {:optional true :description "Field -> values that end the urgency, such as {:status [:paid]}"}
        [:map-of :keyword [:sequential :any]]]]]]
    [:total "true: the list shows this field's total for the page" :boolean]
@@ -369,17 +369,17 @@
    [:label-singular "One record, in buttons and toasts (default: :label made singular by English rules)"]
    [:description "One line under the heading of the list"]
    [:icon "Sidebar icon name"]
-   [:sidebar-hidden "true: left out of the sidebar, still reachable by URL"]
+   [:sidebar-hidden "true: left out of the sidebar, still reachable by URL (default: true for a join table)"]
    [:table-name "Table, when it differs from the entity key"]
-   [:primary-key "Key column (default :id)"]
+   [:primary-key "Key column (default: the table's primary key, else :id)"]
    [:list-fields "Columns of the list, in order (default: every shown field)"]
-   [:detail-fields "Fields of the record view, in order (default: every shown field)"]
+   [:detail-fields "Fields of the drawer, in order (default: every shown field)"]
    [:search-fields "Fields the search box searches"]
    [:editable-fields "Fields the form edits (default: every field not read-only)"]
    [:hide-fields "Fields never shown, such as a password hash; not required on create"]
    [:readonly-fields "Fields shown but never edited"]
-   [:field-order "Order of the record view; fields not named follow in column order"]
-   [:default-sort "Field the list sorts on (default :id)"]
+   [:field-order "Order of the form, the drawer and the record summary; fields not named keep their order after these"]
+   [:default-sort "Field the list sorts on (default: the primary key)"]
    [:default-sort-dir ":asc (default) or :desc"]
    [:soft-delete "true: delete sets deleted_at; the record stays"]
    [:create-redirect-url "Where New goes, for an entity another page creates"]
@@ -393,14 +393,14 @@
    [:module "Sidebar group the entity sits in" [:or :keyword :string]]
    [:join-table "true: a join table whatever its keys and columns; false: never one" :boolean]
    [:fields "Per field: what the columns don't say" [:map-of :keyword FieldOverride]]
-   [:field-groups "Sections of the form and record view, in order; fields in none go under Other"
+   [:field-groups "Sections of the edit page, in order; fields in none go under Other"
     [:sequential (closed-map [:id "Group id"]
                              [:label "Section heading; a string or a [:t key] marker"]
                              [:fields "Fields in the section, in order"])]]
-   [:has-many "Child records shown on the record view" [:sequential HasManyEntry]]
+   [:has-many "Child records shown on the edit page" [:sequential HasManyEntry]]
    [:parent-context "On a child entity: the parent's fields shown above its record"
     (closed-map [:label "Heading"] [:fields "Parent fields shown"])]
-   [:permissions "What the admin may do here beyond the user's permissions"
+   [:permissions "Limits on top of the user's permissions"
     (closed-map [:create "false: no New button and create refused, for an entity another module creates"]
                 [:create-hint "Text where New would be, naming where these are created"]
                 [:delete ":platform-admin: only a platform admin deletes" [:enum :platform-admin]])]

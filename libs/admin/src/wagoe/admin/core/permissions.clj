@@ -382,7 +382,6 @@
    (can-bulk-delete-entity? user entity-name nil))
   ([user entity-name entity-config]
    ; Week 1: Same as single delete
-   ; Week 2+: Check entity-config :permissions :bulk-delete
    (can-delete-entity? user entity-name entity-config)))
 
 ;; =============================================================================
