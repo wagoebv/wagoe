@@ -382,6 +382,11 @@
   [request k params]
   (i18n/resolve-markers [:t k (or params {})] (t-fn request)))
 
+(defn localize
+  "`x` with each [:t ...] marker in it translated for `request`."
+  [request x]
+  (i18n/resolve-markers x (t-fn request)))
+
 (defn refusal?
   "Whether `e` is a write refused by a rule: a :conflict, shown to the user
    rather than raised."
@@ -987,6 +992,97 @@
                   :when (and (:editable rel) (:min rel)
                              (ports/validate-entity-exists schema-provider (:entity rel)))]
               [(:entity rel) (ports/get-entity-config schema-provider (:entity rel))]))))
+
+;; =============================================================================
+;; Child rows a parent is created with (BOU-570)
+;; =============================================================================
+
+(defn- parse-child-row
+  "A filled child row as [data errors]: read with the child's config, and
+   validated as a new child whose foreign key the parent will set. Only the
+   row's own fields are read."
+  [admin-service rel zones index raw]
+  (let [entity  (:entity rel)
+        raw     (select-keys raw (map name (:fields rel)))
+        offsets (into {} (keep (fn [f]
+                                 (when-let [o (get (:offsets zones) (keyword (forms/child-param entity index f)))]
+                                   [(keyword f) o])))
+                      (keys raw))
+        [data parse-errors] (parse-form-params-checked raw (:entity-config rel) (assoc zones :offsets offsets))
+        result  (ports/validate-entity-data admin-service entity (assoc data (:fk rel) (random-uuid)))]
+    [data (merge (:errors result) parse-errors)]))
+
+(defn- pad-rows
+  "`rows`, with blank ones added up to `n`, so a form refused for too few
+   rows still has them to fill in."
+  [rows n]
+  (let [used (set (map first rows))
+        free (remove used (map str (range)))]
+    (into (vec rows) (map (fn [i] [i {}]) (take (- n (count rows)) free)))))
+
+(defn- parse-section
+  "One has-many's submitted rows, parsed. Two rows under one index are
+   refused on that row: merged, they would save a row nobody typed."
+  [admin-service rel child-params zones]
+  (let [filled (set (map first (forms/filled-rows rel child-params)))
+        parsed (vec (for [[index raw] (get child-params (:entity rel))]
+                      (cond
+                        (forms/duplicate-row? rel raw)
+                        {:index index :data {} :filled? true
+                         :errors {(first (:fields rel)) [[:t :admin/child-row-duplicate]]}}
+
+                        (filled index)
+                        (let [[data errors] (parse-child-row admin-service rel zones index raw)]
+                          {:index index :data data :errors errors :filled? true})
+
+                        :else {:index index :data {}})))]
+    {:rows           (map (juxt :index :data) parsed)
+     :row-errors     (into {} (keep #(when (seq (:errors %)) [(:index %) (:errors %)])) parsed)
+     :filled-indexes (mapv :index (filter :filled? parsed))
+     :children       (mapv :data (filter :filled? parsed))}))
+
+(defn parse-nested
+  "The child rows submitted for `rels`: {:sections (for the form) :children
+   (for the service) :valid? bool}. A blank row is left out, not refused.
+   Past `forms/max-child-rows` nothing is parsed, and none is shown again."
+  [admin-service rels child-params zones]
+  (let [too-few  (forms/too-few rels child-params)
+        too-many (forms/too-many rels child-params)
+        sections (vec (for [rel rels
+                            :let [many    (get too-many (:entity rel))
+                                  section (if many
+                                            {:rows [] :row-errors {} :filled-indexes [] :children []}
+                                            (parse-section admin-service rel child-params zones))]]
+                        (-> section
+                            (update :rows pad-rows (:min rel))
+                            (assoc :rel rel
+                                   :too-few (when-not many (get too-few (:entity rel)))
+                                   :too-many many))))]
+    {:sections sections
+     :children (into {} (map (juxt (comp :entity :rel) :children)) sections)
+     :valid?   (every? #(and (empty? (:row-errors %)) (nil? (:too-few %)) (nil? (:too-many %)))
+                       sections)}))
+
+(defn nested-refusal
+  "`nested` with a refusal from the service put where the form shows it: a
+   row the database refused, or a has-many given too few rows."
+  [nested e]
+  (let [{:keys [child too-few too-many]} (ex-data e)
+        ;; A child's key over several columns: those fields on its row (BOU-712).
+        errors (or (:errors (ex-data e)) (conflict-errors e))]
+    (update nested :sections
+            (fn [sections]
+              (mapv (fn [{:keys [rel filled-indexes] :as section}]
+                      (cond-> section
+                        (= (:entity child) (:entity rel))
+                        (assoc-in [:row-errors (get filled-indexes (:index child))] errors)
+
+                        (get too-few (:entity rel))
+                        (assoc :too-few (get too-few (:entity rel)))
+
+                        (get too-many (:entity rel))
+                        (assoc :too-many (get too-many (:entity rel)))))
+                    sections)))))
 
 (defn with-workflow-states
   "`records`, each with `:admin/workflow` {:instance-id :state} when it has a

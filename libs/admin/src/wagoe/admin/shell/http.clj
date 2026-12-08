@@ -12,10 +12,12 @@
    - Create and update handlers with validation
    - Delete and bulk delete operations
    - HTMX fragment handlers for dynamic updates
+   - The same actions as JSON under /api/v1/admin (`api-routes`)
 
    All routes require authentication. Who may do what is
    `wagoe.admin.core.permissions`."
   (:require
+   [wagoe.admin.shell.http.handlers.api :as api]
    [wagoe.admin.shell.http.handlers.crud :as crud]
    [wagoe.admin.shell.http.handlers.delete :as delete]
    [wagoe.admin.shell.http.handlers.detail :as detail]
@@ -44,6 +46,37 @@
     user
     (permissions/with-access user ((:access config) user))))
 
+(defn- request-scoped
+  "{:auth middleware :h ctor->handler}, shared by the web routes and the API so
+   both decide who may do what alike. `h` builds a handler on the service
+   scoped to the request, or answers 403."
+  [admin-service schema-provider config user-service]
+  (let [;; Reuse existing auth middleware from user module
+        auth-middleware (user-middleware/flexible-authentication-middleware user-service)
+        ;; Under :report and :enforce the user carries their rights. A request
+        ;; gets the service scoped to them under :enforce (ADR-041 §6) and to
+        ;; the tenant they are bound to (BOU-954); else the handlers built once.
+        access          (:access config)]
+    ;; The admin role a request is decided by is the one held where it
+    ;; runs, not the caller's home tenant's (BOU-1020)
+    {:auth (fn [handler]
+             (auth-middleware
+              (fn [request]
+                (let [here (update request :user permissions/here (core-access/tenant-admin? request))]
+                  (handler (cond-> here
+                             access (update :user (partial with-access config))))))))
+     :h    (fn [ctor]
+             (let [plain (ctor admin-service schema-provider config)]
+               (fn [request]
+                 (let [svc (scoped-service/for-request admin-service schema-provider request)]
+                   (cond
+                     (nil? svc)                     (core-access/forbidden-response
+                                                     "Tenant membership required" request
+                                                     (core-access/correlation-id request (str (random-uuid))))
+                     (identical? svc admin-service) (plain request)
+                     :else                          ((ctor svc (scoped-service/schema-for-request schema-provider request) config)
+                                                     request))))))}))
+
 (defn web-routes
   "The admin interface's web routes, as Reitit data.
 
@@ -51,32 +84,7 @@
    All routes require authentication; the handlers check permissions.
    Routes use flexible-authentication-middleware for session or token auth."
   [admin-service schema-provider config user-service]
-  (let [;; Reuse existing auth middleware from user module
-        auth-middleware (user-middleware/flexible-authentication-middleware user-service)
-        ;; Under :report and :enforce the user carries their rights. A request
-        ;; gets the service scoped to them under :enforce (ADR-041 §6) and to
-        ;; the tenant they are bound to (BOU-954); else the handlers built once.
-        access          (:access config)
-        ;; The admin role a request is decided by is the one held where it
-        ;; runs, not the caller's home tenant's (BOU-1020)
-        auth-middleware (fn [handler]
-                          (auth-middleware
-                           (fn [request]
-                             (let [here (update request :user permissions/here (core-access/tenant-admin? request))]
-                               (handler (cond-> here
-                                          access (update :user (partial with-access config))))))))
-        h               (fn [ctor]
-                          (let [plain (ctor admin-service schema-provider config)]
-                            (fn [request]
-                              (let [svc (scoped-service/for-request admin-service schema-provider request)]
-                                (cond
-                                  (nil? svc)                     (core-access/forbidden-response
-                                                                  "Tenant membership required" request
-                                                                  (core-access/correlation-id request (str (random-uuid))))
-                                  (identical? svc admin-service) (plain request)
-                                  :else                          ((ctor svc (scoped-service/schema-for-request schema-provider request) config)
-                                                                  request))))))]
-
+  (let [{auth-middleware :auth h :h} (request-scoped admin-service schema-provider config user-service)]
     [["/"
       {:middleware [auth-middleware]
        :get {:handler (h #(list-handlers/admin-home-handler %1 %2 %3 user-service))
@@ -156,6 +164,124 @@
        :delete {:handler (h delete/delete-entity-handler)
                 :summary "Delete entity"}}]]))
 
+(defn- path-params
+  "OpenAPI declarations of the path parameters `names`."
+  [& names]
+  {:openapi {:parameters (mapv (fn [n] {:name n :in "path" :required true :schema {:type "string"}}) names)}})
+
+(defn- query-params
+  "OpenAPI declarations of optional query parameters, [name type description]."
+  [& params]
+  {:openapi {:parameters (mapv (fn [[n t d]] {:name n :in "query" :required false :schema {:type t} :description d})
+                               params)}})
+
+(def ^:private json-object
+  "An OpenAPI request body of one JSON object."
+  {:openapi {:requestBody {:required true :content {"application/json" {:schema {:type "object"}}}}}})
+
+(defn- api-doc
+  "Route data for one API method: handler, summary, tags and responses, and
+   `more` such as parameters or a request body."
+  [handler summary responses & more]
+  (apply merge-with merge {:handler handler :summary summary :tags ["admin"] :responses responses} more))
+
+(def ^:private refusals
+  {401 {:description "Not signed in"}
+   403 {:description "Not allowed, by the same permissions as the admin UI"}
+   404 {:description "Unknown entity or record"}})
+
+(def ^:private write-refusals
+  (merge refusals
+         {400 {:description "The body is not a JSON object, or ids not a list"}
+          409 {:description "A rule refused the write; error.message says why"}
+          422 {:description "Field errors under error.details.errors, child rows under error.details.children"}}))
+
+(defn api-routes
+  "The admin's JSON API, as Reitit data, mounted under /api/v1: each UI action
+   on the same ports, scoping and permission checks as `web-routes`."
+  [admin-service schema-provider config user-service]
+  (let [{auth :auth h :h} (request-scoped admin-service schema-provider config user-service)
+        entity            (path-params "entity")
+        record            (path-params "entity" "id")
+        ok                #(merge refusals {200 {:description %}})]
+    [["/admin/entities"
+      {:middleware [auth]
+       :get (api-doc (h api/entities-handler) "Admin entities the user may view"
+                     (ok "{entities: [{name, label, singularLabel}]}"))}]
+
+     ["/admin/:entity/config"
+      (merge entity
+             {:middleware [auth]
+              :get (api-doc (h api/config-handler) "How to render an admin entity, and what the user may do with it"
+                            (ok "Fields, field lists, groups, relations and permissions"))})]
+
+     ["/admin/:entity/options/:field"
+      (merge (path-params "entity" "field")
+             {:middleware [auth]
+              :get (api-doc (h api/field-options-handler) "Values a foreign key, many-to-many or timezone field offers"
+                            (ok "{options: [{id, label}]}")
+                            (query-params ["q" "string" "Text the label contains"]))})]
+
+     ["/admin/:entity/bulk-delete"
+      (merge entity
+             {:middleware [auth]
+              :post (api-doc (h api/bulk-delete-handler) "Delete admin records by id; body {ids: [...]}, at most the max page size"
+                             (merge write-refusals {200 {:description "{successCount, failedCount}"}})
+                             json-object)})]
+
+     ["/admin/:entity/actions"
+      (merge entity
+             {:middleware [auth]
+              :get (api-doc (h api/actions-handler) "Custom actions of an admin entity"
+                            (ok "{actions: [...]}"))})]
+
+     ["/admin/:entity/actions/:action"
+      (merge (path-params "entity" "action")
+             {:middleware [auth]
+              :post (api-doc (h api/execute-action-handler) "Run a custom action; body {ids: [...], data: {...}}"
+                             (merge write-refusals {200 {:description "The action's result"}})
+                             json-object)})]
+
+     ["/admin/:entity/:id/related/:relationship"
+      (merge (path-params "entity" "id" "relationship")
+             {:middleware [auth]
+              :get (api-doc (h api/related-handler) "Records of a has-many, named by its entity"
+                            (ok "{records: [...]}")
+                            (query-params ["limit" "integer" "At most this many, up to the max page size"]))})]
+
+     ["/admin/:entity"
+      (merge entity
+             {:middleware [auth]
+              :get  (api-doc (h api/list-handler)
+                             (str "List admin records. Filter as the UI does: filters[<field>][op]=<op> with"
+                                  " filters[<field>][value]=..., or <field>=<value> for equality")
+                             (ok "{records, totalCount, page, pageSize, totalPages, sort, sortDir}")
+                             (query-params ["page" "integer" "Page number, from 1"]
+                                           ["pageSize" "integer" "Records per page"]
+                                           ["limit" "integer" "Records to read, instead of a page"]
+                                           ["offset" "integer" "Records to skip, with limit"]
+                                           ["sort" "string" "Field to sort by"]
+                                           ["sortDir" "string" "asc or desc"]
+                                           ["search" "string" "Text searched in the search fields"]))
+              :post (api-doc (h api/create-handler)
+                             "Create an admin record; children: {childEntity: [rows]} for a has-many with a :min"
+                             (merge write-refusals {201 {:description "The record"}
+                                                    500 {:description "The entity's admin config cannot create a record"}})
+                             json-object)})]
+
+     ["/admin/:entity/:id"
+      (let [update-doc (api-doc (h api/update-handler) "Change the fields sent; the others stay"
+                                (merge write-refusals {200 {:description "The record"}})
+                                json-object)]
+        (merge record
+               {:middleware [auth]
+                :get    (api-doc (h api/get-handler) "One admin record" (ok "The record"))
+                :patch  update-doc
+                :put    update-doc
+                :delete (api-doc (h api/delete-handler) "Delete an admin record"
+                                 (merge refusals {204 {:description "Deleted"}
+                                                  409 {:description "A rule keeps the record"}}))}))]]))
+
 (defn- nav-contribution
   "The admin's sidebar items, from each entity's resolved config, or its own
    config when that cannot be resolved (its table is missing). Only :allowlist
@@ -186,12 +312,10 @@
   (mapv (fn [[path data]] [path (assoc data :authorization :self)]) routes))
 
 (defn admin-routes
-  "Admin's contribution to the application's route table.
-
-   Web routes only — the admin UI is server-rendered HTML, and there is no
-   JSON API for it yet."
+  "Admin's contribution to the application's route table: the server-rendered
+   UI under /web/admin and its JSON API under /api/v1/admin."
   [admin-service schema-provider config user-service]
-  {:api []  ; Week 2+: JSON API endpoints
+  {:api (handler-checks (api-routes admin-service schema-provider config user-service))
    :web (handler-checks (web-routes admin-service schema-provider config user-service))
    :static []  ; Week 2+: Admin-specific static assets
 

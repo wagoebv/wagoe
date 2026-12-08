@@ -204,9 +204,11 @@
         pk-query      {:select [:kcu.column_name]
                        :from   [[:information_schema.table_constraints :tc]]
                        :join   [[:information_schema.key_column_usage :kcu]
+                                ;; By table too: MySQL names every primary key PRIMARY
                                 [:and
                                  [:= :tc.constraint_name :kcu.constraint_name]
-                                 [:= :tc.table_schema :kcu.table_schema]]]
+                                 [:= :tc.table_schema :kcu.table_schema]
+                                 [:= :tc.table_name :kcu.table_name]]]
                        :where  [:and
                                 (in-schema schema :tc.table_schema table-str)
                                 [:= :tc.table_name table-str]
