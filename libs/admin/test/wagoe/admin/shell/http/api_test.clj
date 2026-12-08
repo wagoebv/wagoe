@@ -332,7 +332,7 @@
 (deftest ^:integration actions
   (testing "none when the service runs none"
     (is (= [] (get-in (call admin :get "/admin/api-customers/actions") [:body :actions])))
-    (is (= 404 (:status (call admin :post "/admin/api-customers/actions/touch" :body {:ids []})))))
+    (is (= 404 (:status (call admin :post "/admin/api-customers/actions/touch" :body {:ids [(str (random-uuid))]})))))
   (testing "a service's actions, listed and run"
     (let [with-actions (app settings (->ActionService *svc*))
           id (customer!)]
@@ -538,7 +538,9 @@
     (is (every? (comp string? :label) (get-in (call admin :get "/admin/api-customers/actions" :via with-actions) [:body :actions])))
     (is (= 403 (:status (call admin :post "/admin/api-customers/actions/guarded" :via with-actions :body {:ids [id]}))))
     (is (= 400 (:status (call admin :post "/admin/api-customers/actions/touch" :via with-actions :body {:ids [id] :data [1]}))))
-    (is (= 400 (:status (call admin :post "/admin/api-customers/actions/touch" :via with-actions :body {:ids id}))))))
+    (is (= 400 (:status (call admin :post "/admin/api-customers/actions/touch" :via with-actions :body {:ids id}))))
+    (is (= 400 (:status (call admin :post "/admin/api-customers/actions/touch" :via with-actions :body {:ids []})))
+        "an action names the records it acts on")))
 
 (deftest ^:integration ^:security scoped-callers-run-actions-only-on-their-records
   (let [svc (->ActionService *svc*)

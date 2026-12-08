@@ -7,6 +7,7 @@
    exactly what the form accepts."
   (:require
    [clojure.string :as str]
+   [clojure.tools.logging :as log]
    [wagoe.admin.core.forms :as forms]
    [wagoe.admin.core.permissions :as permissions]
    [wagoe.admin.core.schema-introspection :as introspection]
@@ -202,9 +203,15 @@
   [admin-service entity-name cfg record]
   (if (and record (seq (:many-to-many cfg)) (satisfies? ports/ILinks admin-service))
     (let [id (get record (:primary-key cfg :id))]
+      ;; One unreadable relation leaves its key off, as the UI's form does
       (reduce (fn [r {k :key}]
-                (assoc r k (mapv :id (:items (get (ports/linked-records admin-service entity-name k [id] {})
-                                                  (str id))))))
+                (try
+                  (assoc r k (mapv :id (:items (get (ports/linked-records admin-service entity-name k [id] {})
+                                                    (str id)))))
+                  (catch Exception e
+                    (log/warn e "admin API: many-to-many left off: linked records unreadable"
+                              {:entity entity-name :relation k})
+                    r)))
               record
               (:many-to-many cfg)))
     record))
@@ -486,6 +493,9 @@
           data   (:data body {})]
       (when-not (map? data)
         (throw (ex-info "data must be a JSON object" {:type :invalid-request})))
+      ;; An action acts on the records it names; none would leave them unchecked
+      (when (empty? ids)
+        (throw (ex-info "ids must name at least one record" {:type :invalid-request})))
       (when-not (satisfies? ports/IActionExecutor admin-service)
         (throw (ex-info "Unknown action" {:type :not-found :action action})))
       (try
