@@ -171,6 +171,7 @@
   (println "  :wagoe/admin :entities. Its shape is checked at boot; its meaning by:")
   (println)
   (println "  bb check:admin [profile]                              # Lint against a migrated H2")
+  (println "  bb admin:explain <entity> [profile]                   # Effective config, and where each field's type, label and options come from")
   (println)
   (println (cyan "Rules (FAIL fails the check; warn becomes FAIL with BOU-904):"))
   (doseq [{:keys [id doc]} [{:id "ADM-001" :doc "A secret column not in :hide-fields, or a hidden one listed or searched"}

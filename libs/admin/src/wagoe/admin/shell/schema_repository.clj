@@ -42,6 +42,14 @@
         (log/warn e "admin: Malli schema ignored for form constraints" {:entity entity-name})
         nil))))
 
+(defn schema-field-config
+  "Per field, what `malli-schema` tells the admin: enum options, and the
+   bounds, pattern and widget its form attributes imply."
+  [entity-name malli-schema]
+  (merge-with merge
+              (malli-constraints entity-name malli-schema)
+              (introspection/extract-enum-fields-from-malli-schema malli-schema)))
+
 (defn- unique-keys
   "The unique keys of `table-name` as sets of fields, which tell a join table
    (`introspection/join-keys`). None when the database cannot say: the table
@@ -102,9 +110,7 @@
         ;; Enrich auto-detected fields from the Malli schema: enum options, and
         ;; the bounds, pattern and widget its form attributes imply
         malli-schema (get malli-schemas entity-name)
-        malli-overrides (merge-with merge
-                                    (malli-constraints entity-name malli-schema)
-                                    (introspection/extract-enum-fields-from-malli-schema malli-schema))
+        malli-overrides (schema-field-config entity-name malli-schema)
         enriched-auto-config (if (seq malli-overrides)
                                (update auto-config :fields
                                        (fn [fields]

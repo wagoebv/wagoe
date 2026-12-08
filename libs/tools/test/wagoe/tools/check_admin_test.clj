@@ -13,3 +13,7 @@
   ;; The generated deps.edn names wagoe-admin in a comment as well
   (is (true? (sut/admin-dependency? "{:deps {com.wagoe/wagoe-admin {:mvn/version \"1\"}}}")))
   (is (false? (sut/admin-dependency? ";; arrived through wagoe-admin\n{:deps {com.wagoe/wagoe-user {:mvn/version \"1\"}}}"))))
+
+(deftest ^:unit admin-explain-runs-its-own-namespace-with-the-entity
+  (is (= ["clojure" "-J-Dlogback.configurationFile=/tmp/l.xml" "-M:db" "-m" "wagoe.admin.shell.explain" "users" "test"]
+         (sut/command true "/tmp/l.xml" "wagoe.admin.shell.explain" ["users" "test"]))))

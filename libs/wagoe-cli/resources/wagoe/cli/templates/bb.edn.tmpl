@@ -57,6 +57,8 @@
                      :task (check/lint)}
   check:admin       {:doc "Lint the admin's entity configs (bb check:admin [profile])"
                      :task (apply check-admin/-main *command-line-args*)}
+  admin:explain     {:doc "An admin entity's effective config, and where each field's type, label and options come from (bb admin:explain <entity> [profile])"
+                     :task (apply check-admin/explain *command-line-args*)}
   check:fcis        {:doc "FC/IS boundary enforcement"
                      :task (check-fcis/-main)}
   check:placeholder-tests {:doc "Detect placeholder (is true) assertions in test files"

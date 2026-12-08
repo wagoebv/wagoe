@@ -108,6 +108,9 @@ and more (`bb guide admin` lists the `ADM-` rules). The rules are data in
 skips a rule with `^{:wagoe/lint-ignore {:ADM-005 "reason"}}` on its config.
 ADM-009 to ADM-012 only warn until BOU-904 gives them a fix; ADM-009 compares
 with the schemas `.wagoe/check-admin.edn` names under `:schemas`.
+`bb admin:explain <entity>` (`wagoe.admin.shell.explain`) prints an entity's
+effective config and, per field, whether its type, label, widget and options
+come from the config, the schema or the table.
 
 ## Common Configuration Gotchas
 
