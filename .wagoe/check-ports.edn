@@ -71,7 +71,7 @@
          external exposing a constructor through its ports — worth doing, not
          urgent."}]
 
- ;; Rule 4 (BOU-885): what an admin HTTP handler may require beyond ports, core
+ ;; Rule 4 (BOU-885): what an HTTP handler may require beyond ports, core
  ;; and its own shell.http glue. Each entry is something a second client of the
  ;; ports (the JSON API) needs as well.
  :allow-handler-require
