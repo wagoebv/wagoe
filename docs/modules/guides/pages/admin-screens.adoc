@@ -12,6 +12,7 @@ xref:libraries:admin-config-reference.adoc[config reference].
 ;; config.edn
 :wagoe/admin
 {:enabled?         true
+ ...
  :entity-discovery {:mode :allowlist :allowlist #{:users :tenants}}
  :entities         #merge [#include "admin/users.edn"
                            #include "admin/tenants.edn"]}
@@ -55,6 +56,7 @@ Two commands help while you write one:
                       [:deleted   [:t :admin.tenants/status-deleted]]]
             :filterable true}
    ...}
+  ...
   :field-groups
   [{:id :identity :label [:t :admin.tenants/group-identity] :fields [:slug :name]}
    {:id :state    :label [:t :admin.tenants/group-state]    :fields [:status :schema-name]}
@@ -81,10 +83,9 @@ reader's.
 schema, so it cannot change after the tenant exists.
 
 `:permissions`:: `{:create false}` takes away the *New* button and refuses a
-create. The tenant service derives the schema name and provisions the schema,
-which a plain insert would skip, so tenants are made through its API;
-`:create-hint` tells the administrator where. `:delete :platform-admin` lets
-only a platform admin delete one.
+create, because the tenant service must provision each tenant's schema;
+`:create-hint` names its API on the refusal page, and `:delete :platform-admin`
+lets only a platform admin delete a tenant.
 
 `:platform-fields`:: Fields only a platform admin writes: a tenant's status and
 limits. A tenant's own admin sees them read-only.
@@ -98,10 +99,10 @@ enum with three values, that it belongs in the filter.
 
 == The hard case: users
 
-A user lives in two tables. `auth_users` holds what signing in needs: the email,
-the password hash, whether the account is active, MFA. `users` holds the
-profile: name, role, preferences. The admin shows one record, and every special
-key in `admin/users.edn` follows from that split.
+Users belong to the user module, which stores each user over two tables:
+`auth_users` holds what signing in needs (the email, the password hash, whether
+the account is active, MFA), and `users` holds the profile. Every special key
+in `admin/users.edn` says how the admin should work with that module.
 
 [source,clojure]
 ----
@@ -134,35 +135,36 @@ key in `admin/users.edn` follows from that split.
 
 image::admin/user-edit.png[A user's edit page: identity, access, preferences and notifications sections, with the user module's Sessions and Rights tabs]
 
-`:query-overrides`:: Reading one user takes a join. `:from`, `:join` and
-`:select` are the query; `:field-aliases` tells search, filter and sort which
-table each field lives in; `:soft-delete-table` is the table whose
-`deleted_at` a delete sets.
+`:query-overrides`:: Reading one user takes a join: `:from`, `:join` and
+`:select` are the query, `:field-aliases` tells search, filter and sort which
+table each field lives in, and `:soft-delete-table` is where a delete sets
+`deleted_at`.
 
-`:split-table-update`:: Saving takes two updates. The email and active flag go
-to `auth_users`, the rest to `users`, in one transaction.
+`:split-table-update`:: Tells the admin that the email and active flag are
+`auth_users` columns; without the `:user` writer, a save updates both tables in
+one transaction.
 
-`:writer :user`:: Saves and deletes go through the user module's service, not
-SQL. It audits them, ends the user's sessions, and refuses to take away your
-own administrator rights or the last administrator's.
+`:writer :user`:: Edits and deletes go through the user module's service, not
+SQL, which audits them, ends the user's sessions when their access changes,
+and refuses to take away your own or the last administrator's rights.
 
 `:create-redirect-url`:: Creating a user needs a password hash and a row in
-both tables, which the user module's own page does. *New* goes there.
+both tables, so *New* goes to the user module's own page.
 
-`:list-url`:: The user module's list filters on groups, roles and permissions,
-so the admin's list redirects there. The edit pages stay the admin's.
+`:list-url`:: An administrator's list redirects to the user module's, which
+filters on groups, roles and permissions; the edit pages stay the admin's.
 
-`:detail-tabs`:: The user module's pages for a user, such as their rights, as
-tabs beside the edit page. The symbol names the var that holds them.
+`:detail-tabs`:: The symbol names the var holding the user module's pages for a
+user, Sessions and Rights, shown as tabs beside the edit page.
 
 `:hide-fields`, `:readonly-fields`:: The secrets stay hidden; the login count,
 last login and tenant are the user module's to write.
 
 `:scope`:: A tenant's admin sees and changes only their tenant's users.
 
-That is seven keys for one cause, and each says how to store a user rather than
-what to show. A later release lets the user module own the entity and its
-storage, so the file shrinks to what the screen looks like.
+Most of these keys describe the user module's storage rather than the screen. A
+later release lets the module own the entity, so the file shrinks to what the
+screen looks like.
 
 == Checking a definition
 
@@ -175,8 +177,9 @@ storage, so the file shrinks to what the screen looks like.
     :label [:t :admin.users/field-role]  (config; database says "Role")
     :widget :select  (derived; database says :text-input)
     :options [[:admin [:t :common/role-admin]] [:user [:t :common/role-user]]]  (config)
+    :required true  (database)
 ----
 
 The options come from the file, and the schema allows only `:admin`: the file
-offers a value the user module would refuse. `bb check:admin` warns about
+still offers the old `:user`, which the user module stores as no role. `bb check:admin` warns about
 `:type` and `:options` that only repeat the schema (ADM-009).
