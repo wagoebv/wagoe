@@ -76,10 +76,10 @@ the rest of the screen; a plain string works too.
 `:list-fields`, `:search-fields`:: The list's columns, and what the search box
 searches.
 
-`:hide-fields`:: Never shown. `deleted_at` is the admin's business, not the
+`:hide-fields`:: Never shown: `deleted_at` is the admin's business, not the
 reader's.
 
-`:readonly-fields`:: Shown, never edited. The slug names the tenant's database
+`:readonly-fields`:: Shown, never edited: the slug names the tenant's database
 schema, so it cannot change after the tenant exists.
 
 `:permissions`:: `{:create false}` takes away the *New* button and refuses a
@@ -87,8 +87,8 @@ create, because the tenant service must provision each tenant's schema;
 `:create-hint` names its API on the refusal page, and `:delete :platform-admin`
 lets only a platform admin delete a tenant.
 
-`:platform-fields`:: Fields only a platform admin writes: a tenant's status and
-limits. A tenant's own admin sees them read-only.
+`:platform-fields`:: A tenant's status and limits, which only a platform admin
+writes and a tenant's own admin sees read-only.
 
 `:scope`:: A tenant's admin sees only the row whose `id` is their tenant.
 
@@ -137,8 +137,8 @@ image::admin/user-edit.png[A user's edit page: identity, access, preferences and
 
 `:query-overrides`:: Reading one user takes a join: `:from`, `:join` and
 `:select` are the query, `:field-aliases` tells search, filter and sort which
-table each field lives in, and `:soft-delete-table` is where a delete sets
-`deleted_at`.
+table each field lives in, and `:soft-delete-table` is where the admin's own
+delete sets `deleted_at`.
 
 `:split-table-update`:: Tells the admin that the email and active flag are
 `auth_users` columns; without the `:user` writer, a save updates both tables in
@@ -181,5 +181,6 @@ screen looks like.
 ----
 
 The options come from the file, and the schema allows only `:admin`: the file
-still offers the old `:user`, which the user module stores as no role. `bb check:admin` warns about
-`:type` and `:options` that only repeat the schema (ADM-009).
+still offers the old `:user`, which the user module stores as no role.
+`bb check:admin` warns about `:type` and `:options` that only repeat the
+schema (ADM-009).
