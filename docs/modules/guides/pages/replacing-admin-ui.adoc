@@ -20,7 +20,7 @@ errors use the platform's error body, with field errors under
 | `/api/v1/admin/:entity/config` | GET | Fields, field lists, groups, relations and the user's permissions
 | `/api/v1/admin/:entity` | GET | A page of records: `page`, `pageSize`, `sort`, `sortDir`, `search`, `filters[field][op]`
 | `/api/v1/admin/:entity` | POST | Create; `children` for a has-many created with the record
-| `/api/v1/admin/:entity/:id` | GET, PATCH, PUT, DELETE | One record; a PATCH changes only the fields sent
+| `/api/v1/admin/:entity/:id` | GET, PATCH, PUT, DELETE | One record; PATCH and PUT change only the fields sent
 | `/api/v1/admin/:entity/bulk-delete` | POST | Delete `{ids}`
 | `/api/v1/admin/:entity/:id/related/:relationship` | GET | A has-many's records
 | `/api/v1/admin/:entity/options/:field` | GET | What a foreign key or timezone field offers
@@ -38,8 +38,9 @@ its writes then need the CSRF token, as the UI's forms send it
 
 == The ports
 
-The handlers of the UI and of the API call only `wagoe.admin.ports` and the
-admin's pure core; `bb check:ports` keeps it so. A frontend on the API calls
+The handlers of the UI and of the API call only the ports, the admin's core
+and its permission guards (`wagoe.admin.shell.permissions`); `bb check:ports`
+keeps it so. A frontend on the API calls
 none of them itself. A Clojure UI of your own, rendered on the server,
 consumes the same ports:
 
@@ -61,13 +62,20 @@ consumes the same ports:
 
 | `ILinks`
 | The records a many-to-many links, by title. Optional.
+
+| `IEntityWriter`
+| Updates and deletes of an entity whose config names it under `:writer`, so another module's rules and audit apply.
 |===
 
 You implement these only to put the admin on another store; a frontend uses
 the ones the admin wires. Calling the ports directly skips the request's
-permissions and scope: take the service from
-`wagoe.admin.shell.scoped-service/for-request`, as the handlers do, and check
-rights with `wagoe.admin.core.permissions`.
+permissions and scope. The handlers take the service from
+`wagoe.admin.shell.scoped-service/for-request` and the schema from
+`schema-for-request`, which keeps platform fields read-only, and check rights
+with `wagoe.admin.core.permissions`. Those decide by the rights the admin's own
+route wrapper puts on the request's user; without them they decide by role,
+as under `:off`. The admin wires that wrapper only on its own routes, so
+under `:enforce` a UI of your own goes through the JSON API.
 
 == Turning the UI off
 

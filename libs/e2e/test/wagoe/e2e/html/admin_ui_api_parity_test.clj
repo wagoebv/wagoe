@@ -59,18 +59,27 @@
                            {:name tenant-name})))
       "the tenant is changed"))
 
+(def ^:private differs-per-run
+  "What two seeds or runs give different values: the admin signs in a
+   different number of times on each path. The notification flags start
+   NULL, which the form's unticked checkboxes save as false and a PATCH
+   leaves (BOU-1153)."
+  [:id :tenantId :createdAt :updatedAt :lastLogin :loginCount
+   :notificationsEmail :notificationsPush :notificationsSms])
+
+(defn- record
+  "Every field of one record, read through the API, less `differs-per-run`."
+  [token path]
+  (let [resp (api token :get path)]
+    (is (= 200 (:status resp)) path)
+    (apply dissoc (:body resp) differs-per-run)))
+
 (defn- state
-  "What the scenario touches, without ids or timestamps, which differ between
-   two seeds: every user and the tenant, read through the API."
+  "Every user of the seed, by email, and the tenant, as whole records."
   [seed token]
-  (let [users  (api token :get "/users?pageSize=50")
-        tenant (api token :get (str "/tenants/" (-> seed :tenant :id)))]
-    (is (= 200 (:status users) (:status tenant)))
-    {:users  (->> (get-in users [:body :records])
-                  (map #(select-keys % [:email :name :role :active]))
-                  (sort-by :email)
-                  vec)
-     :tenant (select-keys (:body tenant) [:slug :name :status])}))
+  {:users  (into {} (for [k [:admin :user]]
+                      [(-> seed k :email) (record token (str "/users/" (-> seed k :id)))]))
+   :tenant (record token (str "/tenants/" (-> seed :tenant :id)))})
 
 (deftest ^:integration ^:e2e ui-and-api-leave-the-same-state
   (testing "The admin scenario leaves the database alike whether run in the UI or on the API"
@@ -81,8 +90,8 @@
                           token (bearer-token seed)]
                       (through-api! seed token)
                       (state seed token))]
-      (is (= {:email "user@acme.test" :name user-name :role "user" :active false}
-             (->> (:users ui-state) (filter #(= "user@acme.test" (:email %))) first))
+      (is (= [user-name false]
+             ((juxt :name :active) (get-in ui-state [:users "user@acme.test"])))
           "the UI run made the change")
       (is (= tenant-name (get-in ui-state [:tenant :name])))
       (is (= ui-state api-state)))))

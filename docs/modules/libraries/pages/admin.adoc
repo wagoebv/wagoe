@@ -155,8 +155,8 @@ an implementation of it until 2.0.
 
 == Your own frontend
 
-The same actions are a JSON API under `/api/v1/admin`, on the same
-permissions and tenant scoping. xref:guides:replacing-admin-ui.adoc[Replacing
+What the admin's pages do is also a JSON API under `/api/v1/admin`, on the
+same permissions and tenant scoping. xref:guides:replacing-admin-ui.adoc[Replacing
 the admin UI] says how to put your own frontend on it, and what you keep and
 lose.
 
