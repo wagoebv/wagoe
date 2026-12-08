@@ -585,3 +585,11 @@
     (is (= tabs (resolved `tabs)))
     (is (= tabs (resolved tabs)))
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"resolves to nothing" (resolved 'no.such/tabs)))))
+
+(deftest ^:unit schema-field-config-reads-bounds-and-enums
+  ;; What the admin takes from a module's Malli schema, as bb admin:explain shows it (BOU-903)
+  (is (= {:name  {:min 1 :max 10}
+          :theme {:type :enum :widget :select :options [[:light "Light"] [:dark "Dark"]]}}
+         (schema-repo/schema-field-config :x [:map [:name [:string {:min 1 :max 10}]]
+                                              [:theme [:enum :light :dark]]])))
+  (is (empty? (schema-repo/schema-field-config :x nil))))

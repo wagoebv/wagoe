@@ -53,15 +53,26 @@
 (defn- column-key [n]
   (keyword (str/replace (text/lower-case (name n)) "_" "-")))
 
+(defn migrated-db
+  "A fresh in-memory H2 with every migration of `enabled-libs`; close it with
+   `factory/close-db-context!`."
+  [enabled-libs]
+  (let [ctx (factory/db-context
+             (factory/h2-config (str "mem:check_admin_" (System/nanoTime) ";DB_CLOSE_DELAY=-1")))]
+    (try
+      (mig/migrate-datasource! (:datasource ctx) enabled-libs)
+      ctx
+      (catch Throwable t
+        (factory/close-db-context! ctx)
+        (throw t)))))
+
 (defn- migrated-columns
   "{table-key {column-key {:type :required?}}} of `tables` on a fresh H2 with
    every migration the classpath holds, kebab-case. A table that does not
    exist is left out."
   [tables enabled-libs]
-  (let [ctx (factory/db-context
-             (factory/h2-config (str "mem:check_admin_" (System/nanoTime) ";DB_CLOSE_DELAY=-1")))]
+  (let [ctx (migrated-db enabled-libs)]
     (try
-      (mig/migrate-datasource! (:datasource ctx) enabled-libs)
       (into {}
             (for [t tables
                   :let [cols (try (db/get-table-info ctx (keyword t)) (catch Exception _ nil))]
@@ -79,16 +90,6 @@
              :when (and (symbol? tabs)
                         (try (requiring-resolve tabs) (catch Exception _ nil)))]
          tabs)))
-
-(defn- schemas
-  "{entity-key malli-form} of the schemas `.wagoe/check-admin.edn` names, as
-   the app hands them to the admin. One that does not resolve to a schema is
-   left out."
-  [names]
-  (into {} (for [[k sym] names
-                 :let [v (try (some-> (requiring-resolve sym) deref m/form) (catch Exception _ nil))]
-                 :when v]
-             [k v])))
 
 (defn- translations
   "{locale #{key}} of the app's i18n catalogues, or nil without i18n."
@@ -108,19 +109,40 @@
      :included     (included-files config-text)
      :entity-files (into {} (for [[file ks] files, k (keys ks)] [k file]))}))
 
+(defn read-profile
+  "{:resource :active}: the config.edn of profile `profile` and the config it
+   boots with. Secrets are not needed, and CI may not have them."
+  [profile]
+  (let [profile  (keyword (config/normalize-env (name profile)))
+        resource (io/resource (str "conf/" (name profile) "/config.edn"))]
+    (when-not resource
+      (throw (ex-info (str "No conf/" (name profile) "/config.edn on the classpath")
+                      {:type :configuration-error})))
+    {:resource resource
+     :active   (:active (config/read-config-resource resource profile {::secrets/optional? true}))}))
+
+(defn settings
+  "`.wagoe/check-admin.edn`, or nil."
+  []
+  (let [f (io/file settings-file)] (when (.exists f) (edn/read-string (slurp f)))))
+
+(defn schemas
+  "{entity-key malli-form} of the schemas `.wagoe/check-admin.edn` names, as
+   the app hands them to the admin. One that does not resolve to a schema is
+   left out."
+  [names]
+  (into {} (for [[k sym] names
+                 :let [v (try (some-> (requiring-resolve sym) deref m/form) (catch Exception _ nil))]
+                 :when v]
+             [k v])))
+
 (defn facts
   "What the rules read, for config profile `profile`."
   [profile]
-  (let [profile  (keyword (config/normalize-env (name profile)))
-        resource (io/resource (str "conf/" (name profile) "/config.edn"))
-        _        (when-not resource
-                   (throw (ex-info (str "No conf/" (name profile) "/config.edn on the classpath")
-                                   {:type :configuration-error})))
-        ;; Secrets are not needed, and CI may not have them
-        active   (:active (config/read-config-resource resource profile {::secrets/optional? true}))
+  (let [{:keys [resource active]} (read-profile profile)
         admin    (:wagoe/admin active)
         from     (file-facts (.getParentFile (io/file resource)) (slurp resource) (:entities admin))
-        settings (let [f (io/file settings-file)] (when (.exists f) (edn/read-string (slurp f))))
+        opts     (settings)
         ;; Only the enabled modules' tables, as at boot
         info     (migrated-columns (table-keys (:entities from)) (registry/enabled-libraries active))]
     (assoc from
@@ -129,9 +151,9 @@
            :columns         (update-vals info (comp set keys))
            :column-info     info
            :resolves?       (resolving-tabs (:entities from))
-           :schemas         (schemas (:schemas settings))
+           :schemas         (schemas (:schemas opts))
            :translations    (translations (:wagoe/i18n active))
-           :secret-patterns (map re-pattern (:secret-patterns settings)))))
+           :secret-patterns (map re-pattern (:secret-patterns opts)))))
 
 (defn line
   "A finding as printed: severity, rule, where, what, and the fix."
