@@ -142,6 +142,20 @@
     (:admin/links data) (assoc :admin/link-scopes (link-scopes schema-provider user entity-name))))
 
 (defrecord ScopedAdminService [inner schema-provider user]
+  ;; An action runs only on records the user may write; none when `inner` runs none
+  ports/IActionExecutor
+  (execute-action [_ action-name entity-name ids data]
+    (when-not (satisfies? ports/IActionExecutor inner)
+      (throw (ex-info "Unknown action" {:type :not-found :action action-name})))
+    (inside! inner schema-provider user entity-name :write ids)
+    (ports/execute-action inner action-name entity-name ids data))
+  (list-available-actions [_ entity-name]
+    (if (satisfies? ports/IActionExecutor inner) (ports/list-available-actions inner entity-name) []))
+  (register-action [_ entity-name action-config]
+    (ports/register-action inner entity-name action-config))
+  (unregister-action [_ entity-name action-name]
+    (ports/unregister-action inner entity-name action-name))
+
   ports/IListOverview
   (list-overview [_ entity-name options records]
     (when (satisfies? ports/IListOverview inner)
@@ -202,11 +216,16 @@
       (checked! inner schema-provider user entity-name data)
       ;; Each row against its own entity's scopes: a child was created in any tenant (BOU-992).
       ;; A child the parent does not create is left to the inner service to refuse.
-      (doseq [[child rows] children
-              :when (nested child)
-              [index row] (map-indexed vector rows)]
-        (service/with-child-index child index #(checked! inner schema-provider user child row)))
-      (ports/create-entity-with-children inner entity-name (with-link-scopes schema-provider user entity-name data) children)))
+      (let [children (into {} (map (fn [[child rows]]
+                                     [child (if (nested child)
+                                              (mapv #(without-platform-fields schema-provider user child %) rows)
+                                              rows)]))
+                           children)]
+        (doseq [[child rows] children
+                :when (nested child)
+                [index row] (map-indexed vector rows)]
+          (service/with-child-index child index #(checked! inner schema-provider user child row)))
+        (ports/create-entity-with-children inner entity-name (with-link-scopes schema-provider user entity-name data) children))))
 
   (update-entity [_ entity-name id data]
     (let [record (stored inner schema-provider user entity-name id)

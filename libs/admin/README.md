@@ -594,16 +594,22 @@ own name, and a value is read as the form reads it. Errors use the platform's
 error body: 422 carries field errors under `error.details.errors`, 409 says why
 a rule refused the write. Each route is in `/openapi.json` under the `admin` tag.
 
+A record carries its many-to-many ids under the relation's key; hidden fields
+are never answered, and a has-many's related records carry only the columns
+its detail panel shows. Send a decimal as a string (`"12.50"`): a JSON number
+may lose precision on the way. Not covered: file uploads, and the form's live
+validation of one field (a write answers 422 with every field's errors).
+
 | Path | Method | Description |
 |------|--------|-------------|
 | `/api/v1/admin/entities` | GET | Entities the user may view |
 | `/api/v1/admin/:entity/config` | GET | Fields, field lists, groups, relations and the user's permissions |
-| `/api/v1/admin/:entity` | GET | List; `page`, `pageSize`, `sort`, `sortDir`, `search`, `filters[field][op]` |
+| `/api/v1/admin/:entity` | GET | List; `page`, `pageSize`, `limit`, `offset`, `sort`, `sortDir`, `search`, `filters[field][op]` |
 | `/api/v1/admin/:entity` | POST | Create (201); `children: {childEntity: [rows]}` for a has-many with a `:min` |
 | `/api/v1/admin/:entity/:id` | GET | One record |
 | `/api/v1/admin/:entity/:id` | PATCH, PUT | Change the fields sent; the others stay |
 | `/api/v1/admin/:entity/:id` | DELETE | Delete (204) |
-| `/api/v1/admin/:entity/bulk-delete` | POST | `{ids}`; answers `{successCount, failedCount}` |
+| `/api/v1/admin/:entity/bulk-delete` | POST | `{ids}`, at most the max page size; answers `{successCount, failedCount}` |
 | `/api/v1/admin/:entity/:id/related/:relationship` | GET | A has-many's records, named by its entity; `limit` |
 | `/api/v1/admin/:entity/options/:field` | GET | What a foreign key or timezone field offers for `q` |
 | `/api/v1/admin/:entity/actions` | GET | Custom actions, when the service implements `IActionExecutor` |

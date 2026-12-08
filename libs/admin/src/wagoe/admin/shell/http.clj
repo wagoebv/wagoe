@@ -169,25 +169,32 @@
   [& names]
   {:openapi {:parameters (mapv (fn [n] {:name n :in "path" :required true :schema {:type "string"}}) names)}})
 
-(def ^:private list-query
-  "OpenAPI declarations of the list's query parameters."
-  (mapv (fn [[n t d]] {:name n :in "query" :required false :schema {:type t} :description d})
-        [["page" "integer" "Page number, from 1"]
-         ["pageSize" "integer" "Records per page"]
-         ["sort" "string" "Field to sort by"]
-         ["sortDir" "string" "asc or desc"]
-         ["search" "string" "Text searched in the search fields"]
-         ["filters[field][op]" "string" "A filter, as the UI's filter drawer sends it; field=value filters on equality"]]))
+(defn- query-params
+  "OpenAPI declarations of optional query parameters, [name type description]."
+  [& params]
+  {:openapi {:parameters (mapv (fn [[n t d]] {:name n :in "query" :required false :schema {:type t} :description d})
+                               params)}})
+
+(def ^:private json-object
+  "An OpenAPI request body of one JSON object."
+  {:openapi {:requestBody {:required true :content {"application/json" {:schema {:type "object"}}}}}})
 
 (defn- api-doc
-  "Route data for one API method: handler, summary, tags and responses."
-  [handler summary responses]
-  {:handler handler :summary summary :tags ["admin"] :responses responses})
+  "Route data for one API method: handler, summary, tags and responses, and
+   `more` such as parameters or a request body."
+  [handler summary responses & more]
+  (apply merge-with merge {:handler handler :summary summary :tags ["admin"] :responses responses} more))
 
 (def ^:private refusals
   {401 {:description "Not signed in"}
    403 {:description "Not allowed, by the same permissions as the admin UI"}
    404 {:description "Unknown entity or record"}})
+
+(def ^:private write-refusals
+  (merge refusals
+         {400 {:description "The body is not a JSON object, or ids not a list"}
+          409 {:description "A rule refused the write; error.message says why"}
+          422 {:description "Field errors under error.details.errors, child rows under error.details.children"}}))
 
 (defn api-routes
   "The admin's JSON API, as Reitit data, mounted under /api/v1: each UI action
@@ -195,71 +202,80 @@
   [admin-service schema-provider config user-service]
   (let [{auth :auth h :h} (request-scoped admin-service schema-provider config user-service)
         entity            (path-params "entity")
-        record            (path-params "entity" "id")]
+        record            (path-params "entity" "id")
+        ok                #(merge refusals {200 {:description %}})]
     [["/admin/entities"
       {:middleware [auth]
        :get (api-doc (h api/entities-handler) "Admin entities the user may view"
-                     (merge refusals {200 {:description "{entities: [{name, label, singularLabel}]}"}}))}]
+                     (ok "{entities: [{name, label, singularLabel}]}"))}]
 
      ["/admin/:entity/config"
       (merge entity
              {:middleware [auth]
               :get (api-doc (h api/config-handler) "How to render an admin entity, and what the user may do with it"
-                            (merge refusals {200 {:description "Fields, field lists, groups, relations and permissions"}}))})]
+                            (ok "Fields, field lists, groups, relations and permissions"))})]
 
      ["/admin/:entity/options/:field"
       (merge (path-params "entity" "field")
              {:middleware [auth]
-              :get (merge (api-doc (h api/field-options-handler) "Values a foreign key or timezone field offers"
-                                   (merge refusals {200 {:description "{options: [{id, label}]}"}}))
-                          {:openapi {:parameters [{:name "q" :in "query" :required false :schema {:type "string"}}]}})})]
+              :get (api-doc (h api/field-options-handler) "Values a foreign key, many-to-many or timezone field offers"
+                            (ok "{options: [{id, label}]}")
+                            (query-params ["q" "string" "Text the label contains"]))})]
 
      ["/admin/:entity/bulk-delete"
       (merge entity
              {:middleware [auth]
-              :post (api-doc (h api/bulk-delete-handler) "Delete admin records by id; body {ids: [...]}"
-                             (merge refusals {200 {:description "{successCount, failedCount}"}
-                                              409 {:description "A rule keeps a record"}}))})]
+              :post (api-doc (h api/bulk-delete-handler) "Delete admin records by id; body {ids: [...]}, at most the max page size"
+                             (merge write-refusals {200 {:description "{successCount, failedCount}"}})
+                             json-object)})]
 
      ["/admin/:entity/actions"
       (merge entity
              {:middleware [auth]
               :get (api-doc (h api/actions-handler) "Custom actions of an admin entity"
-                            (merge refusals {200 {:description "{actions: [...]}"}}))})]
+                            (ok "{actions: [...]}"))})]
 
      ["/admin/:entity/actions/:action"
       (merge (path-params "entity" "action")
              {:middleware [auth]
               :post (api-doc (h api/execute-action-handler) "Run a custom action; body {ids: [...], data: {...}}"
-                             (merge refusals {200 {:description "The action's result"}}))})]
+                             (merge write-refusals {200 {:description "The action's result"}})
+                             json-object)})]
 
      ["/admin/:entity/:id/related/:relationship"
       (merge (path-params "entity" "id" "relationship")
              {:middleware [auth]
-              :get (merge (api-doc (h api/related-handler) "Records of a has-many, named by its entity"
-                                   (merge refusals {200 {:description "{records: [...]}"}}))
-                          {:openapi {:parameters [{:name "limit" :in "query" :required false :schema {:type "integer"}}]}})})]
+              :get (api-doc (h api/related-handler) "Records of a has-many, named by its entity"
+                            (ok "{records: [...]}")
+                            (query-params ["limit" "integer" "At most this many, up to the max page size"]))})]
 
      ["/admin/:entity"
       (merge entity
              {:middleware [auth]
-              :get  (merge (api-doc (h api/list-handler) "List admin records"
-                                    (merge refusals {200 {:description "{records, totalCount, page, pageSize, totalPages, sort, sortDir}"}}))
-                           {:openapi {:parameters list-query}})
-              :post (api-doc (h api/create-handler) "Create an admin record; children: {childEntity: [rows]} for a has-many with a :min"
-                             (merge refusals {201 {:description "The record"}
-                                              409 {:description "A rule refused the write"}
-                                              422 {:description "Field errors, under error.details.errors"}}))})]
+              :get  (api-doc (h api/list-handler)
+                             (str "List admin records. Filter as the UI does: filters[<field>][op]=<op> with"
+                                  " filters[<field>][value]=..., or <field>=<value> for equality")
+                             (ok "{records, totalCount, page, pageSize, totalPages, sort, sortDir}")
+                             (query-params ["page" "integer" "Page number, from 1"]
+                                           ["pageSize" "integer" "Records per page"]
+                                           ["limit" "integer" "Records to read, instead of a page"]
+                                           ["offset" "integer" "Records to skip, with limit"]
+                                           ["sort" "string" "Field to sort by"]
+                                           ["sortDir" "string" "asc or desc"]
+                                           ["search" "string" "Text searched in the search fields"]))
+              :post (api-doc (h api/create-handler)
+                             "Create an admin record; children: {childEntity: [rows]} for a has-many with a :min"
+                             (merge write-refusals {201 {:description "The record"}
+                                                    500 {:description "The entity's admin config cannot create a record"}})
+                             json-object)})]
 
      ["/admin/:entity/:id"
       (let [update-doc (api-doc (h api/update-handler) "Change the fields sent; the others stay"
-                                (merge refusals {200 {:description "The record"}
-                                                 409 {:description "A rule refused the write"}
-                                                 422 {:description "Field errors, under error.details.errors"}}))]
+                                (merge write-refusals {200 {:description "The record"}})
+                                json-object)]
         (merge record
                {:middleware [auth]
-                :get    (api-doc (h api/get-handler) "One admin record"
-                                 (merge refusals {200 {:description "The record"}}))
+                :get    (api-doc (h api/get-handler) "One admin record" (ok "The record"))
                 :patch  update-doc
                 :put    update-doc
                 :delete (api-doc (h api/delete-handler) "Delete an admin record"
