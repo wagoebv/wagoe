@@ -584,6 +584,12 @@
      :date-time-format (:date-time-format config)
      :date-format      (:date-format config)}))
 
+(defn in-transaction?
+  "Whether a transaction is open on this thread on `db-ctx`'s database (a
+   tenant request's). False without `db-ctx`."
+  [db-ctx]
+  (boolean (and db-ctx (db/current-transaction db-ctx))))
+
 (defn isolated
   "`(f)`, or nil when it throws: logged, and the page shows the part as missing
    instead of failing. In a savepoint, so a failed query in a tenant request's

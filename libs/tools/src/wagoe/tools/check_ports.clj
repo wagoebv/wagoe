@@ -14,6 +14,10 @@
 ;;      naming them (BOU-307).
 ;;   3. Web/HTTP layers never require *.shell.persistence directly — they must
 ;;      go through service ports.
+;;   4. An HTTP handler (`*.shell.http.handlers.*`) requires only ports, core,
+;;      schema, its own module's shell.http glue and libraries that are not
+;;      SQL: whatever a handler does, a second client can do through the ports
+;;      (BOU-885). :allow-handler-require lists more, each with a :why.
 ;;
 ;; Escape hatches (for legitimate exceptions and gradual adoption downstream):
 ;;   - `^:wagoe/allow-direct` metadata on a namespace exempts it from
@@ -110,16 +114,17 @@
    `#{nil}`, and the nil only surfaced as an NPE from `starts-with?` once some
    finding existed to test against — so a repo with none passed green on a
    structurally broken allowlist (BOU-250)."
-  [m]
-  (let [entries (:allow-cross-module-shell m)]
+  ([m] (parse-shell-allowlist m :allow-cross-module-shell))
+  ([m k]
+   (let [entries (get m k)]
     (doseq [{:keys [target-prefix why]} entries]
       (when (str/blank? target-prefix)
         (throw (ex-info (str "Allowlist entry has no :target-prefix: " (pr-str entries))
                         {:entry (pr-str entries)})))
       (when (str/blank? why)
-        (throw (ex-info (str "Allowlist entry for " target-prefix " has no :why.")
-                        {:target-prefix target-prefix}))))
-    (set (map :target-prefix entries))))
+         (throw (ex-info (str "Allowlist entry for " target-prefix " has no :why.")
+                         {:target-prefix target-prefix}))))
+     (set (map :target-prefix entries)))))
 
 (defn shell-target-allowed?
   "True when `req` falls under an allowed target prefix."
@@ -270,11 +275,36 @@
                  :ns   ns-str
                  :req  req})))))
 
+(defn handler-ns?
+  "True when `ns-str` is an HTTP handler namespace."
+  [ns-str]
+  (str/includes? ns-str ".shell.http.handlers."))
+
+(defn handler-require-allowed?
+  "Whether handler `ns-str` may require `req` (rule 4): a library that is not
+   SQL, any port, core or schema namespace, its own module's shell.http glue,
+   or a prefix in `allow`."
+  [ns-str req allow]
+  (let [own (ns->module ns-str)]
+    (cond
+      (not (str/starts-with? req "wagoe.")) (not (re-find #"^(next\.jdbc|honey\.sql)" req))
+      (re-find #"(^|\.)(ports|core|schema)(\.|$)" req) true
+      (and own (str/starts-with? req (str own ".shell.http."))) true
+      :else (shell-target-allowed? allow req))))
+
+(defn handler-violations
+  "Rule 4: an HTTP handler requiring what is neither a port nor core."
+  [ns-str requires allow]
+  (when (handler-ns? ns-str)
+    (for [req requires
+          :when (not (handler-require-allowed? ns-str req allow))]
+      {:kind :handler-require :ns ns-str :req req})))
+
 (defn- check-file
   "Apply rules 2 and 3 to a single file. Honours ^:wagoe/allow-direct, the
    :allow-direct config allowlist, and :allow-cross-module-shell target
    prefixes."
-  [file allow-direct-set allow-shell]
+  [file allow-direct-set allow-shell allow-handler]
   (let [ns-form (parsing/read-ns-form file)
         ns-str  (str (second ns-form))]
     (when (and ns-form
@@ -283,7 +313,8 @@
       (let [requires (extract-requires ns-form)
             cross    (cross-module-violations ns-str requires)]
         {:violations (->> (concat (remove #(shell-target-allowed? allow-shell (:req %)) cross)
-                                  (web-persistence-violations ns-str requires))
+                                  (web-persistence-violations ns-str requires)
+                                  (handler-violations ns-str requires allow-handler))
                           (map #(assoc % :file (str file))))
          ;; Kept before the allowlist is applied, so an exemption that no longer
          ;; matches anything can be reported as stale.
@@ -360,7 +391,7 @@
   []
   (let [f (io/file (System/getProperty "user.dir") ".wagoe" "check-ports.edn")]
     (if-not (.exists f)
-      {:allow-missing-ports #{} :allow-direct #{} :allow-cross-module-shell #{}}
+      {:allow-missing-ports #{} :allow-direct #{} :allow-cross-module-shell #{} :allow-handler-require #{}}
       (let [m (try
                 (edn/read-string (slurp f))
                 (catch Exception e
@@ -369,7 +400,8 @@
                                   {:file (.getPath f)} e))))]
         {:allow-missing-ports      (set (map str (:allow-missing-ports m)))
          :allow-direct             (set (map str (:allow-direct m)))
-         :allow-cross-module-shell (parse-shell-allowlist m)}))))
+         :allow-cross-module-shell (parse-shell-allowlist m)
+         :allow-handler-require    (parse-shell-allowlist m :allow-handler-require)}))))
 
 ;; ---------------------------------------------------------------------------
 ;; Entry point
@@ -380,14 +412,15 @@
    `source-roots`). Used by both -main and tests; takes the config allowlists
    explicitly."
   ([config] (collect-violations config (source-roots)))
-  ([{:keys [allow-missing-ports allow-direct allow-cross-module-shell]} roots]
+  ([{:keys [allow-missing-ports allow-direct allow-cross-module-shell allow-handler-require]} roots]
    (let [modules  (module-dirs roots)
          missing  (->> modules
                        (keep module-completeness-violation)
                        (remove #(contains? allow-missing-ports (:module %))))
          checked  (->> roots
                        (mapcat clj-files)
-                       (keep #(check-file % allow-direct allow-cross-module-shell)))
+                       (keep #(check-file % allow-direct allow-cross-module-shell
+                                          (set allow-handler-require))))
          coupling (mapcat :violations checked)
          ;; Staleness is judged on the repository's own list only. A builtin is
          ;; not stale when this repo stops hitting it — it exists for generated
@@ -424,7 +457,11 @@
             :web-persistence
             (do (println (str "  VIOLATION: " file))
                 (println (str "    web/HTTP namespace " ns " requires " (ansi/red req)
-                              " directly (go through a service port)")))))
+                              " directly (go through a service port)")))
+            :handler-require
+            (do (println (str "  VIOLATION: " file))
+                (println (str "    HTTP handler " ns " requires " (ansi/red req)
+                              " (a handler uses ports and core; move the call behind a port)")))))
         (println)
         (println (str (count violations) " violation(s) found across " modules " module(s)."))
         (println (ansi/dim "Escape hatch: ^:wagoe/allow-direct ns metadata, or .wagoe/check-ports.edn allowlist."))

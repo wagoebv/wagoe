@@ -9,7 +9,6 @@
    [wagoe.admin.core.permissions :as permissions]
    [wagoe.admin.shell.permissions :as shell-permissions]
    [wagoe.admin.shell.http.support :as support]
-   [wagoe.platform.database :as db]
    [wagoe.shared.ui.core.htmx :as htmx]
    [wagoe.user.core.ui :as user-ui]
    [wagoe.user.ports :as user-ports]
@@ -40,7 +39,7 @@
    futures would share its connection. Without `db-ctx` the database is not
    known, so always one by one."
   [db-ctx f xs]
-  (if (or (nil? db-ctx) (db/current-transaction db-ctx))
+  (if (or (nil? db-ctx) (support/in-transaction? db-ctx))
     (mapv f xs)
     (into [] (mapcat #(mapv deref (mapv (fn [x] (future (f x))) %)))
           (partition-all parallel-counts xs))))

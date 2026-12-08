@@ -69,4 +69,11 @@
          means naming it. It talks to wagoe.external.ports for everything else
          and declares wagoe/external in deps.edn. Closing this properly means
          external exposing a constructor through its ports — worth doing, not
-         urgent."}]}
+         urgent."}]
+
+ ;; Rule 4 (BOU-885): what an admin HTTP handler may require beyond ports, core
+ ;; and its own shell.http glue. Each entry is something a second client of the
+ ;; ports (the JSON API) needs as well.
+ :allow-handler-require
+ [{:target-prefix "wagoe.admin.shell.permissions"
+   :why "The authorisation guards: each checks the user against core/permissions and throws the refusal the HTTP layer turns into a 403. Any client of the ports applies the same guard."}]}

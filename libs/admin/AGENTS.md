@@ -746,3 +746,11 @@ Two field types, two rules (BOU-519):
 ```
 
 Store instants in `TIMESTAMP WITH TIME ZONE` columns — the scaffolder does (BOU-522). On PostgreSQL a plain `TIMESTAMP` drops the zone of a value written into it, so its meaning depends on the server's zone.
+
+## Handlers use the ports (BOU-885)
+
+`shell/http/handlers/*` require only ports, core, schema and the `shell.http`
+glue (`support`), plus the permission guards: `bb check:ports` refuses anything
+else, `wagoe.platform.database` and `schema_repository` included. What a handler
+does, another client of the ports can do. Put transaction plumbing in `support`.
+
