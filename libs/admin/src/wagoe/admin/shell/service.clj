@@ -740,7 +740,7 @@
           :let  [entity-type (get-in (ports/get-entity-config schema-provider entity) [:workflow :entity-type])]
           :when entity-type]
     (entity-workflows/remove! workflows (assoc tx :transaction-of (:datasource db-ctx))
-                                entity-type (parse-uuid id))))
+                              entity-type (parse-uuid id))))
 
 (defn- delete-records!
   "Delete `ids` of `entity-name` with their children, in one transaction.
@@ -836,7 +836,7 @@
         (throw (ex-info (str "No admin writer " k " is wired")
                         {:type :configuration-error :writer k})))))
 
-(defn- readonly-keys
+(defn unwritten-keys
   "The fields a write leaves out: `:readonly-fields`, each field whose own
    `:readonly` is set, and `:hide-fields`: a field nobody is shown is not
    written either, or a crafted form could set a password hash (BOU-1151)."
@@ -846,11 +846,11 @@
           (keep (fn [[k field]] (when (:readonly field) k)) (:fields entity-config))))
 
 (defn- writable-data
-  "`data` without the read-only fields, those a field's own `:readonly` makes
-   read-only too, and the primary key. A disabled checkbox still sends its
+  "`data` without the fields a write leaves out (`unwritten-keys`) and the
+   primary key. A disabled checkbox still sends its
    hidden \"false\"."
   [entity-config data]
-  (apply dissoc data (:primary-key entity-config :id) (readonly-keys entity-config)))
+  (apply dissoc data (:primary-key entity-config :id) (unwritten-keys entity-config)))
 
 (defn- written-update!
   "Update through `writer`, and with it the record's `links`, in one
@@ -923,32 +923,35 @@
 
 (defn- insert-record!
   "Insert `data` as a new row of `entity-config` on `conn` (a db-ctx or a
-   transaction) and return the row as read back."
-  [conn entity-config data]
-  (let [table-name    (:table-name entity-config)
-        primary-key   (:primary-key entity-config :id)
-        entity-fields (:fields entity-config)
+   transaction) and return the row as read back. `own` holds what the service
+   sets itself, such as a child's foreign key, written though the field is
+   hidden or read-only."
+  ([conn entity-config data] (insert-record! conn entity-config data {}))
+  ([conn entity-config data own]
+   (let [table-name    (:table-name entity-config)
+         primary-key   (:primary-key entity-config :id)
+         entity-fields (:fields entity-config)
         ;; Read-only and hidden fields are removed. An empty field whose
         ;; column has a default is left out, so the database fills it: an
         ;; explicit NULL would not get the default (BOU-570).
-        sanitized     (into {}
-                            (remove (fn [[k v]]
-                                      (and (nil? v) (some? (get-in entity-fields [k :default-value])))))
-                            (apply dissoc data (readonly-keys entity-config)))
-        now           (Instant/now)
-        id-str        (type-conversion/uuid->string (UUID/randomUUID))
-        prepared      (cond-> (assoc sanitized :id id-str)
-                        (contains? entity-fields :created-at) (assoc :created-at now)
-                        (contains? entity-fields :updated-at) (assoc :updated-at now))
-        db-data       (case-conversion/kebab-case->snake-case-map (prepare-values-for-db prepared))]
+         sanitized     (into {}
+                             (remove (fn [[k v]]
+                                       (and (nil? v) (some? (get-in entity-fields [k :default-value])))))
+                             (apply dissoc data (unwritten-keys entity-config)))
+         now           (Instant/now)
+         id-str        (type-conversion/uuid->string (UUID/randomUUID))
+         prepared      (cond-> (assoc (merge sanitized own) :id id-str)
+                         (contains? entity-fields :created-at) (assoc :created-at now)
+                         (contains? entity-fields :updated-at) (assoc :updated-at now))
+         db-data       (case-conversion/kebab-case->snake-case-map (prepare-values-for-db prepared))]
     ;; Without RETURNING, for H2.
-    (try
-      (db/execute-one! conn {:insert-into table-name :values [db-data]})
-      (catch Exception e
-        (throw (refused-write entity-config e))))
-    (typed-record entity-config
-                  (db/execute-one! conn {:select (own-columns entity-config nil) :from [table-name]
-                                         :where  [:= primary-key id-str]}))))
+     (try
+       (db/execute-one! conn {:insert-into table-name :values [db-data]})
+       (catch Exception e
+         (throw (refused-write entity-config e))))
+     (typed-record entity-config
+                   (db/execute-one! conn {:select (own-columns entity-config nil) :from [table-name]
+                                          :where  [:= primary-key id-str]})))))
 
 (defn- nested-relationships
   "The has-many entries of `entity-config` created with it, as
@@ -998,7 +1001,7 @@
              [index row]   (map-indexed vector rows)
              :let [{:keys [entity-config fk]} (by-entity entity)]]
          {:entity entity
-          :record (with-child-index entity index #(insert-record! tx entity-config (assoc row fk parent-id)))})))
+          :record (with-child-index entity index #(insert-record! tx entity-config row {fk parent-id}))})))
 
 ;; =============================================================================
 ;; Linked records (BOU-778)
@@ -1517,7 +1520,7 @@
                          :field field
                          :entity entity-name})))
 
-      (when (some #{field} (readonly-keys entity-config))
+      (when (some #{field} (unwritten-keys entity-config))
         (throw (ex-info "Cannot update readonly field"
                         {:type :readonly-field
                          :field field

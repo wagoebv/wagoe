@@ -714,8 +714,9 @@
 
 (defn for-create
   "`entity-config` as a create sees it: a field is not required when the
-   database fills it (a column default) or the form does not show it
-   (:hide-fields). An edit still requires both: the row has them (BOU-570)."
+   database fills it (a column default) or the admin never writes it
+   (:hide-fields, BOU-1151). An edit still requires both: the row has them
+   (BOU-570)."
   [entity-config]
   (let [hidden (set (:hide-fields entity-config))]
     (update entity-config :fields
@@ -809,7 +810,9 @@
               :message (str "Entity '" (name entity-name) "' cannot be created in the admin: column '"
                             column "' is NOT NULL with no default, and " field
                             " is not on the create form (" (off-form-reason field entity-config) ")."
-                            " Add a column default, or make " field " editable.")})))))
+                            (if (contains? (set (:hide-fields entity-config)) field)
+                              (str " Add a column default, or take " field " out of :hide-fields.")
+                              (str " Add a column default, or make " field " editable.")))})))))
 
 ;; =============================================================================
 ;; Field Ordering

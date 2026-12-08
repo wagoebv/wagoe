@@ -134,6 +134,14 @@
       data
       (apply dissoc data fields))))
 
+(defn- as-written
+  "`data` as a create writes it: without platform fields for anyone but a
+   platform admin, and without read-only and hidden fields, so the scope is
+   checked on the record that is stored, not on a value the write drops."
+  [schema-provider user entity-name data]
+  (apply dissoc (without-platform-fields schema-provider user entity-name data)
+         (service/unwritten-keys (ports/get-entity-config schema-provider entity-name))))
+
 (defn- with-link-scopes
   "`data` with the scopes its `:admin/links` must keep to: a link to a record
    the user may not read is neither added nor removed."
@@ -206,19 +214,19 @@
         rows)))
 
   (create-entity [_ entity-name data]
-    (let [data (without-platform-fields schema-provider user entity-name data)]
+    (let [data (as-written schema-provider user entity-name data)]
       (checked! inner schema-provider user entity-name data)
       (ports/create-entity inner entity-name (with-link-scopes schema-provider user entity-name data))))
 
   (create-entity-with-children [_ entity-name data children]
     (let [nested (set (map :entity (:has-many (ports/get-entity-config schema-provider entity-name))))
-          data   (without-platform-fields schema-provider user entity-name data)]
+          data   (as-written schema-provider user entity-name data)]
       (checked! inner schema-provider user entity-name data)
       ;; Each row against its own entity's scopes: a child was created in any tenant (BOU-992).
       ;; A child the parent does not create is left to the inner service to refuse.
       (let [children (into {} (map (fn [[child rows]]
                                      [child (if (nested child)
-                                              (mapv #(without-platform-fields schema-provider user child %) rows)
+                                              (mapv #(as-written schema-provider user child %) rows)
                                               rows)]))
                            children)]
         (doseq [[child rows] children

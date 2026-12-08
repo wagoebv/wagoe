@@ -315,7 +315,7 @@ Example subscriber that starts a workflow: see "Lifecycle Events" in
 
 - `introspection/for-create` drops `:required` from a field with a column
   default (`:default-value`, from `get-table-info` `:default` on every
-  engine) or in `:hide-fields`. The create form renders with it, and
+  engine) or in `:hide-fields`, which the admin never writes. The create form renders with it, and
   `validate-entity-data` applies it to data without a primary key: the port
   has no create flag, and an update validates the merged row, which has one.
   An empty field with a default is left out of the insert, so it gets it.
@@ -647,7 +647,7 @@ render it by hand (platform AGENTS.md → Flash messages).
 
 ### 5. A NOT NULL Column Off the Create Form
 
-The create insert writes only the form's fields (plus `:hide-fields`, which a request may still supply), so a `NOT NULL` column with no default that is read-only or not in `:editable-fields` fails every create. Exempt: `:id`, `:created-at` and `:updated-at`, which the admin fills, and identity and computed columns, which the database fills. Introspection logs this as a config error and the create page shows it, naming the entity and column, with status 500 (BOU-494). Fix: give the column a default, or make the field editable.
+The create insert writes only the form's fields, never read-only or hidden ones (BOU-1151), so a `NOT NULL` column with no default that is read-only, hidden or not in `:editable-fields` fails every create. Exempt: `:id`, `:created-at` and `:updated-at`, which the admin fills, and identity and computed columns, which the database fills. Introspection logs this as a config error and the create page shows it, naming the entity and column, with status 500 (BOU-494). Fix: give the column a default, or make the field editable (for a hidden one, take it out of `:hide-fields`).
 
 When the column is derived by another module (tenants' `schema_name`, set at
 provisioning), neither fix applies: point `:create-redirect-url` at that

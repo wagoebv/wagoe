@@ -1035,3 +1035,19 @@
                                [:post "/web/admin/test-users/bulk-delete" {:form {"ids[]" ["xyz"]}}]]]
     (testing (str (name method) " " uri)
       (is (= 404 (:status (*handler* (make-request method uri admin-user params))))))))
+
+(deftest ^:integration ^:security a-crafted-form-cannot-set-a-hidden-field
+  ;; password-hash is in :hide-fields: the form never shows it, and a post
+  ;; that sends it anyway does not write it (BOU-1151)
+  (let [hash-of #(:password-hash (db/execute-one! *db-ctx* {:select [:password-hash] :from [:test-users]
+                                                            :where [:= :email %]}))]
+    (*handler* (translated :post "/web/admin/test-users"
+                           {:path {:entity "test-users"}
+                            :form {"email" "crafted@example.com" "name" "Crafted" "active" "true"
+                                   "password-hash" "attacker-hash"}}))
+    (is (= "" (hash-of "crafted@example.com")) "not on create")
+    (let [id (:id (db/execute-one! *db-ctx* {:select [:id] :from [:test-users] :where [:= :email "crafted@example.com"]}))]
+      (*handler* (translated :put (str "/web/admin/test-users/" id)
+                             {:path {:entity "test-users" :id (str id)}
+                              :form {"name" "Crafted 2" "password-hash" "attacker-hash"}}))
+      (is (= "" (hash-of "crafted@example.com")) "nor on update"))))

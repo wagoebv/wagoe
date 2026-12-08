@@ -459,7 +459,7 @@
     (is (= 422 (:status (call admin :post "/admin/api-orders"
                               :body {:number "O-2" :apiCustomerId "x" :children {:api-lines [{:description "x"}]}}))))))
 
-(deftest ^:integration hidden-and-readonly-fields
+(deftest ^:integration ^:security hidden-and-readonly-fields
   (testing "a hidden field is never answered, and never written (BOU-1151)"
     (let [{:keys [status body]} (call admin :post "/admin/api-customers"
                                       :body {:name "H" :email "h@example.com" :secretToken "s"})]
