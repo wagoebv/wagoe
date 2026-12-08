@@ -32,9 +32,13 @@
       (is (nil? (row rows :lang :options))))))
 
 (deftest ^:unit an-entity-key-is-configured-or-derived
-  (is (= [{:key :label :value "Users" :from :config}
-          {:key :primary-key :value :id :from :derived}]
-         (sut/entity-rows {:label "Users" :primary-key :id :fields {}} {:label "Users"}))))
+  (is (= [{:key :label :value "Users" :from :config :over {}}
+          {:key :primary-key :value :id :from :derived :over {}}
+          {:key :hide-fields :value #{:deleted-at :password-hash} :from :derived
+           :over {:config #{:deleted-at}}}]
+         (sut/entity-rows {:label "Users" :primary-key :id :hide-fields #{:deleted-at :password-hash}}
+                          {:label "Users" :hide-fields #{:deleted-at}}))
+      "a detected secret added to the configured :hide-fields is the admin's doing"))
 
 (deftest ^:unit the-schema-form-of-each-field
   (is (= {:role [:maybe [:enum :admin]] :name :string}
@@ -43,6 +47,7 @@
 
 (deftest ^:unit the-text-groups-rows-under-their-field-with-its-schema
   (is (= [":users"
+          "  Columns from the migrations on an in-memory H2; schema from .wagoe/check-admin.edn :schemas."
           "  :label \"Users\"  (config)"
           ""
           "Fields: each key, its value, and where it comes from"
@@ -51,7 +56,11 @@
           "  :x"
           "    :type :int  (database)"]
          (sut/text :users
-                   [{:key :label :value "Users" :from :config}]
+                   [{:key :label :value "Users" :from :config :over {}}]
                    [{:field :role :key :options :value [[:admin "A"]] :from :config :over {:schema [[:admin "Admin"]]}}
                     {:field :x :key :type :value :int :from :database :over {}}]
                    {:role [:enum :admin]}))))
+
+(deftest ^:unit the-text-says-when-no-schema-is-named
+  (is (= "  Columns from the migrations on an in-memory H2; no schema: none named in .wagoe/check-admin.edn :schemas."
+         (second (sut/text :orders [] [] nil)))))

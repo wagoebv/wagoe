@@ -59,8 +59,12 @@
   [enabled-libs]
   (let [ctx (factory/db-context
              (factory/h2-config (str "mem:check_admin_" (System/nanoTime) ";DB_CLOSE_DELAY=-1")))]
-    (mig/migrate-datasource! (:datasource ctx) enabled-libs)
-    ctx))
+    (try
+      (mig/migrate-datasource! (:datasource ctx) enabled-libs)
+      ctx
+      (catch Throwable t
+        (factory/close-db-context! ctx)
+        (throw t)))))
 
 (defn- migrated-columns
   "{table-key {column-key {:type :required?}}} of `tables` on a fresh H2 with

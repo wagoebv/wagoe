@@ -18,15 +18,12 @@
        "</configuration>"))
 
 (defn command
-  "The JVM command running `main-ns` with `args`, `wagoe.admin.shell.check` by
-   default. The monorepo keeps H2 in its :db alias; a generated app has it in
-   :deps."
-  ([framework? logback-path profile]
-   (command framework? logback-path "wagoe.admin.shell.check" (when profile [profile])))
-  ([framework? logback-path main-ns args]
-   (into ["clojure" (str "-J-Dlogback.configurationFile=" logback-path)
-          (if framework? "-M:db" "-M") "-m" main-ns]
-         (remove nil?) args)))
+  "The JVM command running `main-ns` with `args`, a nil one left out. The
+   monorepo keeps H2 in its :db alias; a generated app has it in :deps."
+  [framework? logback-path main-ns args]
+  (into ["clojure" (str "-J-Dlogback.configurationFile=" logback-path)
+         (if framework? "-M:db" "-M") "-m" main-ns]
+        (remove nil?) args))
 
 (defn admin-dependency?
   "Whether `deps-text` declares wagoe-admin. Read, not searched: the generated

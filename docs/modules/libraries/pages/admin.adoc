@@ -44,7 +44,8 @@ Generates admin interfaces automatically from entity configuration — no manual
 xref:admin-config-reference.adoc[Config reference] lists every key an entity accepts.
 `bb admin:explain <entity>` shows the config the admin ends up with, and where
 each field's type, label and options come from: your config, the module's
-schema or the table.
+schema (named in `.wagoe/check-admin.edn` under `:schemas`) or the table, as
+the migrations create it on an in-memory H2.
 
 Admin entity configs are modular — each module owns its config file:
 

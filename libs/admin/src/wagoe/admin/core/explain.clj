@@ -48,25 +48,39 @@
                [(first entry) (last entry)]))))
 
 (defn entity-rows
-  "A row per entity key the effective config sets: {:key :value :from}, :from
-   :config when the config names it, else :derived."
+  "A row per entity key the effective config sets: {:key :value :from :over}.
+   :from is :config when the config sets that value, else :derived; :over
+   holds what the config says when the admin changed it (a detected secret
+   added to :hide-fields)."
   [effective manual]
   (for [k entity-keys
-        :when (contains? effective k)]
-    {:key k :value (get effective k) :from (if (contains? manual k) :config :derived)}))
+        :when (contains? effective k)
+        :let [value (get effective k)
+              set?  (contains? manual k)
+              same? (and set? (= value (get manual k)))]]
+    {:key k :value value :from (if same? :config :derived)
+     :over (if (and set? (not same?)) {:config (get manual k)} {})}))
+
+(defn- origin [from over]
+  (str "  (" (name from)
+       (apply str (for [[s v] over] (str "; " (name s) " says " (pr-str v))))
+       ")"))
 
 (defn text
-  "The explanation as lines of text; `forms` is {field schema-form}."
+  "The explanation as lines of text. `forms` is {field schema-form}, nil when
+   no schema is named for the entity."
   [entity-name entity-rows field-rows forms]
   (concat
-   [(str entity-name)]
-   (for [{:keys [key value from]} entity-rows]
-     (str "  " key " " (pr-str value) "  (" (name from) ")"))
+   [(str entity-name)
+    (str "  Columns from the migrations on an in-memory H2; "
+         (if forms
+           "schema from .wagoe/check-admin.edn :schemas."
+           "no schema: none named in .wagoe/check-admin.edn :schemas."))]
+   (for [{:keys [key value from over]} entity-rows]
+     (str "  " key " " (pr-str value) (origin from over)))
    ["" "Fields: each key, its value, and where it comes from"]
    (mapcat (fn [rows]
              (cons (str "  " (:field (first rows)) (when-let [f (get forms (:field (first rows)))] (str "  schema: " (pr-str f))))
                    (for [{:keys [key value from over]} rows]
-                     (str "    " key " " (pr-str value) "  (" (name from)
-                          (apply str (for [[s v] over] (str "; " (name s) " says " (pr-str v))))
-                          ")"))))
+                     (str "    " key " " (pr-str value) (origin from over)))))
            (partition-by :field field-rows))))
