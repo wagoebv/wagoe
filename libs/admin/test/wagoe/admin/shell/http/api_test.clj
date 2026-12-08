@@ -80,14 +80,26 @@
 (def ^:dynamic ^:private *svc* nil)
 (def ^:dynamic ^:private *provider* nil)
 
+(def ^:private uuid-col
+  "MySQL has no UUID type; CHAR(36) reads as one."
+  (if (= :mysql test-db/engine) "CHAR(36)" "UUID"))
+
+(def ^:private zoned-col
+  (if (= :mysql test-db/engine) "TIMESTAMP NULL" "TIMESTAMP WITH TIME ZONE"))
+
+(defn- ddl
+  "`s` with UUID and TIMESTAMPTZ spelled for the test's database."
+  [s]
+  (-> s (str/replace "UUID" uuid-col) (str/replace "TIMESTAMPTZ" zoned-col)))
+
 (use-fixtures :each
   (fn [f]
     (test-db/with-db "admin_api"
       (fn [db-ctx]
-        (doseq [ddl [(str "CREATE TABLE api_customers (id UUID PRIMARY KEY, name VARCHAR(50) NOT NULL,"
+        (doseq [stmt [(str "CREATE TABLE api_customers (id UUID PRIMARY KEY, name VARCHAR(50) NOT NULL,"
                           " email VARCHAR(100) NOT NULL UNIQUE, nickname VARCHAR(50),"
                           " active BOOLEAN DEFAULT TRUE NOT NULL, secret_token VARCHAR(50),"
-                          " balance DECIMAL(10,2), birthday DATE, appointment_at TIMESTAMP WITH TIME ZONE,"
+                          " balance DECIMAL(10,2), birthday DATE, appointment_at TIMESTAMPTZ,"
                           " tier VARCHAR(10), plan VARCHAR(20),"
                           " tenant_id VARCHAR(36), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
                      (str "CREATE TABLE api_orders (id UUID PRIMARY KEY, number VARCHAR(20) NOT NULL,"
@@ -101,7 +113,7 @@
                      "CREATE TABLE api_tags (id UUID PRIMARY KEY, name VARCHAR(50) NOT NULL)"
                      (str "CREATE TABLE api_customer_tags (api_customer_id UUID NOT NULL REFERENCES api_customers(id),"
                           " api_tag_id UUID NOT NULL REFERENCES api_tags(id), PRIMARY KEY (api_customer_id, api_tag_id))")]]
-          (db/execute-update! db-ctx {:raw ddl}))
+          (db/execute-update! db-ctx {:raw (ddl stmt)}))
         (let [provider (schema-repo/create-schema-repository db-ctx settings {})
               svc      (service/create-admin-service db-ctx provider
                                                      (logging-no-op/create-logging-component {})

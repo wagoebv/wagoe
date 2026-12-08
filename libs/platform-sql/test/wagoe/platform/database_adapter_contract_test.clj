@@ -489,6 +489,18 @@
     (when (> drift 5000)
       (str "database clock is " drift "ms from the JVM's: " db-now))))
 
+(defn- primary-key-is-the-tables-own
+  "A column in another table's primary key is not one here: MySQL names every
+   primary key constraint PRIMARY, so a join on the name alone matched them all."
+  [ctx]
+  (ddl! ctx "DROP TABLE IF EXISTS pk_link")
+  (ddl! ctx "DROP TABLE IF EXISTS pk_order")
+  (ddl! ctx "CREATE TABLE pk_order (id INTEGER NOT NULL PRIMARY KEY, customer_id INTEGER)")
+  (ddl! ctx "CREATE TABLE pk_link (customer_id INTEGER NOT NULL, tag_id INTEGER NOT NULL, PRIMARY KEY (customer_id, tag_id))")
+  (let [pks (set (map :name (filter :primary-key (db/get-table-info ctx :pk_order))))]
+    (when-not (= #{"id"} pks)
+      (str "pk_order's primary key columns read as " (pr-str pks)))))
+
 (def ^:private cases
   "Case name -> (fn [ctx]) returning nil when the engine conforms."
   (merge
@@ -510,7 +522,8 @@
     :ddl/search-path           columns-follow-search-path
     :ddl/unique-over-duplicates unique-index-on-duplicates
     :transactions/rollback     rollback-undoes
-    :conflicts/unique-key      refused-key-is-a-conflict}))
+    :conflicts/unique-key      refused-key-is-a-conflict
+    :introspection/primary-key-per-table primary-key-is-the-tables-own}))
 
 ;; =============================================================================
 ;; The sweep
