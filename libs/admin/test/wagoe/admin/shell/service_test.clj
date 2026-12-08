@@ -65,7 +65,7 @@
                    id " (t :uuid) " PRIMARY KEY,
                    email VARCHAR(255) NOT NULL UNIQUE,
                    name VARCHAR(255) NOT NULL,
-                   password_hash VARCHAR(255) NOT NULL,
+                   password_hash VARCHAR(255) DEFAULT '' NOT NULL,
                    active " (t :boolean) " NOT NULL DEFAULT true,
                    created_at " (t :instant) " NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
                    updated_at " (t :instant) " NULL,
@@ -416,9 +416,27 @@
                      :active true}
           created (ports/create-entity *admin-service* :test-users user-data)]
 
-      ;; password-hash is in hide-fields, should not be set from input
-      ;; (This test validates sanitization - actual hash would come from auth layer)
       (is (some? created)))))
+
+(defn- stored-hash [id]
+  (:password-hash (db/execute-one! *db-ctx* {:select [:password-hash] :from [:test-users]
+                                             :where [:= :id (str id)]})))
+
+(deftest ^:integration ^:security a-hidden-field-is-never-written
+  ;; A crafted form or the JSON API cannot set a password hash (BOU-1151)
+  (let [{:keys [id]} (ports/create-entity *admin-service* :test-users
+                                          {:email "hidden-write@example.com" :name "Hidden" :active true
+                                           :password-hash "attacker-hash"})]
+    (testing "on create"
+      (is (= "" (stored-hash id))))
+    (testing "on update"
+      (ports/update-entity *admin-service* :test-users id {:password-hash "attacker-hash" :name "Still"})
+      (is (= "" (stored-hash id)))
+      (is (= "Still" (:name (ports/get-entity *admin-service* :test-users id)))))
+    (testing "on an inline edit, refused as a read-only field is"
+      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"readonly"
+                            (ports/update-entity-field *admin-service* :test-users id :password-hash "attacker-hash")))
+      (is (= "" (stored-hash id))))))
 
 ;; =============================================================================
 ;; Update Entity Tests

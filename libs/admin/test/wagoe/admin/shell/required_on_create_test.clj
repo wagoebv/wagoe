@@ -11,7 +11,6 @@
             [wagoe.i18n.shell.catalogue :as catalogue]
             [wagoe.platform.shell.adapters.database.factory :as db-factory]
             [wagoe.platform.database :as db]
-            [clojure.tools.logging.test :as log-test]
             [clojure.test :refer [deftest is testing use-fixtures]])
   (:import [java.io File]))
 
@@ -142,17 +141,17 @@
     (is (re-find #"has-errors\"><label for=\"number\"" body))
     (is (empty? (rows db-ctx)))))
 
-(deftest ^:integration an-error-on-a-field-the-form-does-not-show-is-named-and-logged
+(deftest ^:integration a-hidden-not-null-column-is-a-config-error
+  ;; The admin never writes a hidden field (BOU-1151), so a hidden NOT NULL
+  ;; column without a default makes the entity impossible to create: the
+  ;; create is refused up front, naming the column, rather than failing at
+  ;; the database.
   (doseq [[backend db-ctx] @backends
           :let [{:keys [schema svc]} (system db-ctx)]]
     (testing (str backend)
-      (log-test/with-log
-        (let [response ((crud/create-entity-handler svc schema admin-config)
-                        (request :post :roc-owned (dissoc valid-form "owner")))
-              body     (str (:body response))]
-          (is (= 422 (:status response)))
-          (is (re-find #"validation-errors[\s\S]*Owner[\s\S]*not on this form" body)
-              "at the top of the form, naming the field")
-          (is (log-test/logged? 'wagoe.admin.shell.http.handlers.crud :warn #"owner")
-              "and in the log")
-          (is (empty? (rows db-ctx))))))))
+      (let [response ((crud/create-entity-handler svc schema admin-config)
+                      (request :post :roc-owned valid-form))
+            body     (str (:body response))]
+        (is (= 500 (:status response)))
+        (is (re-find #"owner" body) "names the column")
+        (is (empty? (rows db-ctx)))))))

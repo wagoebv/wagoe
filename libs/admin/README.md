@@ -139,8 +139,8 @@ This is the full schema for a single entity config file. All keys are optional u
   ;; FORM / DETAIL VIEW
   ;; ─────────────────────────────────────────────────────────────────────
 
-  :hide-fields     #{:internal-token :deleted-at}  ; Never show these fields anywhere in UI;
-                                                   ; not required on create
+  :hide-fields     #{:internal-token :deleted-at}  ; Never shown, never written: a hidden
+                                                   ; NOT NULL column needs a default
   :readonly-fields #{:id :created-at :updated-at}  ; Show but never allow editing
 
   ;; Order of fields in the create/edit form.
@@ -252,7 +252,7 @@ This is the full schema for a single entity config file. All keys are optional u
 
 ## Required Fields
 
-A `NOT NULL` column is required, except on create when the database fills it (a column default) or the form does not show it (`:hide-fields`). Left empty, a column with a default gets it. A rejected form marks each field it names; an error on a field the form does not show is listed at the top, saying so, and logged at warn.
+A `NOT NULL` column is required, except on create when the database fills it (a column default). A hidden field is never written, by the form or the API; a hidden `NOT NULL` column without a default makes the entity impossible to create, which the create page says. Left empty, a column with a default gets it. A rejected form marks each field it names; an error on a field the form does not show is listed at the top, saying so, and logged at warn.
 
 ---
 

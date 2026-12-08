@@ -53,7 +53,7 @@ Every key an entity may set under `:wagoe/admin :entities`, generated from the s
 
 |`:detail-fields` |`+any+` |Fields of the drawer, in order (default: every shown field)
 |`:editable-fields` |`+any+` |Fields the form edits (default: every field not read-only)
-|`:hide-fields` |`+any+` |Fields never shown, such as a password hash; not required on create
+|`:hide-fields` |`+any+` |Fields never shown and never written, such as a password hash; a hidden NOT NULL column needs a default
 |`:readonly-fields` |`+any+` |Fields shown but never edited
 |`:field-order` |`+any+` |Order of the form and the drawer; fields not named keep their order after these
 |`:field-groups` |`+[map]+` |Sections of the edit page, in order; fields in none go under Other

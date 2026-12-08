@@ -837,9 +837,12 @@
                         {:type :configuration-error :writer k})))))
 
 (defn- readonly-keys
-  "The fields a write leaves out: `:readonly-fields`, and each field whose own `:readonly` is set."
+  "The fields a write leaves out: `:readonly-fields`, each field whose own
+   `:readonly` is set, and `:hide-fields`: a field nobody is shown is not
+   written either, or a crafted form could set a password hash (BOU-1151)."
   [entity-config]
   (concat (:readonly-fields entity-config)
+          (:hide-fields entity-config)
           (keep (fn [[k field]] (when (:readonly field) k)) (:fields entity-config))))
 
 (defn- writable-data
@@ -925,10 +928,9 @@
   (let [table-name    (:table-name entity-config)
         primary-key   (:primary-key entity-config :id)
         entity-fields (:fields entity-config)
-        ;; Only read-only fields are removed: :hide-fields are for display,
-        ;; and a request may still supply them. An empty field whose column
-        ;; has a default is left out, so the database fills it: an explicit
-        ;; NULL would not get the default (BOU-570).
+        ;; Read-only and hidden fields are removed. An empty field whose
+        ;; column has a default is left out, so the database fills it: an
+        ;; explicit NULL would not get the default (BOU-570).
         sanitized     (into {}
                             (remove (fn [[k v]]
                                       (and (nil? v) (some? (get-in entity-fields [k :default-value])))))
@@ -1438,8 +1440,6 @@
            (let [table-name (:table-name entity-config)
                  primary-key (:primary-key entity-config :id)
 
-                  ; Remove only readonly and ID fields from update (not hide-fields!)
-                  ; hide-fields are for display only, data can still be provided
                  sanitized-data (writable-data entity-config data)
 
                    ; Only set timestamp columns that exist in the table
