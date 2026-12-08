@@ -237,7 +237,7 @@
 
   (update-entity [_ entity-name id data]
     (let [record (stored inner schema-provider user entity-name id)
-          data   (without-platform-fields schema-provider user entity-name data)]
+          data   (as-written schema-provider user entity-name data)]
       (checked! inner schema-provider user entity-name data record)
       (ports/update-entity inner entity-name id (with-link-scopes schema-provider user entity-name data))))
 

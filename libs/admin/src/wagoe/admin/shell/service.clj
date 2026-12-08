@@ -740,7 +740,7 @@
           :let  [entity-type (get-in (ports/get-entity-config schema-provider entity) [:workflow :entity-type])]
           :when entity-type]
     (entity-workflows/remove! workflows (assoc tx :transaction-of (:datasource db-ctx))
-                              entity-type (parse-uuid id))))
+                               entity-type (parse-uuid id))))
 
 (defn- delete-records!
   "Delete `ids` of `entity-name` with their children, in one transaction.
