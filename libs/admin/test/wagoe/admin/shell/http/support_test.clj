@@ -112,3 +112,23 @@
     (is (= {} (support/parse-query-params {"role" "admin" "remove_filter" "role"}))))
   (testing "limit and offset"
     (is (= {:limit 5 :offset 10} (support/parse-query-params {"limit" "5" "offset" "10"})))))
+
+(deftest ^:unit a-refusal-translates-a-marker-among-its-params
+  (let [t   {:admin/delete-restricted "Cannot delete {entity}: {child} ({count}) still refer to it"
+             :admin.users/title       "Users"}
+        req {:i18n/t (fn
+                       ([k] (t k (name k)))
+                       ([k p] (reduce-kv (fn [s pk v] (.replace ^String s (str "{" (name pk) "}") (str v)))
+                                         (t k (name k)) p)))}
+        e   (ex-info "log line" {:type           :conflict
+                                 :message-key    :admin/delete-restricted
+                                 :message-params {:entity "Tenant" :count 1 :child [:t :admin.users/title]}})]
+    (is (= "Cannot delete Tenant: Users (1) still refer to it" (support/refusal-message req e)))))
+
+(deftest ^:unit translate-translates-a-marker-param-and-leaves-the-rest
+  (let [req {:i18n/t (fn ([k] (str "<" (name k) ">"))
+                       ([k p] (str (name k) " " (pr-str p))))}]
+    (is (= "toast-deleted {:label \"<title>\", :n 2, :v [:a :b], :s \"x\"}"
+           (support/translate req :admin/toast-deleted
+                              {:label [:t :admin.users/title] :n 2 :v [:a :b] :s "x"})))
+    (is (= "<toast-deleted>" (support/translate req :admin/toast-deleted nil)) "no params")))

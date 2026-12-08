@@ -2049,3 +2049,9 @@
     (testing "without one, a plain textarea and no script"
       (let [widget (ui/render-field-widget :body "" {:widget :markdown :label "Body"} nil)]
         (is (not-any? #(and (vector? %) (= :script (first %))) (nodes widget)))))))
+
+(deftest ^:unit a-config-error-page-keeps-a-marker-label-for-rendering
+  (let [page (ui/create-config-error :notes {:label [:t :notes/title]
+                                             :create-config-errors [{:kind :split-table}]})]
+    (is (some #(= [:t :notes/title] %) (tree-seq coll? seq page))
+        "the marker, not the entity name, reaches the renderer")))

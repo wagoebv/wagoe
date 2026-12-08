@@ -376,6 +376,12 @@
         ([k _params] (name k))
         ([k _params _n] (name k)))))
 
+(defn translate
+  "Key `k` translated for `request`, with `params`; a [:t key] marker among
+   them, such as an entity's :label, is translated first."
+  [request k params]
+  (i18n/resolve-markers [:t k (or params {})] (t-fn request)))
+
 (defn refusal?
   "Whether `e` is a write refused by a rule: a :conflict, shown to the user
    rather than raised."
@@ -397,12 +403,12 @@
          (if (or (refusal? e) (rejection e)) [nil e] (throw e)))))
 
 (defn refusal-message
-  "What to tell the user about refusal `e`: its :message-key translated, a
-   unique key's translation, or its message."
+  "What to tell the user about refusal `e`: its :message-key translated with
+   its :message-params, a unique key's translation, or its message."
   [request e]
-  (let [{:keys [message-key constraint]} (ex-data e)]
+  (let [{:keys [message-key message-params constraint]} (ex-data e)]
     (cond
-      message-key            ((t-fn request) message-key)
+      message-key            (translate request message-key message-params)
       (= :unique constraint) ((t-fn request) :admin/refused-duplicate-values)
       (= :check constraint)  ((t-fn request) :admin/refused-check)
       :else                  (ex-message e))))
@@ -472,8 +478,7 @@
   [request user entity-name entity-config]
   (let [{:keys [create create-hint]} (:permissions entity-config)]
     (when (false? create)
-      (let [label (:label entity-config)
-            label (if (string? label) label (name entity-name))]
+      (let [label (or (:label entity-config) (name entity-name))]
         (-> (html-response request
                            (admin-ui/admin-forbidden-page
                             [:span

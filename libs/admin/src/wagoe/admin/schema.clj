@@ -366,8 +366,8 @@
 (def EntityOverrides
   (closed-map
    [:label "Plural name in the sidebar and headings; a string or a [:t key] marker (default: the table, humanised)"]
-   [:label-singular "One record, in buttons and toasts (default: :label made singular by English rules)"]
-   [:description "One line under the heading of the list"]
+   [:label-singular "One record, in buttons and toasts; a string or a [:t key] marker (default: :label made singular by English rules)"]
+   [:description "One line under the heading of the list; a string or a [:t key] marker"]
    [:icon "Sidebar icon name"]
    [:sidebar-hidden "true: left out of the sidebar, still reachable by URL (default: true for a join table)"]
    [:table-name "Table, when it differs from the entity key"]

@@ -53,8 +53,8 @@
         (toast/redirect-with-toast
          (or safe-return-to (str "/web/admin/" (name entity-name)))
          :success
-         ((support/t-fn request) :admin/toast-deleted
-                                 {:label (introspection/singular-label entity-config entity-name)}))
+         (support/translate request :admin/toast-deleted
+                            {:label (introspection/singular-label entity-config entity-name)}))
 
         ; Failed to delete
         :else
