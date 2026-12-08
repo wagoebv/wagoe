@@ -352,3 +352,18 @@
           (if (and (< k end) (open? (ch k)))
             (let [[k2 l2] (skip k l)] (recur k2 l2 (conj acc {:token nil :line l :pos k})))
             (recur k l (conj acc {:token (subs content i k) :line l}))))))))
+
+(def ^:private sql-namespace-patterns
+  "Namespaces that tie code to a SQL store."
+  [#"^honey\.sql"
+   #"^next\.jdbc"
+   #"^wagoe\.platform\.database$"
+   #"^wagoe\.platform\.ports\.database$"
+   ;; Row locks over next.jdbc
+   #"^wagoe\.platform\.lease$"])
+
+(defn sql-require?
+  "Whether `req` ties code to a SQL store: check:fcis refuses it in core and
+   ports, check:ports in an HTTP handler."
+  [req]
+  (boolean (some #(re-find % req) sql-namespace-patterns)))

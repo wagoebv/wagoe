@@ -45,7 +45,7 @@
    #"^cheshire\.core$"
    #"^buddy\.core\."
    ;; SQL as data. Building a query is pure, so purity lets it through; the
-   ;; SQL rule (sql-namespace-patterns) refuses it unless :allow-sql exempts
+   ;; SQL rule (parsing/sql-require?) refuses it unless :allow-sql exempts
    ;; the file. next.jdbc is not here: it runs queries.
    #"^honey\.sql"
    ;; Reading and rewriting Clojure source as data — the scaffolder's core.
@@ -715,19 +715,11 @@
 ;; opaque handle (`tx`, `conn`) may still pass through a port, untyped.
 ;; ---------------------------------------------------------------------------
 
-(def ^:private sql-namespace-patterns
-  "Namespaces that tie code to a SQL store."
-  [#"^honey\.sql"
-   #"^next\.jdbc"
-   #"^wagoe\.platform\.database$"
-   #"^wagoe\.platform\.ports\.database$"])
-
 (def ^:private sql-type-pattern
   "Words in a port that type an argument or return as SQL."
   #"(?i)honey-?\.?sql|next\.jdbc|javax\.sql\.|java\.sql\.(?:Connection|Statement|PreparedStatement|CallableStatement|ResultSet|DriverManager)\b")
 
-(defn- sql-require? [req]
-  (some #(re-find % req) sql-namespace-patterns))
+(def ^:private sql-require? parsing/sql-require?)
 
 (def ^:private project-root
   (delay (str (str/replace (.getCanonicalPath (io/file (System/getProperty "user.dir"))) "\\" "/") "/")))

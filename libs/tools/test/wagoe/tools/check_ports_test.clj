@@ -292,3 +292,95 @@
         {:keys [violations]} (ports/collect-violations cfg [src])]
     (is (empty? violations)
         "allowlisting the module + the two coupled namespaces clears every violation")))
+
+;; ---------------------------------------------------------------------------
+;; Rule 4 — an HTTP handler uses ports and core (BOU-885)
+;; ---------------------------------------------------------------------------
+
+(deftest ^:unit a-handler-may-require-ports-core-schema-and-its-http-glue
+  (let [h "wagoe.admin.shell.http.handlers.list"
+        ok? #(ports/handler-require-allowed? h % #{"wagoe.admin.shell.permissions"})]
+    (testing "allowed"
+      (is (ok? "wagoe.admin.ports"))
+      (is (ok? "wagoe.user.ports"))
+      (is (ok? "wagoe.platform.ports.admin"))
+      (is (ok? "wagoe.admin.core.ui"))
+      (is (ok? "wagoe.shared.ui.core.toast"))
+      (is (ok? "wagoe.admin.schema"))
+      (is (ok? "wagoe.admin.shell.http.support") "its own module's http glue")
+      (is (ok? "wagoe.admin.shell.permissions") "allowlisted")
+      (is (ok? "ring.util.response"))
+      (is (ok? "clojure.string")))
+    (testing "refused"
+      (is (not (ok? "wagoe.platform.database")))
+      (is (not (ok? "wagoe.admin.shell.schema-repository")))
+      (is (not (ok? "wagoe.admin.shell.service")))
+      (is (not (ok? "wagoe.user.shell.http.routes")) "another module's http shell")
+      (is (not (ok? "wagoe.admin.shell.persistence.core")) "the first layer segment decides")
+      (is (not (ok? "wagoe.user.shell.http.support")) "another module's glue")
+      (is (not (ok? "wagoe.platform.ports.database")) "the SQL adapter port, SQL as check:fcis reads it")
+      (is (not (ok? "wagoe.platform.lease")) "row locks over next.jdbc")
+      (is (not (ok? "next.jdbc")))
+      (is (not (ok? "next.jdbc.sql")))
+      (is (not (ok? "honey.sql"))))))
+
+(deftest ^:unit only-handler-namespaces-fall-under-rule-4
+  (is (seq (ports/handler-violations "wagoe.admin.shell.http.handlers.crud" ["wagoe.platform.database"] #{})))
+  (is (empty? (ports/handler-violations "wagoe.admin.shell.http.support" ["wagoe.platform.database"] #{})))
+  (is (empty? (ports/handler-violations "wagoe.admin.shell.service" ["wagoe.platform.database"] #{}))))
+
+(deftest ^:unit a-handler-exemption-must-say-why
+  (is (= #{"wagoe.admin.shell.permissions"}
+         (ports/parse-shell-allowlist {:allow-handler-require [{:target-prefix "wagoe.admin.shell.permissions" :why "guards"}]}
+                                      :allow-handler-require)))
+  (is (thrown? clojure.lang.ExceptionInfo
+               (ports/parse-shell-allowlist {:allow-handler-require [{:target-prefix "x"}]} :allow-handler-require))))
+
+(defn- handler-fixture! []
+  (let [tmp (.toFile (java.nio.file.Files/createTempDirectory
+                      "check-ports-handler"
+                      (make-array java.nio.file.attribute.FileAttribute 0)))
+        src (io/file tmp "src")]
+    (spit-ns src "wagoe/fixture/shop/ports.clj" "(ns wagoe.fixture.shop.ports)\n(defprotocol IShop (x [this]))")
+    (spit-ns src "wagoe/fixture/shop/core/calc.clj" "(ns wagoe.fixture.shop.core.calc)")
+    (spit-ns src "wagoe/fixture/shop/shell/http/handlers/list.clj"
+             (str "(ns wagoe.fixture.shop.shell.http.handlers.list\n"
+                  "  (:require [wagoe.fixture.shop.ports :as p] [wagoe.platform.database :as db]"
+                  " [wagoe.fixture.shop.shell.guards :as g]))"))
+    src))
+
+(deftest ^:integration collect-violations-flags-a-handler-reaching-past-the-ports
+  (let [src (handler-fixture!)
+        run #(map (juxt :kind :req) (:violations (ports/collect-violations % [src])))
+        base {:allow-missing-ports #{} :allow-direct #{}
+              ;; Set, so a swapped argument would show
+              :allow-cross-module-shell #{"wagoe.fixture.shop.shell.guards"}}]
+    (is (= #{[:handler-require "wagoe.platform.database"] [:handler-require "wagoe.fixture.shop.shell.guards"]}
+           (set (run (assoc base :allow-handler-require #{})))))
+    (is (= [[:handler-require "wagoe.platform.database"]]
+           (run (assoc base :allow-handler-require #{"wagoe.fixture.shop.shell.guards"})))
+        "the handler allowlist admits the guards")))
+
+(deftest ^:integration a-handler-exemption-that-admits-nothing-is-stale
+  (let [src (handler-fixture!)]
+    (is (= ["wagoe.nothing.shell.x"]
+           (:stale (ports/collect-violations {:allow-missing-ports #{} :allow-direct #{} :allow-cross-module-shell #{}
+                                              :allow-handler-require #{"wagoe.fixture.shop.shell.guards" "wagoe.nothing.shell.x"}}
+                                             [src]))))))
+
+(deftest ^:unit read-config-parses-the-handler-allowlist-apart
+  (let [f (java.io.File/createTempFile "check-ports" ".edn")]
+    (spit f (pr-str {:allow-cross-module-shell [{:target-prefix "a.shell" :why "x"}]
+                     :allow-handler-require    [{:target-prefix "b.shell" :why "y"}]}))
+    (is (= {:allow-cross-module-shell #{"a.shell"} :allow-handler-require #{"b.shell"}}
+           (select-keys (ports/read-config f) [:allow-cross-module-shell :allow-handler-require])))
+    (spit f (pr-str {:allow-handler-require [{:target-prefix "b.shell"}]}))
+    (is (thrown? clojure.lang.ExceptionInfo (ports/read-config f)) "an entry without :why")
+    (is (= #{} (:allow-handler-require (ports/read-config (java.io.File. "/no/such/file.edn")))))))
+
+(deftest ^:unit rule-4-reads-structure-so-it-covers-an-app-too
+  (let [h "myapp.shop.shell.http.handlers.orders"]
+    (is (not (ports/handler-require-allowed? h "myapp.shop.shell.schema-repository" #{})))
+    (is (ports/handler-require-allowed? h "myapp.shop.ports" #{}))
+    (is (ports/handler-require-allowed? h "myapp.shop.shell.http.support" #{}))
+    (is (ports/handler-require-allowed? h "cheshire.core" #{}))))
