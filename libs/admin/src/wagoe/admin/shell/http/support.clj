@@ -382,6 +382,11 @@
   [request k params]
   (i18n/resolve-markers [:t k (or params {})] (t-fn request)))
 
+(defn localize
+  "`x` with each [:t ...] marker in it translated for `request`."
+  [request x]
+  (i18n/resolve-markers x (t-fn request)))
+
 (defn refusal?
   "Whether `e` is a write refused by a rule: a :conflict, shown to the user
    rather than raised."

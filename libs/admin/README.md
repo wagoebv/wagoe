@@ -585,6 +585,32 @@ Starting a workflow when an invoice is created in the admin:
 
 ---
 
+## JSON API
+
+The same actions as JSON, for a frontend of your own. They run on the admin's
+ports with the UI's permission checks and tenant scoping, and sign in by
+session or bearer token. JSON keys are camelCase; a field is also read by its
+own name, and a value is read as the form reads it. Errors use the platform's
+error body: 422 carries field errors under `error.details.errors`, 409 says why
+a rule refused the write. Each route is in `/openapi.json` under the `admin` tag.
+
+| Path | Method | Description |
+|------|--------|-------------|
+| `/api/v1/admin/entities` | GET | Entities the user may view |
+| `/api/v1/admin/:entity/config` | GET | Fields, field lists, groups, relations and the user's permissions |
+| `/api/v1/admin/:entity` | GET | List; `page`, `pageSize`, `sort`, `sortDir`, `search`, `filters[field][op]` |
+| `/api/v1/admin/:entity` | POST | Create (201); `children: {childEntity: [rows]}` for a has-many with a `:min` |
+| `/api/v1/admin/:entity/:id` | GET | One record |
+| `/api/v1/admin/:entity/:id` | PATCH, PUT | Change the fields sent; the others stay |
+| `/api/v1/admin/:entity/:id` | DELETE | Delete (204) |
+| `/api/v1/admin/:entity/bulk-delete` | POST | `{ids}`; answers `{successCount, failedCount}` |
+| `/api/v1/admin/:entity/:id/related/:relationship` | GET | A has-many's records, named by its entity; `limit` |
+| `/api/v1/admin/:entity/options/:field` | GET | What a foreign key or timezone field offers for `q` |
+| `/api/v1/admin/:entity/actions` | GET | Custom actions, when the service implements `IActionExecutor` |
+| `/api/v1/admin/:entity/actions/:action` | POST | Run one; `{ids, data}`; takes write on the entity |
+
+---
+
 ## Module Structure
 
 ```
