@@ -1,0 +1,112 @@
+= Replacing the admin UI
+:description: Putting your own frontend on the admin's JSON API, and what you keep and lose without the Hiccup UI.
+
+The admin's pages under `/web/admin` are one client of the admin. Its JSON API
+under `/api/v1/admin` is another, on the same ports, permission checks and
+tenant scoping. A frontend of your own, in React or anything else, can use the
+API and leave the entity configs, actions and rights as they are.
+
+== The JSON API
+
+Every route is in `/openapi.json` under the `admin` tag. Keys are camelCase;
+errors use the platform's error body, with field errors under
+`error.details.errors` on a 422.
+
+[cols="2,1,3",options="header"]
+|===
+| Path | Method | What it does
+
+| `/api/v1/admin/entities` | GET | Entities the user may view
+| `/api/v1/admin/:entity/config` | GET | Fields, field lists, groups, relations and the user's permissions
+| `/api/v1/admin/:entity` | GET | A page of records: `page`, `pageSize`, `sort`, `sortDir`, `search`, `filters[field][op]`
+| `/api/v1/admin/:entity` | POST | Create; `children` for a has-many created with the record
+| `/api/v1/admin/:entity/:id` | GET, PATCH, PUT, DELETE | One record; PATCH and PUT change only the fields sent
+| `/api/v1/admin/:entity/bulk-delete` | POST | Delete `{ids}`
+| `/api/v1/admin/:entity/:id/related/:relationship` | GET | A has-many's records
+| `/api/v1/admin/:entity/options/:field` | GET | What a foreign key or timezone field offers
+| `/api/v1/admin/:entity/actions` | GET | Custom actions
+| `/api/v1/admin/:entity/actions/:action` | POST | Run one on `{ids, data}`
+|===
+
+== Signing in
+
+Sign in with `POST /api/v1/auth/login` and send the `jwtToken` it answers as
+`Authorization: Bearer <token>`. A request carrying only a header credential
+needs no CSRF token. A browser frontend on the session cookie works too, but
+its writes then need the CSRF token, as the UI's forms send it
+(xref:authentication.adoc[Authentication & JWT]).
+
+== The ports
+
+The handlers of the UI and of the API call only the ports, the admin's core
+and its permission guards (`wagoe.admin.shell.permissions`); `bb check:ports`
+keeps it so. A frontend on the API calls
+none of them itself. A Clojure UI of your own, rendered on the server,
+consumes the same ports:
+
+[cols="1,3",options="header"]
+|===
+| Port | What it gives
+
+| `IAdminService`
+| Listing, reading, validating, creating, updating and deleting records, and a has-many's related records.
+
+| `ISchemaProvider`
+| An entity's config: its fields, types, labels, groups and relations.
+
+| `IActionExecutor`
+| An entity's custom actions, and running them. Optional: without it an entity has no actions.
+
+| `IListOverview`
+| What a list shows besides its rows: relation titles, has-many counts, facets and the summary. Optional; the API does not serve it.
+
+| `ILinks`
+| The records a many-to-many links, by title. Optional.
+
+| `IEntityWriter`
+| Updates and deletes of an entity whose config names it under `:writer`, so another module's rules and audit apply.
+|===
+
+You implement these only to put the admin on another store; a frontend uses
+the ones the admin wires. Calling the ports directly skips the request's
+permissions and scope. The handlers take the service from
+`wagoe.admin.shell.scoped-service/for-request` and the schema from
+`schema-for-request`, which keeps platform fields read-only, and check rights
+with `wagoe.admin.core.permissions`. Those decide by the rights the admin's own
+route wrapper puts on the request's user; without them they decide by role,
+as under `:off`. The admin wires that wrapper only on its own routes, so
+under `:enforce` a UI of your own goes through the JSON API.
+
+== Turning the UI off
+
+No setting turns off only the UI. `:wagoe/admin {:enabled? false}` removes the
+module, its API included. With the admin enabled, the pages under `/web/admin`
+stay mounted beside your frontend. They admit only users with admin rights, so
+leaving them is safe; to hide them, refuse `/web/admin` at your proxy.
+
+== What you lose
+
+The UI's behaviour lives in its pages, not in the API:
+
+* inline edit of a cell in the list;
+* the record drawer beside the list;
+* the keyboard shortcuts;
+* the filter drawer, and the facet counts and summary above the list;
+* the form's live check of one field: a write answers 422 with every field's errors;
+* file uploads.
+
+Your frontend builds what it needs of these from the entity's config and the
+list, get and options routes.
+
+== What you keep
+
+* *Entities.* The configs under `resources/conf/<env>/admin/` drive both the UI
+  and the API (xref:admin-screens.adoc[Defining an admin screen]).
+* *Actions.* The same `IActionExecutor` actions, on write to the entity.
+* *Permissions.* `admin.<entity>/read` and `write` decide the same requests;
+  the `config` route says what the user may do
+  (xref:authorization.adoc[Authorization]).
+* *Tenant scoping.* A tenant's admin sees and changes only their tenant's
+  records; another tenant's is not found.
+* *Audit.* A write runs through the same ports, so an entity whose config names
+  a `:writer`, as the users entity does, is audited by that module either way.
