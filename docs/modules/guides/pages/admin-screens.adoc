@@ -1,0 +1,182 @@
+= Defining an admin screen
+
+An entity gets its admin screens from a file beside `config.edn`:
+`resources/conf/<profile>/admin/<entity>.edn`. The admin reads the table and
+fills in what the file leaves out, so a small file is enough for a plain table.
+This guide walks through the two files the framework ships, from the plain case
+to the hard one. Every key is listed in the
+xref:libraries:admin-config-reference.adoc[config reference].
+
+[source,clojure]
+----
+;; config.edn
+:wagoe/admin
+{:enabled?         true
+ :entity-discovery {:mode :allowlist :allowlist #{:users :tenants}}
+ :entities         #merge [#include "admin/users.edn"
+                           #include "admin/tenants.edn"]}
+----
+
+Two commands help while you write one:
+
+* `bb check:admin` lints every file against the columns the migrations create:
+  a secret column not hidden, a field that is no column, a file nothing
+  includes. It runs in `bb check`.
+* `bb admin:explain <entity>` prints the config the admin ends up with, and
+  where each field's type, label and options come from: your file, the
+  module's schema, or the table.
+
+== The plain case: tenants
+
+`admin/tenants.edn` describes one table. Most of it names what to show.
+
+[source,clojure]
+----
+{:tenants
+ {:label          [:t :admin.tenants/title]
+  :label-singular [:t :admin.tenants/title-singular]
+  :description    [:t :admin.tenants/description]
+  :icon           :building-2
+  :table-name     :tenants
+  :soft-delete    true
+  :list-fields    [:slug :name :status :created-at]
+  :search-fields  [:slug :name]
+  :hide-fields    #{:deleted-at}
+  :readonly-fields #{:id :slug :schema-name :created-at :updated-at}
+  :permissions    {:create false :create-hint "POST /api/v1/tenants"
+                   :delete :platform-admin}
+  :platform-fields #{:status :settings}
+  :scope          {:tenant-id :id}
+  :fields
+  {:status {:type :enum
+            :label [:t :admin.tenants/field-status]
+            :options [[:active    [:t :admin.tenants/status-active]]
+                      [:suspended [:t :admin.tenants/status-suspended]]
+                      [:deleted   [:t :admin.tenants/status-deleted]]]
+            :filterable true}
+   ...}
+  :field-groups
+  [{:id :identity :label [:t :admin.tenants/group-identity] :fields [:slug :name]}
+   {:id :state    :label [:t :admin.tenants/group-state]    :fields [:status :schema-name]}
+   {:id :config   :label [:t :admin.tenants/group-settings] :fields [:settings]}]}}
+----
+
+image::admin/tenants-list.png[The tenants list: slug, name, status and created columns, a search box, filters and status tabs, and no New button]
+
+`:label`, `:label-singular`, `:description`:: What the sidebar, headings and
+toasts call the entity. Each is a `[:t key]` marker, so it is translated like
+the rest of the screen; a plain string works too.
+
+`:icon`:: The sidebar icon.
+
+`:soft-delete`:: A delete sets `deleted_at` and keeps the row.
+
+`:list-fields`, `:search-fields`:: The list's columns, and what the search box
+searches.
+
+`:hide-fields`:: Never shown. `deleted_at` is the admin's business, not the
+reader's.
+
+`:readonly-fields`:: Shown, never edited. The slug names the tenant's database
+schema, so it cannot change after the tenant exists.
+
+`:permissions`:: `{:create false}` takes away the *New* button and refuses a
+create. The tenant service derives the schema name and provisions the schema,
+which a plain insert would skip, so tenants are made through its API;
+`:create-hint` tells the administrator where. `:delete :platform-admin` lets
+only a platform admin delete one.
+
+`:platform-fields`:: Fields only a platform admin writes: a tenant's status and
+limits. A tenant's own admin sees them read-only.
+
+`:scope`:: A tenant's admin sees only the row whose `id` is their tenant.
+
+`:fields`:: Per field, what the column cannot say: a label, that `status` is an
+enum with three values, that it belongs in the filter.
+
+`:field-groups`:: The sections of the edit page, in order.
+
+== The hard case: users
+
+A user lives in two tables. `auth_users` holds what signing in needs: the email,
+the password hash, whether the account is active, MFA. `users` holds the
+profile: name, role, preferences. The admin shows one record, and every special
+key in `admin/users.edn` follows from that split.
+
+[source,clojure]
+----
+{:users
+ {:label          [:t :admin.users/title]
+  :label-singular [:t :admin.users/title-singular]
+  :table-name     :users
+  :soft-delete    true
+  :hide-fields    #{:password-hash :mfa-secret :mfa-backup-codes
+                    :mfa-backup-codes-used :deleted-at}
+  :readonly-fields #{:id :mfa-enabled :created-at :updated-at
+                     :tenant-id :login-count :last-login}
+  :writer         :user
+  :scope          {:tenant-id :tenant-id}
+  :split-table-update {:secondary-table :auth_users
+                       :secondary-fields #{:email :active}}
+  :create-redirect-url "/web/users/new"
+  :list-url       "/web/users"
+  :detail-tabs    wagoe.user.core.rights-ui/detail-tabs
+  :query-overrides
+  {:from   [[:auth_users :a]]
+   :join   [[:users :u] [:= :a.id :u.id]]
+   :select [:a.id :a.email :a.active ... :u.name :u.role ...]
+   :field-aliases {:id :a.id :email :a.email :active :a.active
+                   :deleted-at :a.deleted_at :created-at :a.created_at
+                   :name :u.name :role :u.role}
+   :soft-delete-table :auth_users}
+  ...}}
+----
+
+image::admin/user-edit.png[A user's edit page: identity, access, preferences and notifications sections, with the user module's Sessions and Rights tabs]
+
+`:query-overrides`:: Reading one user takes a join. `:from`, `:join` and
+`:select` are the query; `:field-aliases` tells search, filter and sort which
+table each field lives in; `:soft-delete-table` is the table whose
+`deleted_at` a delete sets.
+
+`:split-table-update`:: Saving takes two updates. The email and active flag go
+to `auth_users`, the rest to `users`, in one transaction.
+
+`:writer :user`:: Saves and deletes go through the user module's service, not
+SQL. It audits them, ends the user's sessions, and refuses to take away your
+own administrator rights or the last administrator's.
+
+`:create-redirect-url`:: Creating a user needs a password hash and a row in
+both tables, which the user module's own page does. *New* goes there.
+
+`:list-url`:: The user module's list filters on groups, roles and permissions,
+so the admin's list redirects there. The edit pages stay the admin's.
+
+`:detail-tabs`:: The user module's pages for a user, such as their rights, as
+tabs beside the edit page. The symbol names the var that holds them.
+
+`:hide-fields`, `:readonly-fields`:: The secrets stay hidden; the login count,
+last login and tenant are the user module's to write.
+
+`:scope`:: A tenant's admin sees and changes only their tenant's users.
+
+That is seven keys for one cause, and each says how to store a user rather than
+what to show. A later release lets the user module own the entity and its
+storage, so the file shrinks to what the screen looks like.
+
+== Checking a definition
+
+`bb admin:explain users` shows where each field comes from. For the role:
+
+[source]
+----
+  :role  schema: [:maybe [:enum :admin]]
+    :type :enum  (config; database says :string)
+    :label [:t :admin.users/field-role]  (config; database says "Role")
+    :widget :select  (derived; database says :text-input)
+    :options [[:admin [:t :common/role-admin]] [:user [:t :common/role-user]]]  (config)
+----
+
+The options come from the file, and the schema allows only `:admin`: the file
+offers a value the user module would refuse. `bb check:admin` warns about
+`:type` and `:options` that only repeat the schema (ADM-009).
