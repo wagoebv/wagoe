@@ -197,7 +197,9 @@ days for the application system, which is the part Wagoe exists to write.
 
 | admin
 | Nothing to migrate. `:wagoe/admin` reads `resources/conf/<env>/admin/*.edn`
-  and renders CRUD pages over your tables; the tables are yours.
+  and renders CRUD pages over your tables; the tables are yours. To keep the
+  admin and change only its pages, put your own frontend on its JSON API
+  (xref:guides:replacing-admin-ui.adoc[Replacing the admin UI]).
 
 | auth (`wagoe-user`)
 | The users, groups and roles tables, created by `wagoe-user`'s migrations.
