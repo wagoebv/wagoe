@@ -715,7 +715,6 @@
 ;; opaque handle (`tx`, `conn`) may still pass through a port, untyped.
 ;; ---------------------------------------------------------------------------
 
-
 (def ^:private sql-type-pattern
   "Words in a port that type an argument or return as SQL."
   #"(?i)honey-?\.?sql|next\.jdbc|javax\.sql\.|java\.sql\.(?:Connection|Statement|PreparedStatement|CallableStatement|ResultSet|DriverManager)\b")

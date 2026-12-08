@@ -319,6 +319,7 @@
       (is (not (ok? "wagoe.admin.shell.persistence.core")) "the first layer segment decides")
       (is (not (ok? "wagoe.user.shell.http.support")) "another module's glue")
       (is (not (ok? "wagoe.platform.ports.database")) "the SQL adapter port, SQL as check:fcis reads it")
+      (is (not (ok? "wagoe.platform.lease")) "row locks over next.jdbc")
       (is (not (ok? "next.jdbc")))
       (is (not (ok? "next.jdbc.sql")))
       (is (not (ok? "honey.sql"))))))

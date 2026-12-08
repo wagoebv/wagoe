@@ -358,7 +358,9 @@
   [#"^honey\.sql"
    #"^next\.jdbc"
    #"^wagoe\.platform\.database$"
-   #"^wagoe\.platform\.ports\.database$"])
+   #"^wagoe\.platform\.ports\.database$"
+   ;; Row locks over next.jdbc
+   #"^wagoe\.platform\.lease$"])
 
 (defn sql-require?
   "Whether `req` ties code to a SQL store: check:fcis refuses it in core and
