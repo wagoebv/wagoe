@@ -15,7 +15,8 @@
 (def ^:private out-dir "target/admin-screens")
 
 (defn- capture!
-  "Write the page as `<screen>.html` and `<screen>.png` once `selector` is on it."
+  "Write the page as `<screen>.html` and `<screen>.png` once `selector` is on it.
+   Returns the PNG bytes, or an anomaly map."
   [pg screen selector]
   (is (not (map? (page/wait-for-selector pg selector {:timeout 10000.0})))
       (str screen ": " selector " never appeared"))
@@ -26,8 +27,7 @@
                          .map(a => a.finished.catch(() => null))),
                        new Promise(r => setTimeout(r, 2000))]).then(() => null)")
   (spit (io/file out-dir (str screen ".html")) (page/content pg))
-  (is (bytes? (page/screenshot pg {:path (str out-dir "/" screen ".png") :full-page true}))
-      (str screen ": no screenshot")))
+  (page/screenshot pg {:path (str out-dir "/" screen ".png") :full-page true}))
 
 (deftest ^:integration ^:e2e the-reference-screens-render
   ;; A screen that fails to render must not leave last run's picture behind
@@ -37,15 +37,15 @@
     (page/set-viewport-size! pg 1440 900)
     (admin/login-as-admin! pg fx/*seed*)
     (testing "dashboard"
-      (capture! pg "dashboard" ".dashboard-link"))
+      (is (bytes? (capture! pg "dashboard" ".dashboard-link")) "no screenshot"))
     (testing "list"
       (page/navigate pg (admin/admin-url "/users"))
       (page/wait-for-load-state pg)
-      (capture! pg "list" ".kbd-hints"))
+      (is (bytes? (capture! pg "list" ".kbd-hints")) "no screenshot"))
     (testing "drawer"
       (loc/click (page/locator pg "table.data-table tbody tr.clickable-row:first-child td.c-title"))
-      (capture! pg "drawer" "#record-drawer"))
+      (is (bytes? (capture! pg "drawer" "#record-drawer")) "no screenshot"))
     (testing "record"
       (page/navigate pg (admin/admin-url (str "/users/" (-> fx/*seed* :user :id))))
       (page/wait-for-load-state pg)
-      (capture! pg "record" ".save-kbd"))))
+      (is (bytes? (capture! pg "record" ".save-kbd")) "no screenshot"))))
