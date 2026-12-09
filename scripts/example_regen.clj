@@ -22,11 +22,22 @@
 (def repo-root (str (fs/absolutize (fs/parent (fs/parent *file*)))))
 (def target    (fs/file repo-root "examples" "shop"))
 
-(def module
-  "The module the example ships, and the flags that produced it."
-  {:name   "product"
-   :entity "Product"
-   :fields ["name:string:required" "sku:string:required" "price:decimal"]})
+(def steps
+  "What runs in the project after `wagoe new shop`, in order. The order module
+   gives the admin a workflow and a has-many with `:min` to show (BOU-887)."
+  [["wagoe" "add" "workflow"]
+   ["wagoe" "add" "events"]
+   ["bb" "scaffold" "generate" "--module-name" "product" "--entity" "Product"
+    "--field" "name:string:required" "--field" "sku:string:required" "--field" "price:decimal"]
+   ["bb" "scaffold" "integrate" "product"]
+   ["bb" "scaffold" "generate" "--module-name" "order" "--entity" "Order"
+    "--field" "number:string:required" "--field" "customer-email:email:required"
+    "--field" "total:decimal" "--workflow" "status:placed>paid>shipped>delivered"]
+   ["bb" "scaffold" "integrate" "order"]
+   ["bb" "scaffold" "entity" "--module-name" "order" "--entity" "OrderItem"
+    "--belongs-to" "order" "--min" "1"
+    "--field" "product:relation:references=product:required"
+    "--field" "quantity:integer:required:default=1" "--field" "unit-price:decimal"]])
 
 (def excluded
   "Generated paths the committed copy leaves out.
@@ -44,10 +55,11 @@
 (def preserved
   "Committed files the generators do not write, kept across a regeneration.
 
-   Only README.md: `wagoe new` writes no README, and regenerating replaces the
+   README.md: `wagoe new` writes no README, and regenerating replaces the
    tree wholesale, so without this the one hand-written page explaining what
-   the directory is would be deleted by the command that maintains it."
-  #{"README.md"})
+   the directory is would be deleted by the command that maintains it. And
+   the admin's demo data, which no generator writes."
+  #{"README.md" "resources/seeds/demo.edn"})
 
 (defn- lib-dirs
   "Artifact id -> directory name under libs/, for every library in this checkout.
@@ -92,27 +104,21 @@
 (defn- generate!
   "Run `wagoe new` and the scaffolder into `work`, returning the project dir."
   [work]
-  (let [cli (str (fs/file repo-root "libs" "wagoe-cli"))]
+  (let [cli   (str (fs/file repo-root "libs" "wagoe-cli"))
+        wagoe ["clojure" "-Sdeps" (str "{:deps {com.wagoe/wagoe-cli {:local/root \"" cli "\"}}}")
+               "-M" "-m" "wagoe.cli.main"]]
     (println "  wagoe new shop")
-    (shell {:dir work}
-           "clojure" "-Sdeps" (str "{:deps {com.wagoe/wagoe-cli {:local/root \"" cli "\"}}}")
-           "-M" "-m" "wagoe.cli.main" "new" "shop")
+    (apply shell {:dir work} (conj wagoe "new" "shop"))
     (let [proj (fs/file work "shop")]
       ;; Absolute roots for now: the scaffolder runs from this temp directory,
       ;; and ../../libs would not resolve from there.
       (rewrite-deps! proj (str repo-root "/libs/"))
-      (println "  bb scaffold generate" (:name module))
-      (apply shell
-             {:dir proj
-              :extra-env {"WAGOE_SCAFFOLDER_ROOT" (str (fs/file repo-root "libs" "scaffolder"))}}
-             (concat ["bb" "scaffold" "generate"
-                      "--module-name" (:name module)
-                      "--entity" (:entity module)]
-                     (mapcat (fn [f] ["--field" f]) (:fields module))))
-      (println "  bb scaffold integrate" (:name module))
-      (shell {:dir proj
-              :extra-env {"WAGOE_SCAFFOLDER_ROOT" (str (fs/file repo-root "libs" "scaffolder"))}}
-             "bb" "scaffold" "integrate" (:name module))
+      (doseq [[cmd & args :as step] steps]
+        (println " " (str/join " " (take 4 step)))
+        (apply shell
+               {:dir proj
+                :extra-env {"WAGOE_SCAFFOLDER_ROOT" (str (fs/file repo-root "libs" "scaffolder"))}}
+               (if (= "wagoe" cmd) (into wagoe args) step)))
       proj)))
 
 (defn- keep-migration-names!

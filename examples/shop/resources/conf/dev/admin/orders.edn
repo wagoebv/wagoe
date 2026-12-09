@@ -1,0 +1,11 @@
+{:orders
+ {:label           "Orders"
+  :table-name      :orders
+  :soft-delete     false
+  :list-fields     [:number :customer-email :total :status :created-at]
+  :search-fields   [:number :customer-email]
+  :hide-fields     #{:deleted-at}
+  :readonly-fields #{:id :created-at :updated-at :status}
+  :workflow        {:entity-type :order}
+  :fields          {:status {:type :enum :widget :select :options [[:placed "Placed"] [:paid "Paid"] [:shipped "Shipped"] [:delivered "Delivered"]]}}
+  :has-many        [{:entity :order-items :table :order_items :foreign-key :order-id :label "Order items" :fields [:product-id :quantity :unit-price] :editable true :on-delete :cascade :min 1}]}}

@@ -185,6 +185,23 @@ CODE=$(curl -s -o /dev/null -w '%{http_code}' "${AUTH[@]}" -X POST \
 [ "$CODE" = "303" ] || fail "POST /web/products with a valid form answered $CODE, expected 303"
 ok "the create form checks a field as it changes, and saves a valid form"
 
+# The admin's demo data (BOU-887), seeded beside the rows above: its admin
+# signs in and every list shows seeded rows, the orders with a workflow each.
+WAG_ENV=dev bb db:seed resources/seeds/demo.edn > /tmp/shop-seed.log 2>&1 \
+  || { log_excerpt /tmp/shop-seed.log 30; fail "bb db:seed resources/seeds/demo.edn failed"; }
+grep -q "Started 8 workflow instances" /tmp/shop-seed.log \
+  || { log_excerpt /tmp/shop-seed.log 30; fail "the demo seed started no workflow for its orders"; }
+DEMO_TOKEN=$(login_token "http://localhost:$PORT" admin@demo.test Demo-pass-1234)
+[ -n "$DEMO_TOKEN" ] || fail "the seeded admin admin@demo.test could not sign in"
+DEMO_AUTH=(-H "Authorization: Bearer $DEMO_TOKEN")
+for check in "admin/products|Lambda mug" "admin/orders|alice@demo.test" "admin/order-items|Lambda mug" \
+             "users|Wendy Warehouse" "admin/groups|Warehouse" "admin/workflows|order-workflow"; do
+  page=${check%%|*}; want=${check#*|}
+  PAGE=$(curl -fsS "${DEMO_AUTH[@]}" "http://localhost:$PORT/web/$page") || fail "/web/$page did not answer"
+  case "$PAGE" in *"$want"*) ;; *) fail "/web/$page does not show the seeded '$want'" ;; esac
+done
+ok "the demo seed fills the admin: products, orders and items, users, groups, workflows"
+
 # The uberjar is how a generated project ships. On Linux this cannot catch the
 # macOS LICENSE collision (BOU-549) — new_test.clj guards that — but it proves
 # the template's build produces a jar that boots.

@@ -4,14 +4,49 @@ This directory is not written by hand. It is the output of:
 
 ```bash
 wagoe new shop
+wagoe add workflow
+wagoe add events
 bb scaffold generate --module-name product --entity Product \
   --field name:string:required --field sku:string:required --field price:decimal
 bb scaffold integrate product
+bb scaffold generate --module-name order --entity Order \
+  --field number:string:required --field customer-email:email:required \
+  --field total:decimal --workflow 'status:placed>paid>shipped>delivered'
+bb scaffold integrate order
+bb scaffold entity --module-name order --entity OrderItem --belongs-to order --min 1 \
+  --field product:relation:references=product:required \
+  --field quantity:integer:required:default=1 --field unit-price:decimal
 ```
 
 with one edit: the `com.wagoe/*` dependencies point at `../../libs/*` instead of
 published versions, so the example runs against this checkout rather than the
-last release.
+last release. Two files are written by hand, and `bb example:regen` keeps them:
+this README and `resources/seeds/demo.edn`.
+
+## The admin with demo data
+
+Three commands from this directory give an admin where every screen shows
+something: products, orders in each workflow state with their items, users,
+groups and the workflows.
+
+```bash
+bb migrate up
+bb db:seed resources/seeds/demo.edn
+JWT_SECRET=$(openssl rand -hex 32) bb repl     # then (go) at the prompt
+```
+
+Open the admin URL `(go)` prints and sign in as `admin@demo.test` with
+`Demo-pass-1234`; every seeded user has that password. Sam and Wendy are in
+the Sales and Warehouse groups, which hold product and order roles.
+
+Then the loop: change Hiccup, run `(reset)`, refresh the browser. The admin's
+own screens are in `../../libs/admin/src/wagoe/admin/core/ui/`, on the
+classpath through `:local/root`, so `(reset)` reloads them too. The scaffolded
+pages are in `src/shop/*/core/ui.clj`.
+
+Seeding twice fails on the users' unique emails. To start over, delete
+`shop-dev.db` (or run `bb db:reset --env dev`) and run the first two commands
+again.
 
 `bb example:regen` reproduces it and CI runs `bb example:regen --check`, so the
 example cannot quietly drift from what the generators produce. If a change to

@@ -8,4 +8,18 @@
  ;;     :name  "Example name"
  ;;     :sku   "Example sku"
  ;;     :price 10.00M}]]
+ ;;; Order — uncomment to seed one.
+ ;; [:orders
+ ;;   [{:id             :order/example
+ ;;     :number         "Example number"
+ ;;     :customer-email "someone@example.com"
+ ;;     :total          10.00M
+ ;;     :status         :placed}]]   ; workflow state: placed, paid, shipped, delivered
+ ;;; OrderItem — uncomment to seed one.
+ ;; [:order-items
+ ;;   [{:id         :order-item/example
+ ;;     :order-id   :order/example   ; the order example's :id
+ ;;     :product-id :product/example   ; the product example's :id
+ ;;     :quantity   1
+ ;;     :unit-price 10.00M}]]
 ]
