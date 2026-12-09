@@ -1,4 +1,5 @@
-;;; Demo data for the admin: `bb db:seed resources/seeds/demo.edn`.
+;;; Demo data for the admin: `bb db:seed dev/seeds/demo.edn`. For dev and test
+;;; only: it publishes a password, so it lives in dev/, outside the jar.
 ;;; Every user signs in with the password Demo-pass-1234; admin@demo.test
 ;;; is the admin. Hand-written, so `bb example:regen` keeps it.
 [[:auth-users
@@ -14,20 +15,23 @@
   [{:id "00000000-0000-4000-8000-00000000a001" :name "Ada Admin"       :role :admin}
    {:id "00000000-0000-4000-8000-00000000a002" :name "Sam Sales"       :role :user}
    {:id "00000000-0000-4000-8000-00000000a003" :name "Wendy Warehouse" :role :user}
-   {:id "00000000-0000-4000-8000-00000000a004" :name "Vic Viewer"      :role :viewer}]]
+   {:id "00000000-0000-4000-8000-00000000a004" :name "Vic Viewer"      :role :user}]]
 
  [:user-groups
   [{:id :group/sales     :name "Sales"     :description "Keeps the catalogue up to date"}
-   {:id :group/warehouse :name "Warehouse" :description "Ships what is paid"}]]
+   {:id :group/warehouse :name "Warehouse" :description "Ships what is paid"}
+   {:id :group/auditors  :name "Auditors"  :description "Reads, changes nothing"}]]
  [:user-group-members
   [{:group-id :group/sales     :user-id "00000000-0000-4000-8000-00000000a002"}
    {:group-id :group/warehouse :user-id "00000000-0000-4000-8000-00000000a003"}
-   {:group-id :group/warehouse :user-id "00000000-0000-4000-8000-00000000a004"}]]
+   {:group-id :group/auditors  :user-id "00000000-0000-4000-8000-00000000a004"}]]
  [:user-group-roles
   [{:group-id :group/sales     :role "product/editor" :scope "{}"}
    {:group-id :group/sales     :role "order/viewer"   :scope "{}"}
    {:group-id :group/warehouse :role "order/editor"   :scope "{}"}
-   {:group-id :group/warehouse :role "product/viewer" :scope "{}"}]]
+   {:group-id :group/warehouse :role "product/viewer" :scope "{}"}
+   {:group-id :group/auditors  :role "order/viewer"   :scope "{}"}
+   {:group-id :group/auditors  :role "product/viewer" :scope "{}"}]]
 
  [:products
   [{:id :product/tee     :name "Wagoe tee"          :sku "W-TEE"  :price 24.95M}

@@ -48,9 +48,19 @@
 
    `.mcp.json` and `.vscode` because this repository's own .gitignore excludes
    them everywhere, so they cannot be committed under examples/ either. A
-   generated project does get them; the example simply cannot show them."
+   generated project does get them; the example simply cannot show them.
+
+   The dev database and `.nrepl-port` because running the example makes them:
+   regenerating leaves them where they are, and the check ignores them."
   #{".git" ".env" "target" ".cpcache" ".clj-kondo/.cache" "logs" "data"
-    ".mcp.json" ".vscode"})
+    ".mcp.json" ".vscode" ".nrepl-port"
+    "shop-dev.db" "shop-dev.db-wal" "shop-dev.db-shm"})
+
+(defn- excluded?
+  "Whether relative path `rel` is an `excluded` path or lies under one.
+   Matched by whole segments, so `.env` does not take `.env.example`."
+  [rel]
+  (boolean (some #(or (= rel %) (str/starts-with? rel (str % "/"))) excluded)))
 
 (def preserved
   "Committed files the generators do not write, kept across a regeneration.
@@ -58,8 +68,9 @@
    README.md: `wagoe new` writes no README, and regenerating replaces the
    tree wholesale, so without this the one hand-written page explaining what
    the directory is would be deleted by the command that maintains it. And
-   the admin's demo data, which no generator writes."
-  #{"README.md" "resources/seeds/demo.edn"})
+   the admin's demo data, which no generator writes; under dev/ so it stays
+   out of the jar."
+  #{"README.md" "dev/seeds/demo.edn"})
 
 (defn- lib-dirs
   "Artifact id -> directory name under libs/, for every library in this checkout.
@@ -146,24 +157,38 @@
               :when (re-find #"^\d{14}" n)]
           [(str/replace n #"^\d{14}" "") n])))
 
+(defn- clear!
+  "Delete everything under `dir` but the `excluded` paths, relative to `root`."
+  [root dir]
+  (doseq [p    (fs/list-dir dir)
+          :let [rel (str (fs/relativize root p))]
+          :when (not (excluded? rel))]
+    (cond
+      (not (fs/directory? p))                             (fs/delete p)
+      (some #(str/starts-with? % (str rel "/")) excluded) (clear! root p)
+      :else                                               (fs/delete-tree p))))
+
 (defn- copy-tree!
-  "Copy `from` to `to`, dropping `excluded` and re-pointing the deps."
+  "Copy `from` to `to`, dropping `excluded` and re-pointing the deps.
+   What `to` held is replaced, except its excluded paths."
   [from to]
   (let [previous (migration-names to)
         keep     (into {} (for [f preserved
                                 :let [file (fs/file to f)]
                                 :when (fs/exists? file)]
                             [f (slurp file)]))]
-    (fs/delete-tree to)
     (fs/create-dirs to)
-    (doseq [p (fs/list-dir from)
-            :let [n (fs/file-name p)]
-            :when (not (excluded n))]
-      (if (fs/directory? p)
-        (fs/copy-tree p (fs/file to n))
-        (fs/copy p (fs/file to n))))
+    (clear! to to)
+    (doseq [p    (file-seq (fs/file from))
+            :when (.isFile p)
+            :let [rel (str (fs/relativize from (fs/path p)))]
+            :when (not (excluded? rel))]
+      (fs/create-dirs (fs/parent (fs/path to rel)))
+      (fs/copy p (fs/path to rel)))
     (keep-migration-names! to previous)
-    (doseq [[f text] keep] (spit (fs/file to f) text))
+    (doseq [[f text] keep]
+      (fs/create-dirs (fs/parent (fs/path to f)))
+      (spit (fs/file to f) text))
     (rewrite-deps! to "../../libs/")))
 
 (defn- undate
@@ -189,17 +214,16 @@
 (defn- tree
   "path -> contents, for comparing two generated trees.
 
-   Excludes on the first path segment, matched whole. Written as
-   `str/starts-with?` over the whole relative path, `.env.example` matched the
-   `.env` exclusion and dropped out of the comparison on both sides — so a
-   change to it was reported as no change at all, by the check whose job is to
-   notice."
+   Excludes by whole path segments (`excluded?`). Written as a bare
+   `str/starts-with?`, `.env.example` matched the `.env` exclusion and dropped
+   out of the comparison on both sides — so a change to it was reported as no
+   change at all, by the check whose job is to notice."
   [dir]
   (into (sorted-map)
         (for [p (file-seq (fs/file dir))
               :when (.isFile p)
               :let  [rel (str (fs/relativize dir (fs/path p)))]
-              :when (and (not (excluded (first (str/split rel #"/"))))
+              :when (and (not (excluded? rel))
                          (not (preserved rel)))]
           [(undate rel) (normalize rel (undate (slurp p)))])))
 

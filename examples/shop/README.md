@@ -21,7 +21,12 @@ bb scaffold entity --module-name order --entity OrderItem --belongs-to order --m
 with one edit: the `com.wagoe/*` dependencies point at `../../libs/*` instead of
 published versions, so the example runs against this checkout rather than the
 last release. Two files are written by hand, and `bb example:regen` keeps them:
-this README and `resources/seeds/demo.edn`.
+this README and `dev/seeds/demo.edn`.
+
+`bb example:regen` reproduces it and CI runs `bb example:regen --check`, so the
+example cannot quietly drift from what the generators produce. If a change to
+the scaffolder shows up as a diff here, that is the point — this directory is
+what every new project gets.
 
 ## The admin with demo data
 
@@ -31,27 +36,26 @@ groups and the workflows.
 
 ```bash
 bb migrate up
-bb db:seed resources/seeds/demo.edn
+bb db:seed dev/seeds/demo.edn
 JWT_SECRET=$(openssl rand -hex 32) bb repl     # then (go) at the prompt
 ```
 
 Open the admin URL `(go)` prints and sign in as `admin@demo.test` with
-`Demo-pass-1234`; every seeded user has that password. Sam and Wendy are in
-the Sales and Warehouse groups, which hold product and order roles.
+`Demo-pass-1234`; every seeded user has that password. Sam (Sales) edits
+products, Wendy (Warehouse) edits orders, and Vic (Auditors) only reads both.
 
 Then the loop: change Hiccup, run `(reset)`, refresh the browser. The admin's
 own screens are in `../../libs/admin/src/wagoe/admin/core/ui/`, on the
 classpath through `:local/root`, so `(reset)` reloads them too. The scaffolded
 pages are in `src/shop/*/core/ui.clj`.
 
-Seeding twice fails on the users' unique emails. To start over, delete
-`shop-dev.db` (or run `bb db:reset --env dev`) and run the first two commands
-again.
+Seeding twice fails on the users' unique emails. To start over, stop the
+system with `(halt)`, delete the database and its WAL files, and run the first
+two commands again:
 
-`bb example:regen` reproduces it and CI runs `bb example:regen --check`, so the
-example cannot quietly drift from what the generators produce. If a change to
-the scaffolder shows up as a diff here, that is the point — this directory is
-what every new project gets.
+```bash
+rm -f shop-dev.db shop-dev.db-wal shop-dev.db-shm
+```
 
 ## Run it
 
