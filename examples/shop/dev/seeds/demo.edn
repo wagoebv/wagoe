@@ -1,0 +1,70 @@
+;;; Demo data for the admin: `bb db:seed dev/seeds/demo.edn`. For dev and test
+;;; only: it publishes a password, so it lives in dev/, outside the jar.
+;;; Every user signs in with the password Demo-pass-1234; admin@demo.test
+;;; is the admin. Hand-written, so `bb example:regen` keeps it.
+[[:auth-users
+  [{:id "00000000-0000-4000-8000-00000000a001" :email "admin@demo.test"  :active true
+    :password-hash "bcrypt+sha512$a0e0ec7462b8debf8ada32cac213eb9d$12$8793df789449025cba881af7e4fa643457b78b073c9ae799"}
+   {:id "00000000-0000-4000-8000-00000000a002" :email "sam@demo.test"    :active true
+    :password-hash "bcrypt+sha512$a0e0ec7462b8debf8ada32cac213eb9d$12$8793df789449025cba881af7e4fa643457b78b073c9ae799"}
+   {:id "00000000-0000-4000-8000-00000000a003" :email "wendy@demo.test"  :active true
+    :password-hash "bcrypt+sha512$a0e0ec7462b8debf8ada32cac213eb9d$12$8793df789449025cba881af7e4fa643457b78b073c9ae799"}
+   {:id "00000000-0000-4000-8000-00000000a004" :email "vic@demo.test"    :active true
+    :password-hash "bcrypt+sha512$a0e0ec7462b8debf8ada32cac213eb9d$12$8793df789449025cba881af7e4fa643457b78b073c9ae799"}]]
+ [:users
+  [{:id "00000000-0000-4000-8000-00000000a001" :name "Ada Admin"       :role :admin}
+   {:id "00000000-0000-4000-8000-00000000a002" :name "Sam Sales"       :role :user}
+   {:id "00000000-0000-4000-8000-00000000a003" :name "Wendy Warehouse" :role :user}
+   {:id "00000000-0000-4000-8000-00000000a004" :name "Vic Viewer"      :role :user}]]
+
+ [:user-groups
+  [{:id :group/sales     :name "Sales"     :description "Keeps the catalogue up to date"}
+   {:id :group/warehouse :name "Warehouse" :description "Ships what is paid"}
+   {:id :group/auditors  :name "Auditors"  :description "Reads, changes nothing"}]]
+ [:user-group-members
+  [{:group-id :group/sales     :user-id "00000000-0000-4000-8000-00000000a002"}
+   {:group-id :group/warehouse :user-id "00000000-0000-4000-8000-00000000a003"}
+   {:group-id :group/auditors  :user-id "00000000-0000-4000-8000-00000000a004"}]]
+ [:user-group-roles
+  [{:group-id :group/sales     :role "product/editor" :scope "{}"}
+   {:group-id :group/sales     :role "order/viewer"   :scope "{}"}
+   {:group-id :group/warehouse :role "order/editor"   :scope "{}"}
+   {:group-id :group/warehouse :role "product/viewer" :scope "{}"}
+   {:group-id :group/auditors  :role "order/viewer"   :scope "{}"}
+   {:group-id :group/auditors  :role "product/viewer" :scope "{}"}]]
+
+ [:products
+  [{:id :product/tee     :name "Wagoe tee"          :sku "W-TEE"  :price 24.95M}
+   {:id :product/mug     :name "Lambda mug"         :sku "W-MUG"  :price 12.50M}
+   {:id :product/hoodie  :name "Parens hoodie"      :sku "W-HOOD" :price 59.00M}
+   {:id :product/sticker :name "Sticker pack"       :sku "W-STK"  :price 4.95M}
+   {:id :product/cap     :name "REPL cap"           :sku "W-CAP"  :price 19.95M}
+   {:id :product/notes   :name "Pure-core notebook" :sku "W-NB"   :price 9.50M}
+   {:id :product/poster  :name "FC/IS poster"       :sku "W-POST" :price 14.00M}
+   {:id :product/socks   :name "Immutable socks"    :sku "W-SOCK" :price 11.00M}]]
+
+ ;; Each status is a workflow state: the seed hook starts a workflow per order,
+ ;; in the state its row holds.
+ [:orders
+  [{:id :order/o1001 :number "1001" :customer-email "alice@demo.test" :total 54.85M  :status :placed}
+   {:id :order/o1002 :number "1002" :customer-email "bob@demo.test"   :total 59.00M  :status :placed}
+   {:id :order/o1003 :number "1003" :customer-email "carol@demo.test" :total 50.00M  :status :paid}
+   {:id :order/o1004 :number "1004" :customer-email "dave@demo.test"  :total 41.95M  :status :paid}
+   {:id :order/o1005 :number "1005" :customer-email "erin@demo.test"  :total 42.50M  :status :shipped}
+   {:id :order/o1006 :number "1006" :customer-email "frank@demo.test" :total 47.35M  :status :shipped}
+   {:id :order/o1007 :number "1007" :customer-email "grace@demo.test" :total 118.00M :status :delivered}
+   {:id :order/o1008 :number "1008" :customer-email "heidi@demo.test" :total 33.00M  :status :delivered}]]
+ [:order-items
+  [{:order-id :order/o1001 :product-id :product/tee     :quantity 2 :unit-price 24.95M}
+   {:order-id :order/o1001 :product-id :product/sticker :quantity 1 :unit-price 4.95M}
+   {:order-id :order/o1002 :product-id :product/hoodie  :quantity 1 :unit-price 59.00M}
+   {:order-id :order/o1003 :product-id :product/mug     :quantity 4 :unit-price 12.50M}
+   {:order-id :order/o1004 :product-id :product/cap     :quantity 1 :unit-price 19.95M}
+   {:order-id :order/o1004 :product-id :product/socks   :quantity 2 :unit-price 11.00M}
+   {:order-id :order/o1005 :product-id :product/notes   :quantity 3 :unit-price 9.50M}
+   {:order-id :order/o1005 :product-id :product/poster  :quantity 1 :unit-price 14.00M}
+   {:order-id :order/o1006 :product-id :product/tee     :quantity 1 :unit-price 24.95M}
+   {:order-id :order/o1006 :product-id :product/mug     :quantity 1 :unit-price 12.50M}
+   {:order-id :order/o1006 :product-id :product/sticker :quantity 2 :unit-price 4.95M}
+   {:order-id :order/o1007 :product-id :product/hoodie  :quantity 2 :unit-price 59.00M}
+   {:order-id :order/o1008 :product-id :product/socks   :quantity 3 :unit-price 11.00M}]]]

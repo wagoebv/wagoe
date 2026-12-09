@@ -1,0 +1,8 @@
+{:order-items
+ {:label           "Order items"
+  :table-name      :order-items
+  :soft-delete     false
+  :list-fields     [:product-id :quantity :unit-price :created-at]
+  :hide-fields     #{:deleted-at}
+  :readonly-fields #{:id :created-at :updated-at}
+  :parent-context  {:label "Order" :fields [:number :customer-email]}}}

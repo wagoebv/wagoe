@@ -78,12 +78,24 @@
    :wagoe/admin
    {:enabled?         true
     :base-path        "/web/admin"
-    :entity-discovery {:mode :allowlist :allowlist #{:users :products}}
+    :entity-discovery {:mode :allowlist :allowlist #{:users :products :orders :order-items}}
     :entities         #merge [#include "admin/users.edn"
-                              #include "admin/products.edn"]}
+                              #include "admin/products.edn"
+                              #include "admin/orders.edn"
+                              #include "admin/order-items.edn"]}
+
+   :wagoe/workflow
+   {}
+
+   :wagoe/events
+   {:provider :memory}
 
    ;; Product module (bb scaffold integrate)
    :wagoe/product
+   {:enabled? true}
+
+   ;; Order module (bb scaffold integrate)
+   :wagoe/order
    {:enabled? true}}
 
  :inactive

@@ -498,12 +498,10 @@ In deps.edn but not switched on. `wagoe add <module>` writes its config key.
 | realtime | WebSocket pub/sub messaging | `wagoe add realtime` |
 | tenant | Multi-tenancy with schema-per-tenant isolation | `wagoe add tenant` |
 | ai | Multi-provider AI — Ollama, Anthropic Claude, OpenAI | `wagoe add ai` |
-| workflow | Workflow orchestration with state machines | `wagoe add workflow` |
 | reports | PDF/CSV export and scheduled report generation | `wagoe add reports` |
 | calendar | iCal, RRULE recurrence, conflict detection, Hiccup UI | `wagoe add calendar` |
 | geo | Multi-provider geocoding (OSM/Google/Mapbox), Haversine distance | `wagoe add geo` |
 | push | Multi-platform push notifications — FCM (Firebase), APNs (Apple) and Web Push (browsers) | `wagoe add push` |
-| events | Event bus for cross-process, asynchronous module communication — in-memory and Redis Streams | `wagoe add events` |
 | webhooks | Outbound webhooks: signed, retried, per-tenant delivery of bus events | `wagoe add webhooks` |
 | audience | Rule-based audience segmentation with SQL + predicate pipeline | `wagoe add audience` |
 | devtools | Dev-only: error pipeline with WGE codes, REPL helpers, dashboard component | `wagoe add devtools` |
@@ -521,7 +519,9 @@ In deps.edn but not switched on. `wagoe add <module>` writes its config key.
 - user (`com.wagoe/wagoe-user`) — [docs](https://github.com/wagoebv/wagoe/blob/main/libs/user/AGENTS.md)
 - email (`com.wagoe/wagoe-email`) — [docs](https://github.com/wagoebv/wagoe/blob/main/libs/email/AGENTS.md)
 - external (`com.wagoe/wagoe-external`) — [docs](https://github.com/wagoebv/wagoe/blob/main/libs/external/AGENTS.md)
+- workflow (`com.wagoe/wagoe-workflow`) — [docs](https://github.com/wagoebv/wagoe/blob/main/libs/workflow/AGENTS.md)
 - i18n (`com.wagoe/wagoe-i18n`) — [docs](https://github.com/wagoebv/wagoe/blob/main/libs/i18n/AGENTS.md)
+- events (`com.wagoe/wagoe-events`) — [docs](https://github.com/wagoebv/wagoe/blob/main/libs/events/AGENTS.md)
 - admin (`com.wagoe/wagoe-admin`) — [docs](https://github.com/wagoebv/wagoe/blob/main/libs/admin/AGENTS.md)
 - ui-style (`com.wagoe/wagoe-ui-style`) — [docs](https://github.com/wagoebv/wagoe/blob/main/libs/ui-style/AGENTS.md)
 <!-- /wagoe:installed-modules -->

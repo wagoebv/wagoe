@@ -22,11 +22,22 @@
 (def repo-root (str (fs/absolutize (fs/parent (fs/parent *file*)))))
 (def target    (fs/file repo-root "examples" "shop"))
 
-(def module
-  "The module the example ships, and the flags that produced it."
-  {:name   "product"
-   :entity "Product"
-   :fields ["name:string:required" "sku:string:required" "price:decimal"]})
+(def steps
+  "What runs in the project after `wagoe new shop`, in order. The order module
+   gives the admin a workflow and a has-many with `:min` to show (BOU-887)."
+  [["wagoe" "add" "workflow"]
+   ["wagoe" "add" "events"]
+   ["bb" "scaffold" "generate" "--module-name" "product" "--entity" "Product"
+    "--field" "name:string:required" "--field" "sku:string:required" "--field" "price:decimal"]
+   ["bb" "scaffold" "integrate" "product"]
+   ["bb" "scaffold" "generate" "--module-name" "order" "--entity" "Order"
+    "--field" "number:string:required" "--field" "customer-email:email:required"
+    "--field" "total:decimal" "--workflow" "status:placed>paid>shipped>delivered"]
+   ["bb" "scaffold" "integrate" "order"]
+   ["bb" "scaffold" "entity" "--module-name" "order" "--entity" "OrderItem"
+    "--belongs-to" "order" "--min" "1"
+    "--field" "product:relation:references=product:required"
+    "--field" "quantity:integer:required:default=1" "--field" "unit-price:decimal"]])
 
 (def excluded
   "Generated paths the committed copy leaves out.
@@ -37,17 +48,29 @@
 
    `.mcp.json` and `.vscode` because this repository's own .gitignore excludes
    them everywhere, so they cannot be committed under examples/ either. A
-   generated project does get them; the example simply cannot show them."
+   generated project does get them; the example simply cannot show them.
+
+   The dev database and `.nrepl-port` because running the example makes them:
+   regenerating leaves them where they are, and the check ignores them."
   #{".git" ".env" "target" ".cpcache" ".clj-kondo/.cache" "logs" "data"
-    ".mcp.json" ".vscode"})
+    ".mcp.json" ".vscode" ".nrepl-port"
+    "shop-dev.db" "shop-dev.db-wal" "shop-dev.db-shm"})
+
+(defn- excluded?
+  "Whether relative path `rel` is an `excluded` path or lies under one.
+   Matched by whole segments, so `.env` does not take `.env.example`."
+  [rel]
+  (boolean (some #(or (= rel %) (str/starts-with? rel (str % "/"))) excluded)))
 
 (def preserved
   "Committed files the generators do not write, kept across a regeneration.
 
-   Only README.md: `wagoe new` writes no README, and regenerating replaces the
+   README.md: `wagoe new` writes no README, and regenerating replaces the
    tree wholesale, so without this the one hand-written page explaining what
-   the directory is would be deleted by the command that maintains it."
-  #{"README.md"})
+   the directory is would be deleted by the command that maintains it. And
+   the admin's demo data, which no generator writes; under dev/ so it stays
+   out of the jar."
+  #{"README.md" "dev/seeds/demo.edn"})
 
 (defn- lib-dirs
   "Artifact id -> directory name under libs/, for every library in this checkout.
@@ -92,27 +115,21 @@
 (defn- generate!
   "Run `wagoe new` and the scaffolder into `work`, returning the project dir."
   [work]
-  (let [cli (str (fs/file repo-root "libs" "wagoe-cli"))]
+  (let [cli   (str (fs/file repo-root "libs" "wagoe-cli"))
+        wagoe ["clojure" "-Sdeps" (str "{:deps {com.wagoe/wagoe-cli {:local/root \"" cli "\"}}}")
+               "-M" "-m" "wagoe.cli.main"]]
     (println "  wagoe new shop")
-    (shell {:dir work}
-           "clojure" "-Sdeps" (str "{:deps {com.wagoe/wagoe-cli {:local/root \"" cli "\"}}}")
-           "-M" "-m" "wagoe.cli.main" "new" "shop")
+    (apply shell {:dir work} (conj wagoe "new" "shop"))
     (let [proj (fs/file work "shop")]
       ;; Absolute roots for now: the scaffolder runs from this temp directory,
       ;; and ../../libs would not resolve from there.
       (rewrite-deps! proj (str repo-root "/libs/"))
-      (println "  bb scaffold generate" (:name module))
-      (apply shell
-             {:dir proj
-              :extra-env {"WAGOE_SCAFFOLDER_ROOT" (str (fs/file repo-root "libs" "scaffolder"))}}
-             (concat ["bb" "scaffold" "generate"
-                      "--module-name" (:name module)
-                      "--entity" (:entity module)]
-                     (mapcat (fn [f] ["--field" f]) (:fields module))))
-      (println "  bb scaffold integrate" (:name module))
-      (shell {:dir proj
-              :extra-env {"WAGOE_SCAFFOLDER_ROOT" (str (fs/file repo-root "libs" "scaffolder"))}}
-             "bb" "scaffold" "integrate" (:name module))
+      (doseq [[cmd & args :as step] steps]
+        (println " " (str/join " " (take 4 step)))
+        (apply shell
+               {:dir proj
+                :extra-env {"WAGOE_SCAFFOLDER_ROOT" (str (fs/file repo-root "libs" "scaffolder"))}}
+               (if (= "wagoe" cmd) (into wagoe args) step)))
       proj)))
 
 (defn- keep-migration-names!
@@ -140,24 +157,38 @@
               :when (re-find #"^\d{14}" n)]
           [(str/replace n #"^\d{14}" "") n])))
 
+(defn- clear!
+  "Delete everything under `dir` but the `excluded` paths, relative to `root`."
+  [root dir]
+  (doseq [p    (fs/list-dir dir)
+          :let [rel (str (fs/relativize root p))]
+          :when (not (excluded? rel))]
+    (cond
+      (not (fs/directory? p))                             (fs/delete p)
+      (some #(str/starts-with? % (str rel "/")) excluded) (clear! root p)
+      :else                                               (fs/delete-tree p))))
+
 (defn- copy-tree!
-  "Copy `from` to `to`, dropping `excluded` and re-pointing the deps."
+  "Copy `from` to `to`, dropping `excluded` and re-pointing the deps.
+   What `to` held is replaced, except its excluded paths."
   [from to]
   (let [previous (migration-names to)
         keep     (into {} (for [f preserved
                                 :let [file (fs/file to f)]
                                 :when (fs/exists? file)]
                             [f (slurp file)]))]
-    (fs/delete-tree to)
     (fs/create-dirs to)
-    (doseq [p (fs/list-dir from)
-            :let [n (fs/file-name p)]
-            :when (not (excluded n))]
-      (if (fs/directory? p)
-        (fs/copy-tree p (fs/file to n))
-        (fs/copy p (fs/file to n))))
+    (clear! to to)
+    (doseq [p    (file-seq (fs/file from))
+            :when (.isFile p)
+            :let [rel (str (fs/relativize from (fs/path p)))]
+            :when (not (excluded? rel))]
+      (fs/create-dirs (fs/parent (fs/path to rel)))
+      (fs/copy p (fs/path to rel)))
     (keep-migration-names! to previous)
-    (doseq [[f text] keep] (spit (fs/file to f) text))
+    (doseq [[f text] keep]
+      (fs/create-dirs (fs/parent (fs/path to f)))
+      (spit (fs/file to f) text))
     (rewrite-deps! to "../../libs/")))
 
 (defn- undate
@@ -183,17 +214,16 @@
 (defn- tree
   "path -> contents, for comparing two generated trees.
 
-   Excludes on the first path segment, matched whole. Written as
-   `str/starts-with?` over the whole relative path, `.env.example` matched the
-   `.env` exclusion and dropped out of the comparison on both sides — so a
-   change to it was reported as no change at all, by the check whose job is to
-   notice."
+   Excludes by whole path segments (`excluded?`). Written as a bare
+   `str/starts-with?`, `.env.example` matched the `.env` exclusion and dropped
+   out of the comparison on both sides — so a change to it was reported as no
+   change at all, by the check whose job is to notice."
   [dir]
   (into (sorted-map)
         (for [p (file-seq (fs/file dir))
               :when (.isFile p)
               :let  [rel (str (fs/relativize dir (fs/path p)))]
-              :when (and (not (excluded (first (str/split rel #"/"))))
+              :when (and (not (excluded? rel))
                          (not (preserved rel)))]
           [(undate rel) (normalize rel (undate (slurp p)))])))
 
