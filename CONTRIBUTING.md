@@ -227,6 +227,21 @@ Per ticket (BOU-1130):
    `approval-gate` on the current head is green, never straight after a push (BOU-1134).
    A trivial PR (a typo, a docs line) may skip the review and says so.
 
+### 🖥️ **Admin pull requests**
+
+A PR to the admin (`libs/admin`, its styles in `libs/ui-style`) meets this
+contract; [libs/admin/AGENTS.md](libs/admin/AGENTS.md) says how to build one.
+
+- One screen or one feature per PR.
+- Screenshots before and after in the description.
+- `bb check` green.
+- Any departure from the admin design reference is named in the PR and
+  approved by the maintainer, Thijs. Until that reference exists, the current
+  screens are the reference. Everything else is the contributor's call.
+
+Thijs answers within two working days and adds the `approved` label to a PR
+that meets the contract.
+
 ### 🚀 **Releases**
 
 [RELEASING.md](RELEASING.md) covers when we release, who does it, and how to use
