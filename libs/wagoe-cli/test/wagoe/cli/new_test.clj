@@ -104,8 +104,17 @@
                    "Dockerfile"
                    ".mcp.json"
                    ".vscode/extensions.json"
-                   ".githooks/pre-commit"]]
+                   ".githooks/pre-commit"
+                   ;; The schemas the admin gets, for check:admin and admin:explain
+                   ".wagoe/check-admin.edn"]]
           (is (.exists (io/file tmp f)) (str "Missing: " f))))
+
+      (testing "check-admin.edn names the schema system_config hands the admin"
+        (let [sym (get-in (edn/read-string (slurp (io/file tmp ".wagoe/check-admin.edn"))) [:schemas :users])
+              cfg (slurp (io/file tmp "src/test_proj/system_config.clj"))]
+          (is (= 'wagoe.user.schema/User sym))
+          (is (str/includes? cfg "{:users user-schema/User}"))
+          (is (str/includes? cfg "[wagoe.user.schema :as user-schema]"))))
 
       (testing "every generated .clj source parses (balanced delimiters, no template tokens)"
         ;; new-test previously only asserted file EXISTENCE — a template edit

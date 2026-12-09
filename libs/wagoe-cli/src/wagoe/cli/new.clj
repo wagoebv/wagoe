@@ -155,7 +155,9 @@
     ;; user redirected to a 404.
     (when with-user?
       (add/patch-configs! dir (cat/find-module "user"))
-      (add/patch-configs! dir (cat/find-module "admin")))
+      (add/patch-configs! dir (cat/find-module "admin"))
+      ;; The schemas system_config hands the admin, for check:admin and admin:explain
+      (write-file! dir ".wagoe/check-admin.edn" "{:schemas {:users wagoe.user.schema/User}}\n"))
     ;; What the files just written hold, not a list kept by hand (BOU-573).
     (add/sync-agents-md! dir)))
 
