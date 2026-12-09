@@ -31,7 +31,7 @@
 
 (deftest ^:integration ^:e2e the-reference-screens-render
   ;; A screen that fails to render must not leave last run's picture behind
-  (run! io/delete-file (reverse (file-seq (io/file out-dir))))
+  (run! #(io/delete-file % true) (reverse (file-seq (io/file out-dir))))
   (.mkdirs (io/file out-dir))
   (spel/with-testing-page [pg]
     (page/set-viewport-size! pg 1440 900)
