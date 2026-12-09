@@ -1665,15 +1665,25 @@
                           first
                           second
                           :open))
+          says     (fn [form id]
+                     (->> (tree-seq coll? seq form)
+                          (filter #(and (vector? %) (= :details (first %))
+                                        (= id (get-in % [1 :data-group-id]))))
+                          first
+                          (tree-seq coll? seq)
+                          (filter #(and (vector? %) (= :t (first %))))
+                          (map rest)))
           empty-f  (ui/entity-form :users cfg nil nil sample-permissions)
           filled-f (ui/entity-form :users cfg {:id 1 :role "admin"} nil sample-permissions)]
       (testing "Required group is not folded"
         (is (nil? (open-of empty-f "identity"))))
       (testing "Optional group starts closed when blank, saying how many fields it folds"
         (is (false? (open-of empty-f "access")))
-        (is (str/includes? (str empty-f) ":admin/form-section-empty {:count 2} 2")))
+        (is (= [[:admin/form-section-optional-short] [:admin/form-section-empty {:count 2} 2]]
+               (says empty-f "access")) "Optional shows once the user opens it"))
       (testing "Optional group opens when a field has a value"
-        (is (true? (open-of filled-f "access")))))))
+        (is (true? (open-of filled-f "access")))
+        (is (= [[:admin/form-section-optional-short]] (says filled-f "access")))))))
 
 (deftest ^:unit entity-form-flat-rendering-test
   (testing "Entity form renders flat fields when no :field-groups configured"

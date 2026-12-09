@@ -333,8 +333,8 @@
 
    A group without required fields is optional and folds away (`details`);
    it opens by itself when one of its fields holds a value or an error, so
-   nothing filled in or wrong is hidden. Folded, it is one line saying how
-   many fields it holds.
+   nothing filled in or wrong is hidden. Folded, it is one line counting its
+   empty fields.
 
    Args:
      group: Group map with :id, :label, :fields
@@ -362,9 +362,9 @@
         [:div.form-section-header
          [:h3.form-section-title (:label group)]
          [:p.form-section-description
-          (if open?
-            [:t :admin/form-section-optional-short]
-            [:t :admin/form-section-empty {:count (count fields)} (count fields)])]]
+          [:span.when-open [:t :admin/form-section-optional-short]]
+          (when-not open?
+            [:span.when-closed [:t :admin/form-section-empty {:count (count fields)} (count fields)]])]]
         [:span.form-section-toggle-icon (icons/icon :chevron-down {:size 16})]]
        body]
       [:div {:class "form-section form-field-group" :data-group-id group-id}

@@ -172,6 +172,11 @@
 (defn- role-rows [page]
   (filter #(re-find #"role-row" (first %)) (rows-of page)))
 
+(deftest ^:unit an-unheld-permission-is-a-filter-not-a-badge
+  (let [badges (text (sut/signal-badges #{:unheld :everyone} {}))]
+    (is (some #{:user.hygiene/everyone} badges))
+    (is (not (some #{:user.hygiene/unheld} badges)) "nearly every permission is unheld; the tab says it")))
+
 (deftest ^:unit a-list-filters-on-a-signal
   (let [signalled [(assoc (first roles) :signals #{:unused})
                    (assoc (second roles) :signals #{})
