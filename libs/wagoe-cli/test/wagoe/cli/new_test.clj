@@ -704,7 +704,8 @@
       (let [content (slurp (io/file tmp "AGENTS.md"))
             block   (fn [b] (second (re-find (re-pattern (str "(?s)<!-- " b " -->(.*?)<!-- /" b " -->")) content)))]
         (is (not (str/includes? (block "wagoe:installed-modules") "- user (")))
-        (is (re-find #"(?s)In deps\.edn but not switched on.*\| user \|.*`wagoe add user`" (block "wagoe:available-modules"))))
+        (is (re-find #"(?s)In deps\.edn but not switched on.*\| user \|.*`wagoe add user`" (block "wagoe:available-modules")))
+        (is (not (.exists (io/file tmp ".wagoe/check-admin.edn"))) "no user module, no schema to name"))
       (finally
         (doseq [f (reverse (file-seq (io/file tmp)))] (.delete f))))))
 
