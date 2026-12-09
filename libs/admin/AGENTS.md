@@ -36,22 +36,30 @@ ports.clj                    ISchemaProvider, IAdminService, IListOverview, ILin
 shell/service.clj            SQL via the platform adapter; wrapped by
 shell/scoped_service.clj     rights and tenant scoping, and by
                              PublishingAdminService (events, in service.clj)
-core/                        pure: ui/*, forms, permissions, schema_introspection, lint
+core/                        pure: ui/*, display, forms, permissions, schema_introspection, lint
 ```
 
-- **Handlers** (`shell/http/handlers/*`) require only ports, core, schema,
-  the admin's own `shell.http.*` glue (`support`) and the permission guards
-  in `shell.permissions`. `bb check:ports` rule 4 refuses anything else,
-  `wagoe.platform.database` and `schema_repository` included; the only
-  allowlisted extra is in `.wagoe/check-ports.edn` `:allow-handler-require`.
-  Transaction plumbing goes in `support`.
+- **Handlers** (`shell/http/handlers/*`) may require ports, core, schema,
+  the admin's own `shell.http.*` glue (`support`), the permission guards in
+  `shell.permissions` (allowlisted in `.wagoe/check-ports.edn`
+  `:allow-handler-require`), and any library that is neither SQL nor another
+  `shell` namespace: `wagoe.shared.ui.core.*`, `wagoe.user.ports`,
+  `wagoe.user.core.ui` and `wagoe.core.http.errors` are in use. `bb check:ports`
+  rule 4 refuses SQL and other `shell` namespaces, `wagoe.platform.database`
+  and `schema_repository` included. Transaction plumbing goes in `support`.
 - **Core** (`core/**`) is pure: no I/O, clock, logging, atoms or throws.
   `core/ui/*` takes data and returns Hiccup. `bb check:fcis` enforces it.
 - **A new capability is a new protocol** (`IListOverview` and `ILinks` were
   added that way). Never add a method or arity to an existing one: the library
-  is stable and `bb check:ports-diff` fails on it. A caller checks
-  `(satisfies? ports/INew service)` and renders without the feature when it is
-  missing, as `support/overview` does.
+  is stable and `bb check:ports-diff` fails on it. Implement the protocol on
+  `AdminService` (`shell/service.clj`) and delegate it in both wrappers, each
+  guarded by `(satisfies? ports/INew inner)`, as `IListOverview` and `ILinks`
+  are: `PublishingAdminService` (`service.clj`) and `ScopedAdminService`
+  (`shell/scoped_service.clj`), which adds the user's scopes or tenant and
+  holds the current `user` that per-user state needs. Handlers get the scoped
+  service, so a protocol it does not delegate silently disappears. A caller
+  checks `(satisfies? ports/INew service)` and renders without the feature
+  when it is missing, as `support/overview` does.
 - **Permissions**: `core/permissions` decides, `shell/permissions` guards
   (`assert-can-view-entity!` and friends throw the 403). Every handler checks
   before it reads.
@@ -60,12 +68,15 @@ core/                        pure: ui/*, forms, permissions, schema_introspectio
 |---|---|
 | `core.ui.list` | The entity list page: toolbar, view menu, bulk bar, table, overview strip, totals row |
 | `core.ui.cells` | One list cell per display role (ADR-040), aggregates |
+| `core.display` | Display roles (ADR-040): `display-role`, `facet-field`, `default-list-fields`, `default-sort` |
 | `core.ui.filters` | Filter chips, the filter drawer, operators per type |
 | `core.ui.inline-editing` | The double-click cell editor |
 | `core.ui.detail`, `core.ui.drawer` | Detail/edit page; the read-only record drawer beside the list |
 | `core.ui.layout`, `core.ui.base` | Admin chrome, dashboard, error pages; URLs, date formats, column widths |
 | `core.ui` | Facade over the above (public API) |
 | `shell.http.handlers.list` | Home, list page and table fragment (`list-state` gathers what both render) |
+| `shell.http.handlers.detail` | The edit page, the new-record form and the record drawer |
+| `shell.http.handlers.crud`, `.delete` | Create and update, field validation, lookups; delete and bulk delete |
 | `shell.http.handlers.inline` | Inline edit: widget, PATCH, cancel |
 | `shell.http.handlers.api` | The JSON API under `/api/v1/admin` |
 | `shell.http.support` | Param parsing, responses, display options, overview |
@@ -77,8 +88,8 @@ core/                        pure: ui/*, forms, permissions, schema_introspectio
    (wagoe-core), wired as a component the admin refs only when the module is
    enabled, or by mounting its own routes and a nav item. `bb check:deps`
    fails when a library other than the admin declares `wagoe/admin`; a test
-   alias may. The admin's one module dependency is `user` (sign-in, the user
-   pages, audit); add no other. (BOU-880)
+   alias may. The admin's module dependencies are `user` (sign-in, user
+   pages, audit) and `events` (lifecycle events); add no other. (BOU-880)
 2. **Build something only the UI can do.** What a screen does, the ports and
    the JSON API do too, with the same permission checks and tenant scoping. Put
    the logic behind a port, add the route to `handlers/api.clj`, the README
@@ -86,9 +97,11 @@ core/                        pure: ui/*, forms, permissions, schema_introspectio
    `admin_ui_api_parity_test` runs one scenario both ways. Known gap: the list
    overview (facets, summary) is not in the API yet. (BOU-885)
 3. **Write a colour, font or radius as a literal** in a component rule or a
-   Hiccup attribute. Read a token (`var(--color-primary)`, `var(--tone-*-fg)`,
-   `var(--radius-field)`); the literal values live only in the token blocks
-   (below). The aim is an admin that wears the app's brand with the wagoe.org
+   Hiccup attribute. Read a variable: the contract in `wagoe-tokens.css`
+   (`var(--space-2)`, `var(--text-muted)`) or the daisyUI and tone variables
+   set in section 1 of `tailwind/admin/wagoe-admin.css` (`var(--color-primary)`,
+   `var(--tone-danger-fg)`, `var(--radius-field)`). Literal values live only in
+   those token blocks (below). The aim is an admin that wears the app's brand with the wagoe.org
    look as default. Open, not decided or built yet: how an app overrides the
    tokens, a brand name and logo in config, a lint for literals, a contrast
    check in CI. Don't invent a mechanism for these. (BOU-886)
@@ -135,8 +148,9 @@ Two shapes use it:
 - **The entity list**: `core.ui.list/entity-list-page` over `data-table`,
   handlers in `handlers/list.clj`, rows paged by the service in SQL.
 - **A list held in memory**: `wagoe.user.core.rights-ui/list-view` takes a
-  spec (`:id :url :columns :search-text :sort-keys :group-of :row
-  :placeholder :signals`) and the items; `group_handlers/list-response`
+  spec (`:id :url :columns :search-text :sort-keys :default-sort :group-of
+  :row :placeholder :empty-text :count-label :signals`; the groups spec in
+  `wagoe.user.core.group-ui` is an example) and the items; `group_handlers/list-response`
   answers fragment or page. The groups page's `:signals` ("no members", "one
   member", "given to everyone") render as tabs with counts above the table
   (`signal-filters`); copy that for named filter tabs. Workflow instances use
@@ -168,7 +182,12 @@ What exists, for work on the list screen:
   (`core.ui.drawer`).
 
 Open: there is no admin port yet for state kept per user (saved filters,
-column choice). It needs a new protocol, not a method on an existing one.
+column choice). It needs a new protocol, not a method on an existing one,
+delegated in both wrappers (see Layers). Nor does the admin have migrations
+yet: framework migrations live in `libs/<lib>/resources/wagoe/<lib>/migrations`
+and new ids end in an odd second (development reference). An unfinished
+protocol goes in a `^:no-doc` namespace until its ticket is done
+(CONTRIBUTING "Unfinished work on main").
 
 ## Design tokens and CSS
 
@@ -176,14 +195,15 @@ All in `libs/ui-style`; read [its AGENTS.md](../ui-style/AGENTS.md).
 
 | File | Role |
 |---|---|
-| `resources/public/css/wagoe-tokens.css` | The token contract: every variable component CSS may read, with neutral defaults |
-| `resources/tailwind/admin/wagoe-admin.css` | The admin's styles. Section "1. Tokens" sets the wagoe.org palette, tones, type and density for light and dark (`light-dark()`); section 3 styles display roles (`c-<role>`), never fields |
+| `resources/public/css/wagoe-tokens.css` | The token contract: spacing, text, surfaces, borders, type, radii, with neutral defaults |
+| `resources/tailwind/admin/wagoe-admin.css` | The admin's styles. Section "1. Tokens" sets the wagoe.org palette as daisyUI variables (`--color-*`, `--radius-field`, `--radius-box`), the tones (`--tone-*-fg`, `--tone-*-bg`), type and density, for light and dark (`light-dark()`); admin rules read these and the contract. Section 3 styles display roles (`c-<role>`), never fields |
 | `resources/tailwind/admin.css` | Entry: imports Tailwind, daisyUI and the files above in cascade order |
 | `resources/public/css/wagoe-admin.css` | Compiled `:admin-pilot` bundle, committed |
 
 To change a style: edit the source, run `npm run build:css` (after `npm ci`
-once), commit source and compiled file together. `bb check:css` rebuilds and
-fails when the committed file differs; `bb check` runs it. Style a role or a
+once), which builds both `daisy-admin.css` and `wagoe-admin.css`, and commit
+the source and the compiled files together. `bb check:css` rebuilds and fails
+when anything under `libs/ui-style/resources/public` differs; `bb check` runs it. Style a role or a
 shared class, not one entity's field, so a new entity looks right unstyled.
 
 ## The dev loop
@@ -202,10 +222,9 @@ From a shell: `clj-nrepl-eval -p 7888 "(reset)"`. A CSS change needs
 narrow window. More in the [development reference](../../dev-docs/agents/development.md).
 
 <!-- The admin demo (seeded data for every screen) lands in another PR; link it here. -->
-The admin demo gives every screen data to show. Until it lands, on the test
-profile `curl -X POST localhost:<port>/test/reset` wipes the database, seeds an
-admin and returns its credentials, as the e2e suite does; on a profile with a database,
-`bb create-admin` makes one.
+On the test profile `curl -X POST localhost:<port>/test/reset` wipes the
+database, seeds an admin and returns its credentials, as the e2e suite does;
+on a profile with a database, `bb create-admin` makes one.
 
 ## Tests
 
@@ -214,7 +233,9 @@ clojure -M:test:test/pg:test/pg-mac :admin   # macOS; drop :test/pg-mac on Linux
 bb e2e                                       # browser suite; needs Chromium
 ```
 
-- **Unit**: `test/wagoe/admin/core/ui/*` (Hiccup from data),
+- **Unit**: `test/wagoe/admin/core/ui_test.clj` (list-page Hiccup from
+  data), `test/wagoe/admin/core/ui/cells_test.clj`,
+  `test/wagoe/admin/shell/list_overview_test.clj` (`IListOverview`), and
   `test/wagoe/admin/shell/http/*_test.clj` (handlers: `list_handler_test`,
   `inline_handler_test`, `api_test`).
 - **e2e**: `libs/e2e/test/wagoe/e2e/html/admin_*_test.clj`. Start from
