@@ -1,7 +1,7 @@
 (ns wagoe.e2e.html.admin-reference-screens-test
   "Renders the admin's reference screens (docs: guides/admin-design.adoc) to
-   target/admin-screens, as HTML and a PNG each, so a PR can be compared with
-   them. CI uploads the folder."
+   target/admin-screens, as HTML and a PNG each, so a change can be compared
+   with them. CI uploads the folder."
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [com.blockether.spel.core :as spel]
@@ -17,17 +17,21 @@
 (defn- capture!
   "Write the page as `<screen>.html` and `<screen>.png` once `selector` is on it."
   [pg screen selector]
-  (let [r (fx/wait-for-js pg (str "!!document.querySelector(" (pr-str selector) ")")
-                          {:timeout 10000.0 :polling 50.0})]
-    (is (not (map? r)) (str screen ": " selector " never appeared")))
-  ;; Fades and slide-ins end before the picture
-  (page/evaluate pg "Promise.all(document.getAnimations()
-                       .filter(a => a.timeline === document.timeline && a.effect.getComputedTiming().endTime !== Infinity)
-                       .map(a => a.finished.catch(() => null)))")
+  (is (not (map? (page/wait-for-selector pg selector {:timeout 10000.0})))
+      (str screen ": " selector " never appeared"))
+  ;; Fades and slide-ins end before the picture; a paused one gets 2s
+  (page/evaluate pg "Promise.race([
+                       Promise.all(document.getAnimations()
+                         .filter(a => a.timeline === document.timeline && a.effect.getComputedTiming().endTime !== Infinity)
+                         .map(a => a.finished.catch(() => null))),
+                       new Promise(r => setTimeout(r, 2000))]).then(() => null)")
   (spit (io/file out-dir (str screen ".html")) (page/content pg))
-  (page/screenshot pg {:path (str out-dir "/" screen ".png") :full-page true}))
+  (is (bytes? (page/screenshot pg {:path (str out-dir "/" screen ".png") :full-page true}))
+      (str screen ": no screenshot")))
 
 (deftest ^:integration ^:e2e the-reference-screens-render
+  ;; A screen that fails to render must not leave last run's picture behind
+  (run! io/delete-file (reverse (file-seq (io/file out-dir))))
   (.mkdirs (io/file out-dir))
   (spel/with-testing-page [pg]
     (page/set-viewport-size! pg 1440 900)
@@ -44,8 +48,4 @@
     (testing "record"
       (page/navigate pg (admin/admin-url (str "/users/" (-> fx/*seed* :user :id))))
       (page/wait-for-load-state pg)
-      (capture! pg "record" ".save-kbd"))
-    (is (= #{"dashboard" "list" "drawer" "record"}
-           (set (keep #(second (re-matches #"(.+)\.png" (.getName ^java.io.File %)))
-                      (.listFiles (io/file out-dir)))))
-        "a PNG per screen")))
+      (capture! pg "record" ".save-kbd"))))

@@ -8,9 +8,10 @@ departure from it (CONTRIBUTING.md, "Admin pull requests").
 == The reference screens
 
 `bb admin:screens` renders the four screens below from the e2e seed, as HTML and
-PNG, into `target/admin-screens/`. CI does the same in the E2E job and uploads
-the folder as the `admin-screens` artifact, so a pull request's screens can be
-put beside these.
+PNG, into `target/admin-screens/`. A pull request that changes a screen runs it
+and puts the new pictures in its description, beside these. The E2E job runs in
+the merge queue only; it uploads the same folder as the `admin-screens`
+artifact, the record of what merged.
 
 The pictures here were taken at 1440×900 in the light theme. When a change
 alters one on purpose, replace its picture in the same pull request:
@@ -86,7 +87,8 @@ These already hold; libs/admin/AGENTS.md has the detail.
 | `u` | Up to the list
 | `[` / `]`, `⌥↑` / `⌥↓` | Previous / next record, on a record page
 | `⌘S` / `Ctrl+S` | Save
-| `⌘↵` | Save and back to the list
+| `⌘↵` / `Ctrl+↵` | Save and back to the list
+| `Ctrl+B` | Toggle the sidebar
 | `g h`, `g u` | Go home, go to Users
 |===
 
