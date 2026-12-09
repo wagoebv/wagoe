@@ -1,0 +1,1 @@
+{:schemas {:users wagoe.user.schema/User}}
