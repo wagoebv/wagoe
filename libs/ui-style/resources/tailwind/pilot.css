@@ -2,6 +2,8 @@
 @import "tailwindcss";
 /* Agent prompts, not markup: their words would compile into classes */
 @source not "../../../../ai";
+/* Prose is not markup: a class named in a guide is no reason to ship it. */
+@source not "../../../../**/*.md";
 @plugin "daisyui" {
   themes: light --default, dark --prefersdark;
 }

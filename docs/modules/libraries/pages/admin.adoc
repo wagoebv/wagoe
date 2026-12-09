@@ -123,7 +123,8 @@ key admits only unscoped holders.
 == Contributing pages and actions from your module
 
 A module never depends on the admin, and the admin names no module's
-namespace: an application without the admin loses only the admin.
+namespace but `user` (sign-in, user pages, audit) and `events` (lifecycle
+events): an application without the admin loses only the admin.
 `bb check:deps` fails when a library other than the admin declares
 `wagoe/admin` in its `:deps`.
 
