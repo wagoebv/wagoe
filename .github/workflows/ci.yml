@@ -1493,6 +1493,17 @@ jobs:
           WAG_ENV: test
           CI: "true"
 
+      # The admin's reference screens as this commit renders them, to put
+      # beside docs/modules/guides/pages/admin-design.adoc (BOU-879)
+      - name: Upload admin reference screens
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: admin-screens
+          path: target/admin-screens/
+          retention-days: 14
+          if-no-files-found: ignore
+
       - name: Upload failure artifacts
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

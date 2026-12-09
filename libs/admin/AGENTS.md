@@ -14,6 +14,7 @@ config per entity, rendered as Hiccup with HTMX. It is a stable 1.x library
 | Every entity-config key | [admin-config-reference.adoc](../../docs/modules/libraries/pages/admin-config-reference.adoc), generated from `wagoe.admin.schema/EntityOverrides` by `bb admin:reference`; never edit it by hand |
 | Writing an entity config, plain and hard case | [admin-screens.adoc](../../docs/modules/guides/pages/admin-screens.adoc) |
 | JSON API, ports, what a frontend of its own keeps | [replacing-admin-ui.adoc](../../docs/modules/guides/pages/replacing-admin-ui.adoc); endpoint table in [README.md](README.md#json-api) |
+| The reference screens and design rules a change is compared against | [admin-design.adoc](../../docs/modules/guides/pages/admin-design.adoc); `bb admin:screens` renders them to `target/admin-screens` |
 | Module contributions, access, library overview | [admin.adoc](../../docs/modules/libraries/pages/admin.adoc) |
 | List overview contract (display roles, facets, summary) | [ADR-040](../../dev-docs/adr/ADR-040-admin-overview-contract.adoc) |
 | One entity's effective config, and where each field's type, label and options come from | `bb admin:explain <entity> [profile]` |

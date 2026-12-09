@@ -10,6 +10,7 @@
 *** xref:guides:access-troubleshooting.adoc[Access Troubleshooting]
 ** xref:guides:admin-screens.adoc[Defining an Admin Screen]
 ** xref:guides:replacing-admin-ui.adoc[Replacing the Admin UI]
+** xref:guides:admin-design.adoc[Admin Design Reference]
 ** xref:guides:background-jobs.adoc[Background Jobs]
 ** xref:guides:file-storage.adoc[File Storage]
 ** xref:guides:multi-tenancy.adoc[Multi-Tenancy]

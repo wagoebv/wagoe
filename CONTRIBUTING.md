@@ -236,10 +236,10 @@ contract; [libs/admin/AGENTS.md](libs/admin/AGENTS.md) says how to build one.
 - Screenshots before and after in the description. `gh` cannot attach
   images, so on a PR an agent opened, the person who asked the agent adds them.
 - `bb check` green, and `bb e2e` run yourself for a UI change.
-- Any departure from the admin design reference is named in the PR and
-  approved by the maintainer, Thijs. Until that reference exists, the current
-  screens are the reference. Every other design choice is the contributor's
-  call.
+- Any departure from the
+  [admin design reference](docs/modules/guides/pages/admin-design.adoc) is
+  named in the PR and approved by the maintainer, Thijs. Every other design
+  choice is the contributor's call.
 
 Thijs answers within two working days and adds the `approved` label to a PR
 that meets the contract.

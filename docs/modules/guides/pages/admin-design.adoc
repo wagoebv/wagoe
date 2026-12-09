@@ -1,0 +1,98 @@
+= Admin Design Reference
+:description: The admin's reference screens, and the design rules they follow, for comparing an admin change against.
+
+The admin's design was overhauled in 1.1. This page records it as it is, so a
+later change has something to compare against. An admin pull request names any
+departure from it (CONTRIBUTING.md, "Admin pull requests").
+
+== The reference screens
+
+`bb admin:screens` renders the four screens below from the e2e seed, as HTML and
+PNG, into `target/admin-screens/`. CI does the same in the E2E job and uploads
+the folder as the `admin-screens` artifact, so a pull request's screens can be
+put beside these.
+
+The pictures here were taken at 1440×900 in the light theme. When a change
+alters one on purpose, replace its picture in the same pull request:
+
+[source,bash]
+----
+bb admin:screens
+cp target/admin-screens/list.png docs/modules/guides/assets/images/admin/reference-list.png
+----
+
+=== Dashboard
+
+The entities per module with their record counts, and recent activity from the
+audit trail. Module widgets for what needs attention today will go above the
+entities.
+
+image::admin/reference-dashboard.png[The dashboard: cards per module with record counts, and recent activity on the right]
+
+=== List
+
+The Users list: a dense table, search on `/`, filters, sorting, bulk selection,
+the column picker and the key hints below the table. Saved filters, inline cell
+edit and an overview line will extend it.
+
+image::admin/reference-list.png[The users list: a dense table with search, filters, column picker and key hints]
+
+=== Drawer
+
+A row opens the record beside the list: its fields, empty fields folded behind
+one toggle, related counts, and Edit.
+
+image::admin/reference-drawer.png[The record drawer beside the users list: fields, folded empty fields, Edit]
+
+=== Record
+
+The full record page: tabs that modules contribute, field groups, required
+markers, the id and timestamps aside, and the sticky save bar with its keys.
+Has-many relations as editable tables will extend it.
+
+image::admin/reference-record.png[A user's record page: Details, Sessions and Rights tabs, field groups and the save bar]
+
+== The rules
+
+These already hold; libs/admin/AGENTS.md has the detail.
+
+* **Tokens, never literals.** Colour, type, spacing and radius come from the
+  `wagoe-ui-style` tokens (`wagoe-tokens.css`, the `--wg-*` palette in
+  `wagoe-admin.css`). No hex literal in Hiccup or in a page's CSS.
+* **One list pattern.** Every list, entity or not (groups, roles, permissions,
+  audit, workflows), uses the same table, search, filters and row
+  (AGENTS.md, "The one list pattern").
+* **Dense by default.** Tables and forms are compact; whitespace separates
+  groups, not rows.
+* **No build step.** Server-rendered Hiccup with HTMX and Alpine. The CSS is
+  built once in `libs/ui-style`; an app needs no node_modules for the admin.
+* **The keyboard works everywhere.** The keys below are the convention; a new
+  screen reuses them before it adds one.
+
+[cols="1,3"]
+|===
+| Key | Does
+
+| `/` | Focus search
+| `j` / `k` | Next / previous row
+| `PgDn` / `PgUp` | Next / previous page
+| `x` | Select the row
+| `f` | Open the filters
+| `↵` or `o` | Open the row (the drawer, where the list has one)
+| `e` | Edit the record
+| `n` | New record
+| `q` | Close the drawer, then clear the selection
+| `Esc` | Close, or leave a field
+| `u` | Up to the list
+| `[` / `]`, `⌥↑` / `⌥↓` | Previous / next record, on a record page
+| `⌘S` / `Ctrl+S` | Save
+| `⌘↵` | Save and back to the list
+| `g h`, `g u` | Go home, go to Users
+|===
+
+== Known departures
+
+* **Empty optional groups take room.** On the record page the folded
+  Preferences, Notifications and Other groups take about 350px for three
+  headings with nothing under them. A folded group should be one line
+  instead.
