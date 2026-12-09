@@ -797,6 +797,7 @@
  :admin/form-section-optional      "Optional details"
  :admin/form-section-optional-description "Add extra context when available."
  :admin/form-section-optional-short "Optional"
+ :admin/form-section-empty {:one "{count} empty field" :many "{count} empty fields"}
  :admin/form-section-links         "Linked records"
  :admin/form-errors-heading        "Please correct the following errors:"
  :admin/form-error-not-on-form     "(not on this form)"

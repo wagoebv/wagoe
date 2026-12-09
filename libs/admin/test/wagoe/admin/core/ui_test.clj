@@ -1669,8 +1669,9 @@
           filled-f (ui/entity-form :users cfg {:id 1 :role "admin"} nil sample-permissions)]
       (testing "Required group is not folded"
         (is (nil? (open-of empty-f "identity"))))
-      (testing "Optional group starts closed when blank"
-        (is (false? (open-of empty-f "access"))))
+      (testing "Optional group starts closed when blank, saying how many fields it folds"
+        (is (false? (open-of empty-f "access")))
+        (is (str/includes? (str empty-f) ":admin/form-section-empty {:count 2} 2")))
       (testing "Optional group opens when a field has a value"
         (is (true? (open-of filled-f "access")))))))
 

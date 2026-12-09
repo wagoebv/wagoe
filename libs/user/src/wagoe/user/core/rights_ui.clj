@@ -184,12 +184,17 @@
    :unheld         [:user.hygiene/unheld :neutral]
    :everyone       [:user.hygiene/everyone :warning]))
 
+(def ^:private filter-only
+  "Signals too common to badge on a row (most permissions are unheld); their
+   filter tab says it."
+  #{:unheld})
+
 (defn signal-badges
   "A badge per signal in `signals`, as `wagoe.user.core.hygiene` gives them
    for `item`."
   [signals item]
   (for [[s [label tone]] signal-labels
-        :when (contains? signals s)]
+        :when (and (contains? signals s) (not (filter-only s)))]
     (list " " (ui/tone-badge (if (= :near-duplicate s)
                                [:t :user.hygiene/near-duplicate-of
                                 {:roles (str/join ", " (map group/permission-str (:near-duplicates item)))}]
