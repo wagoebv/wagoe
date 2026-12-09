@@ -479,7 +479,7 @@
    delete on any other connection waits on the join rows already removed."
 
   (update-record! [this id changes]
-    "Apply `changes`, read-only fields removed.")
+    "Apply `changes`, read-only and hidden fields removed.")
 
   (delete-records! [this ids opts]
     "Delete records `ids`, all or none; opts {:soft? bool}. Returns the ids

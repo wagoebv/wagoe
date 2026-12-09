@@ -111,6 +111,20 @@
     (is (every? #(= (:id record) (get-in % [:record :nc-invoice-id])) children))
     (is (= 1 (:qty (:record (first children)))) "a child's column default applies")))
 
+(deftest ^:integration ^:security a-hidden-child-field-is-not-written-but-its-key-is
+  ;; A child that hides its foreign key still gets it: the service sets it,
+  ;; after the hidden fields a request sent are left out (BOU-1151).
+  (let [cfg (assoc-in config [:entities :nc-lines :hide-fields] #{:nc-invoice-id :qty})
+        sp  (schema-repo/create-schema-repository *db* cfg)
+        svc (service/create-admin-service *db* sp nil nil cfg nil)
+        {:keys [record children]} (ports/create-entity-with-children
+                                   svc :nc-invoices {:number "INV-H"}
+                                   {:nc-lines [{:description "Hours" :qty 9}]})
+        stored (db/execute-one! *db* {:select [:nc-invoice-id :qty] :from [:nc-lines]
+                                      :where [:= :id (str (get-in (first children) [:record :id]))]})]
+    (is (= (str (:id record)) (str (:nc-invoice-id stored))) "the key the service sets is written")
+    (is (= 1 (:qty stored)) "the hidden qty sent is not: the column default applies")))
+
 (deftest ^:integration the-service-refuses-fewer-than-min
   (let [{:keys [svc]} (system)
         e (try (ports/create-entity-with-children svc :nc-invoices {:number "INV-2"} {:nc-lines []})

@@ -376,7 +376,7 @@
    [:detail-fields "Fields of the drawer, in order (default: every shown field)"]
    [:search-fields "Fields the search box searches"]
    [:editable-fields "Fields the form edits (default: every field not read-only)"]
-   [:hide-fields "Fields never shown, such as a password hash; not required on create"]
+   [:hide-fields "Fields never shown and never written, such as a password hash; a hidden NOT NULL column needs a default"]
    [:readonly-fields "Fields shown but never edited"]
    [:field-order "Order of the form and the drawer; fields not named keep their order after these"]
    [:default-sort "Field the list sorts on (default: the primary key)"]

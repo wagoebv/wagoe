@@ -714,8 +714,9 @@
 
 (defn for-create
   "`entity-config` as a create sees it: a field is not required when the
-   database fills it (a column default) or the form does not show it
-   (:hide-fields). An edit still requires both: the row has them (BOU-570)."
+   database fills it (a column default) or the admin never writes it
+   (:hide-fields, BOU-1151). An edit still requires both: the row has them
+   (BOU-570)."
   [entity-config]
   (let [hidden (set (:hide-fields entity-config))]
     (update entity-config :fields
@@ -766,16 +767,16 @@
 
 (defn- off-form-reason
   [field entity-config]
-  (if (contains? (set (:readonly-fields entity-config)) field)
-    "it is in :readonly-fields"
-    "it is not in :editable-fields"))
+  (cond
+    (contains? (set (:hide-fields entity-config)) field)     "it is in :hide-fields"
+    (contains? (set (:readonly-fields entity-config)) field) "it is in :readonly-fields"
+    :else                                                     "it is not in :editable-fields"))
 
 (defn create-form-column-errors
   "The columns the admin can never create a record without.
 
-   The admin insert writes the create form's fields and :hide-fields (hidden
-   from view, but a request may still supply them), minus :readonly-fields,
-   plus `create-filled-fields`. A NOT NULL column outside that, with no default
+   The admin insert writes the create form's fields, minus :readonly-fields
+   and :hide-fields (BOU-1151), plus `create-filled-fields`. A NOT NULL column outside that, with no default
    and not filled by the database (identity, computed), fails every create
    (BOU-494). `columns-meta` is the raw column metadata of the entity's table.
    Returns a vector of {:field :column :message}; entities with their own
@@ -796,8 +797,8 @@
 
     :else
     (let [written (into create-filled-fields
-                        (remove (set (:readonly-fields entity-config)))
-                        (concat (:editable-fields entity-config) (:hide-fields entity-config)))]
+                        (remove (into (set (:readonly-fields entity-config)) (:hide-fields entity-config)))
+                        (:editable-fields entity-config))]
       (vec (for [{column :name :keys [not-null default generated]} columns-meta
                  :let [field (keyword (case-conversion/snake-case->kebab-case-string column))]
                  :when (and not-null
@@ -809,7 +810,9 @@
               :message (str "Entity '" (name entity-name) "' cannot be created in the admin: column '"
                             column "' is NOT NULL with no default, and " field
                             " is not on the create form (" (off-form-reason field entity-config) ")."
-                            " Add a column default, or make " field " editable.")})))))
+                            (if (contains? (set (:hide-fields entity-config)) field)
+                              (str " Add a column default, or take " field " out of :hide-fields.")
+                              (str " Add a column default, or make " field " editable.")))})))))
 
 ;; =============================================================================
 ;; Field Ordering

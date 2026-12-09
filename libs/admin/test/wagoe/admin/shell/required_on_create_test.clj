@@ -18,17 +18,22 @@
 ^{:kaocha.testable/meta {:integration true :admin true}}
 
 (def ^:private admin-config
-  {:entity-discovery {:mode :allowlist :allowlist #{:roc-invoices :roc-owned}}
+  {:entity-discovery {:mode :allowlist :allowlist #{:roc-invoices :roc-owned :roc-widget}}
    :entities {;; The rc-4 repro: the workflow owns status, so it is hidden.
               :roc-invoices {:label       "Invoices"
                              :hide-fields #{:status}
                              :fields      {:description {:widget :textarea}
                                            :kind        {:widget  :select
                                                          :options [["goods" "Goods"] ["services" "Services"]]}}}
-              ;; Hidden, NOT NULL and no default: the database refuses it.
+              ;; Hidden, NOT NULL and no default: never written, so a config error.
               :roc-owned    {:label       "Owned"
                              :table-name  :roc-invoices
-                             :hide-fields #{:status :owner}}}})
+                             :hide-fields #{:status :owner}}
+              ;; Written, but a hidden input the form does not show.
+              :roc-widget   {:label       "Widget"
+                             :table-name  :roc-invoices
+                             :hide-fields #{:status}
+                             :fields      {:owner {:widget :hidden}}}}})
 
 (def ^:private admin-user
   {:id #uuid "00000000-0000-0000-0000-000000000001"
@@ -148,7 +153,7 @@
     (testing (str backend)
       (log-test/with-log
         (let [response ((crud/create-entity-handler svc schema admin-config)
-                        (request :post :roc-owned (dissoc valid-form "owner")))
+                        (request :post :roc-widget (dissoc valid-form "owner")))
               body     (str (:body response))]
           (is (= 422 (:status response)))
           (is (re-find #"validation-errors[\s\S]*Owner[\s\S]*not on this form" body)
@@ -156,3 +161,19 @@
           (is (log-test/logged? 'wagoe.admin.shell.http.handlers.crud :warn #"owner")
               "and in the log")
           (is (empty? (rows db-ctx))))))))
+
+(deftest ^:integration a-hidden-not-null-column-is-a-config-error
+  ;; The admin never writes a hidden field (BOU-1151), so a hidden NOT NULL
+  ;; column without a default makes the entity impossible to create: the
+  ;; create is refused up front, naming the column, rather than failing at
+  ;; the database.
+  (doseq [[backend db-ctx] @backends
+          :let [{:keys [schema svc]} (system db-ctx)]]
+    (testing (str backend)
+      (let [response ((crud/create-entity-handler svc schema admin-config)
+                      (request :post :roc-owned valid-form))
+            body     (str (:body response))]
+        (is (= 500 (:status response)))
+        (is (re-find #"owner" body) "names the column")
+        (is (re-find #"is hidden, which the admin never writes" body) "and why it is never written")
+        (is (empty? (rows db-ctx)))))))

@@ -237,7 +237,9 @@
      (for [{:keys [kind column field]} (:create-config-errors entity-config)]
        [:p.error-message (if (= :split-table kind)
                            [:t :admin/config-error-split-table {:entity label}]
-                           [:t :admin/config-error-not-on-form
+                           [:t (if (contains? (set (:hide-fields entity-config)) field)
+                                 :admin/config-error-hidden
+                                 :admin/config-error-not-on-form)
                             {:entity label :column column :field (name field)}])])
      [:div.error-actions
       [:a.button {:href (str "/web/admin/" (name entity-name))} [:t :admin/button-back-to-list]]]]))

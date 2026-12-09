@@ -813,11 +813,14 @@
                                      (update :readonly-fields disj :status))
                                  invoices-columns))))
 
-    (testing "a hidden field is not a config error: a request may still supply it"
-      (is (empty? (create-errors (-> config
-                                     (assoc :hide-fields #{:status})
-                                     (update :readonly-fields disj :status))
-                                 invoices-columns))))
+    (testing "a hidden field is a config error: the admin never writes one (BOU-1151)"
+      (let [[error] (create-errors (-> config
+                                       (assoc :hide-fields #{:status})
+                                       (update :readonly-fields disj :status)
+                                       (update :editable-fields conj :status))
+                                   invoices-columns)]
+        (is (= :status (:field error)))
+        (is (str/includes? (:message error) ":hide-fields") "says why it is not written")))
 
     (testing "an entity with its own create flow is not the admin's to create"
       (is (empty? (create-errors (assoc config :create-redirect-url "/web/invoices/new")

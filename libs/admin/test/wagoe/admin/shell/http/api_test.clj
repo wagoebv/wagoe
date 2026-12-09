@@ -459,16 +459,18 @@
     (is (= 422 (:status (call admin :post "/admin/api-orders"
                               :body {:number "O-2" :apiCustomerId "x" :children {:api-lines [{:description "x"}]}}))))))
 
-(deftest ^:integration hidden-and-readonly-fields
-  (testing "a hidden field is never answered, and written as the UI's form writes it"
+(deftest ^:integration ^:security hidden-and-readonly-fields
+  (testing "a hidden field is never answered, and never written (BOU-1151)"
     (let [{:keys [status body]} (call admin :post "/admin/api-customers"
                                       :body {:name "H" :email "h@example.com" :secretToken "s"})]
       (is (= 201 status))
       (is (not (contains? body :secretToken)))
-      (is (= "s" (column :api_customers (:id body) :secret_token)))
+      (is (nil? (column :api_customers (:id body) :secret_token)))
       (doseq [method [:patch :put]]
-        (is (not (contains? (:body (call admin method (str "/admin/api-customers/" (:id body)) :body {:nickname "x"}))
-                            :secretToken))))))
+        (is (not (contains? (:body (call admin method (str "/admin/api-customers/" (:id body))
+                                         :body {:nickname "x" :secretToken "s"}))
+                            :secretToken)))
+        (is (nil? (column :api_customers (:id body) :secret_token))))))
   (testing "a read-only field is left out of a write"
     (let [{:keys [body]} (call admin :post "/admin/api-customers"
                                :body {:name "R" :email "r@example.com" :createdAt "2000-01-01T00:00:00Z"})
