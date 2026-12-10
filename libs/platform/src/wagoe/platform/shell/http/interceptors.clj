@@ -413,7 +413,8 @@
                                  :uri (pii/redact-uri (:uri request))
                                  :status status
                                  :error-type (:type (ex-data exception))
-                                 :error (.getMessage ^Throwable exception)
+                                 :error-class (some-> exception class .getName)
+                                 :error (errors/loggable-message exception)
                                  :correlation-id correlation-id}
                                 nil)))
             ctx)})
@@ -654,7 +655,7 @@
                                            {:correlation-id correlation-id
                                             :error-type error-type
                                             :exception-class (some-> ^Throwable exception class .getName)
-                                            :message (some-> ^Throwable exception .getMessage)
+                                            :message (errors/loggable-message exception)
                                             :ex-data ex-data})))
                       (set-response ctx
                                     (if server-error?

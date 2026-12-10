@@ -335,7 +335,7 @@
           (logging/error logger "Download file error"
                          {:event ::download-file-error
                           :key (validation/key-for-log file-key)
-                          :error (.getMessage e)}))
+                          :error (.getName (class e))}))
         nil)))
 
   (remove-file [_ file-key]

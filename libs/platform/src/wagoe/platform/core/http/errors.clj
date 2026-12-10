@@ -15,6 +15,13 @@
             [clojure.string :as str]
             [wagoe.core.http.errors :as core]))
 
+(defn loggable-message
+  "The message of `e` when it is safe to log: an ex-info with a `:type` was
+   written by the app. Any other message, such as a file system exception's,
+   can name a server path, so it gives nil."
+  [e]
+  (when (:type (ex-data e)) (ex-message e)))
+
 (defn type-name
   "See `wagoe.core.http.errors/type-name`."
   [t]

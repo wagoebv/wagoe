@@ -404,7 +404,7 @@
           (logging/error logger "Failed to retrieve file"
                          {:event ::retrieve-file-failed
                           :key (validation/key-for-log file-key)
-                          :error (.getMessage e)}))
+                          :error (.getName (class e))}))
         nil)))
 
   (delete-file [_ file-key]
