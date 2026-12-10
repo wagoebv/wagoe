@@ -2,7 +2,7 @@
   "SQL for a search, from what `wagoe.search.core.query` describes.
 
    Two query paths:
-   - PostgreSQL: to_tsvector/plainto_tsquery + ts_rank + ts_headline
+   - PostgreSQL: the stored tsv column + plainto_tsquery + ts_rank + ts_headline
    - Fallback (H2/SQLite/MySQL, PostgreSQL suggest without pg_trgm): the
      database adapter's case-insensitive `like`
 
@@ -12,7 +12,9 @@
   (:require [cheshire.core :as json]
             [clojure.string :as str]
             [honey.sql :as sql]
-            [wagoe.search.core.query :as qry]))
+            [malli.core :as m]
+            [wagoe.search.core.query :as qry]
+            [wagoe.search.schema :as schema]))
 
 ;; =============================================================================
 ;; Filter SQL
@@ -81,23 +83,27 @@
   [prefix]
   ;; ::regconfig: the language is a text column, and to_tsvector takes a
   ;; regconfig; PostgreSQL refused the call (BOU-652).
-  (let [weight #(str "setweight(to_tsvector(" prefix "language::regconfig, coalesce(" prefix "weight_" % ",'')), '"
-                     (.toUpperCase ^String %) "')")]
-    (str/join " || " (map weight ["a" "b" "c" "d"]))))
+  (str/join " || " (for [w ["a" "b" "c" "d"]]
+                      (str "setweight(to_tsvector(" prefix "language::regconfig, coalesce(" prefix "weight_" w ",'')), '"
+                           (str/upper-case w) "')"))))
 
 (def default-highlight-marks
   "What ts_headline puts around a match unless the index says otherwise."
   ["<b>" "</b>"])
 
 (defn- headline-options
-  "ts_headline's options, bound rather than spliced: the marks come from config."
-  [[start stop]]
+  "ts_headline's options, bound rather than spliced: the marks come from config.
+   A quote or comma in a mark would change the other options, so it is refused."
+  [[start stop :as marks]]
+  (when-not (m/validate [:tuple schema/HighlightMark schema/HighlightMark] marks)
+    (throw (ex-info "Highlight marks must be two strings of 1 to 16 characters, without \" or ,"
+                    {:type :configuration-error :highlight-marks marks})))
   (str "MaxWords=20,MinWords=5,StartSel=\"" start "\",StopSel=\"" stop "\""))
 
 (defn build-postgres-search-sql
   "Build a parameterized JDBC SQL vector for PostgreSQL FTS search.
 
-   Uses a CTE to compute the tsvector and tsquery once, then ranks
+   Matches the stored, GIN-indexed tsv against the tsquery, then ranks
    and optionally highlights results. Uses plainto_tsquery for safe
    handling of arbitrary user input (no FTS syntax required).
 
@@ -152,7 +158,7 @@
   [index-id entity-type language query filters]
   (let [[filter-sql & filter-params] (build-filter-sql-postgres filters)
         sql (str "WITH docs AS ("
-                 "  SELECT language, filters, tsv "
+                 "  SELECT filters, tsv "
                  "  FROM search_documents "
                  "  WHERE index_id = ? AND entity_type = ? "
                  "), "

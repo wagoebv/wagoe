@@ -106,7 +106,7 @@ Higher-weight fields boost ranking:
 
 | Adapter capability | Strategy |
 |--------------------|----------|
-| `:full-text` (PostgreSQL) | `to_tsvector` / `plainto_tsquery` / `ts_rank` / `ts_headline` |
+| `:full-text` (PostgreSQL) | stored `tsv` (trigger-kept, GIN index) / `plainto_tsquery` / `ts_rank` / `ts_headline` |
 | no `:full-text` (H2, SQLite, MySQL) | `LOWER(content_all) LIKE LOWER('%q%')` |
 
 `create-search-store` takes the adapter: `:full-text` picks the query and
@@ -174,6 +174,7 @@ CREATE TABLE search_documents (
   filters     TEXT,                       -- JSON of filter key/values
   UNIQUE (index_id, entity_id)
 );
+-- PostgreSQL only: tsv tsvector, kept by a trigger, GIN-indexed
 ```
 
 Re-indexing an existing entity is safe — upsert uses `ON CONFLICT (index_id, entity_id) DO UPDATE`,

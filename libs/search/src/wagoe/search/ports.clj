@@ -44,6 +44,7 @@
        entity-type - keyword
        query       - string (sanitized)
        opts        - map with :language :limit :offset :highlight?
+                     :highlight-marks ([start stop], default <b> </b>)
 
      Returns:
        Vector of SearchResult maps")

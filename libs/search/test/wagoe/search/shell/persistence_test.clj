@@ -16,6 +16,7 @@
                                                create-search-documents-table! make-doc]]
             [wagoe.search.ports :as ports]
             [wagoe.search.shell.persistence :as persistence]
+            [wagoe.search.shell.fts :as fts]
             [wagoe.search.shell.trigram :as trigram]
             [wagoe.search.shell.query-sql :as query-sql]
             [clojure.string :as str]
@@ -212,7 +213,9 @@
         (is (= [id] (hit "widget")))
         (ports/upsert-document! @test-store (make-doc {:id (str (UUID/randomUUID)) :entity-id id :content-all "Gadget"}))
         (is (empty? (hit "widget")))
-        (is (= [id] (hit "gadget"))))
+        (is (= [id] (hit "gadget")))
+        (is (= [1 0] (map #(ports/count-results @test-store :product % {:index-id :product-search}) ["gadget" "widget"]))
+            "the count reads tsv too"))
       (testing "on a large shared index the match uses the GIN index"
         (jdbc/with-transaction [tx ds {:rollback-only true}]
           (jdbc/execute! tx [(str "INSERT INTO search_documents (id, index_id, entity_type, entity_id, weight_a, content_all, updated_at)"
@@ -222,6 +225,24 @@
           (let [[sql & params] (query-sql/build-postgres-search-sql "product-search" "product" "english" "gadget" 5 0 false nil)
                 plan (str/join "\n" (map (comp first vals) (jdbc/execute! tx (into [(str "EXPLAIN " sql)] params))))]
             (is (str/includes? plan "idx_search_documents_tsv") plan))))
+      (testing "marks without highlight? give no snippet"
+        (is (nil? (:snippet (first (ports/search-documents @test-store :product-search :product "gadget"
+                                                           {:limit 5 :offset 0 :highlight? false
+                                                            :highlight-marks ["[" "]"]}))))))
+      (testing "the migration goes down and up again"
+        (let [cfg  {:db {:datasource ds}}
+              objs #(jdbc/execute-one! ds [(str "SELECT"
+                                                " (SELECT count(*) FROM information_schema.columns WHERE table_name = 'search_documents' AND column_name = 'tsv') AS col,"
+                                                " (SELECT count(*) FROM pg_trigger WHERE tgname = 'search_documents_tsv') AS trg,"
+                                                " (SELECT count(*) FROM pg_proc WHERE proname = 'search_documents_tsv') AS fn,"
+                                                " (SELECT count(*) FROM pg_indexes WHERE indexname = 'idx_search_documents_tsv') AS idx")]
+                                       {:builder-fn rs/as-unqualified-lower-maps})]
+          (fts/down cfg)
+          (is (= {:col 0 :trg 0 :fn 0 :idx 0} (objs)))
+          (fts/up cfg)
+          (fts/up cfg)
+          (is (= {:col 1 :trg 1 :fn 1 :idx 1} (objs)) "up again is harmless")
+          (is (= [id] (hit "gadget")) "up fills tsv for rows already there")))
       (testing "a snippet carries the marks the index names"
         (is (= "\uE000Gadget\uE001"
                (:snippet (first (ports/search-documents @test-store :product-search :product "gadget"
