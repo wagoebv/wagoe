@@ -20,7 +20,8 @@
             [wagoe.search.shell.query-sql :as query-sql]
             [clojure.string :as str]
             [support.test-db :as test-db]
-            [next.jdbc :as jdbc])
+            [next.jdbc :as jdbc]
+            [next.jdbc.result-set :as rs])
   (:import [java.util UUID]))
 
 ;; =============================================================================
@@ -194,6 +195,38 @@
 ;; =============================================================================
 ;; Filter-based search
 ;; =============================================================================
+
+(deftest ^:integration full-text-matches-the-indexed-tsv-test
+  ;; BOU-1113: it built four tsvectors for every row of the index per search
+  (if-not (full-text?)
+    (testing "elsewhere the migration adds no tsv column"
+      (ports/upsert-document! @test-store (make-doc))
+      (is (not (contains? (jdbc/execute-one! (:datasource @test-store) ["SELECT * FROM search_documents"]
+                                             {:builder-fn rs/as-unqualified-lower-maps})
+                          :tsv))))
+    (let [ds  (:datasource @test-store)
+          id  (UUID/randomUUID)
+          hit #(map :entity-id (ports/search-documents @test-store :product-search :product % {:limit 5 :offset 0}))]
+      (ports/upsert-document! @test-store (make-doc {:entity-id id :content-all "Widget Pro"}))
+      (testing "the trigger fills tsv on insert and on update"
+        (is (= [id] (hit "widget")))
+        (ports/upsert-document! @test-store (make-doc {:id (str (UUID/randomUUID)) :entity-id id :content-all "Gadget"}))
+        (is (empty? (hit "widget")))
+        (is (= [id] (hit "gadget"))))
+      (testing "on a large shared index the match uses the GIN index"
+        (jdbc/with-transaction [tx ds {:rollback-only true}]
+          (jdbc/execute! tx [(str "INSERT INTO search_documents (id, index_id, entity_type, entity_id, weight_a, content_all, updated_at)"
+                                  " SELECT 'bulk-' || n, 'product-search', 'product', 'bulk-' || n, 'common words ' || n, 'common words', 'now'"
+                                  " FROM generate_series(1, 5000) n")])
+          (jdbc/execute! tx ["ANALYZE search_documents"])
+          (let [[sql & params] (query-sql/build-postgres-search-sql "product-search" "product" "english" "gadget" 5 0 false nil)
+                plan (str/join "\n" (map (comp first vals) (jdbc/execute! tx (into [(str "EXPLAIN " sql)] params))))]
+            (is (str/includes? plan "idx_search_documents_tsv") plan))))
+      (testing "a snippet carries the marks the index names"
+        (is (= "\uE000Gadget\uE001"
+               (:snippet (first (ports/search-documents @test-store :product-search :product "gadget"
+                                                        {:limit 5 :offset 0 :highlight? true
+                                                         :highlight-marks ["\uE000" "\uE001"]})))))))))
 
 (deftest ^:integration filter-search-test
   (testing "only returns documents whose filters match"

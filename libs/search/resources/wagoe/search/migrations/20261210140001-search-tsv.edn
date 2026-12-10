@@ -1,0 +1,4 @@
+;; The stored tsvector full-text search matches, and its GIN index, on PostgreSQL (BOU-1113).
+{:ns      wagoe.search.shell.fts
+ :up-fn   "up"
+ :down-fn "down"}
