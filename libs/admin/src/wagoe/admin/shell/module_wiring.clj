@@ -221,8 +221,9 @@
                                        " :mode " mode " the admin reads admin.<entity>/read|write instead."
                                        " Drop it; removed in 2.0.")))
         settings      (resolve-scope-fns (with-defaults settings))
-        ;; Optional and one-way: wagoe.workflow depends on the admin, and
-        ;; builds the port only when both are on (BOU-563).
+        ;; Optional: the workflow port is built only when both are on (BOU-563).
+        ;; Neither library declares the other; workflow names the admin in its
+        ;; test alias only (BOU-880).
         workflows?    (contains? (:enabled ctx) :wagoe/workflow)
         app-settings  (get-in ctx [:config :active :wagoe/settings])
         ;; Top level of the config, where the user module's old dashboard read it
