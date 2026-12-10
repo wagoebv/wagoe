@@ -282,6 +282,41 @@
     (is (= "INV-999" (:number (ports/get-entity (:svc @sys) :ov-invoices (:id record))))
         "saved before going back")))
 
+(deftest ^:contract the-form-refuses-an-enum-value-outside-its-options
+  (reset-data! 1)
+  (let [record (first (page {}))
+        resp   ((crud/update-entity-handler (:svc @sys) (:sp @sys) config)
+                {:request-method :put
+                 :uri            (str "/web/admin/ov-invoices/" (:id record))
+                 :headers        {"hx-request" "true"}
+                 :user           admin
+                 :session        {:user admin}
+                 :path-params    {:entity "ov-invoices" :id (str (:id record))}
+                 :form-params    {"status" "bogus"}})]
+    (is (= 422 (:status resp)))
+    (is (str/includes? (:body resp) "status-error"))
+    (is (str/includes? (:body resp) "Status: enum-not-an-option")
+        "the summary renders the message marker, not the vector")
+    (is (= (:status record) (:status (ports/get-entity (:svc @sys) :ov-invoices (:id record))))
+        "nothing saved"))
+  (testing "a create"
+    (let [resp ((crud/create-entity-handler (:svc @sys) (:sp @sys) config)
+                {:request-method :post
+                 :uri            "/web/admin/ov-invoices"
+                 :headers        {"hx-request" "true"}
+                 :user           admin
+                 :session        {:user admin}
+                 :path-params    {:entity "ov-invoices"}
+                 :form-params    {"number" "INV-NEW" "status" "bogus"}})]
+      (is (= 422 (:status resp)))
+      (is (= 1 (count (page {}))) "nothing created")))
+  (testing "an inline edit"
+    (let [record (first (page {}))]
+      (is (= :validation-error
+             (:type (ex-data (try (ports/update-entity-field (:svc @sys) :ov-invoices (:id record) :status "bogus")
+                                  (catch Exception e e))))))
+      (is (= (:status record) (:status (ports/get-entity (:svc @sys) :ov-invoices (:id record))))))))
+
 (defn- validate-field [form-params]
   ((crud/validate-field-handler (:svc @sys) (:sp @sys) config)
    {:request-method :post

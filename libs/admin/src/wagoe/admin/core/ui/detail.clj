@@ -805,7 +805,8 @@
           [:li
            (or (get-in entity-config [:fields field :label]) (base/format-field-label field))
            (when (contains? off-form field) (list " " [:t :admin/form-error-not-on-form]))
-           ": " (str message)])]])))
+           ;; A [:t ...] marker stays one, to be translated
+           ": " (if (vector? message) message (str message))])]])))
 
 (defn detail-tabs
   "The edit page as the first of the record's tabs, then `:detail-tabs`, each
