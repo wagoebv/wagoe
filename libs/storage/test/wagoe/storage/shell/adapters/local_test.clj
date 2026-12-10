@@ -493,6 +493,11 @@
     (testing "every file, without the store's own bookkeeping"
       (spit (doto (io/file test-dir ".spool" "abandoned") (-> .getParentFile .mkdirs)) "x")
       (is (= (sort (conj docs loose tenant)) (map :key (:files (page nil {}))))))
+    (testing "a symlink is not listed, as it is not read"
+      (let [outside (doto (java.io.File/createTempFile "outside" ".txt") .deleteOnExit)]
+        (java.nio.file.Files/createSymbolicLink (.toPath (io/file test-dir "docs" "link.txt")) (.toPath outside)
+                                                (make-array java.nio.file.attribute.FileAttribute 0))
+        (is (not-any? #{"docs/link.txt"} (map :key (:files (page nil {})))))))
     (testing "a tenant's files, by their prefix"
       (is (= [tenant] (map :key (:files (page ".tenants/42/" {}))))))
     (testing "an empty store"

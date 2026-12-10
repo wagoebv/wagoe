@@ -82,9 +82,9 @@ another adapter falls back to `store-file` (see `export-jobs/store-archive!`).
 Key order, `:limit` 1000 at most (S3's). A nil prefix lists under the store's
 `:prefix`, or everything without one; a `:path` file is under its path. S3 and
 GCS page with their continuation token; local sorts every key under its root,
-less `.versions` and `.spool` (`.tenants/` is listed), and skips symlinks. For orphan sweeps on a cloud
-store (BOU-1149); the GCS test fake pages out of order, so its paging is
-checked against a stub.
+less `.versions` and `.spool` (`.tenants/` is listed), and skips symlinks.
+For orphan sweeps on a cloud store (BOU-1149); the GCS test fake pages out of
+order, so its paging is checked against a stub.
 
 ### `IUploadIndex` — who stored which file
 
