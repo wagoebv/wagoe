@@ -437,6 +437,15 @@
         failed  (first (filter #(= "HTTP request failed" (:event %)) entries))]
     (is (not-any? #(str/includes? (pr-str %) "/srv/secret") entries))
     (is (= "java.nio.file.NoSuchFileException" (get-in failed [:data :error-class])) "the cause, not its wrapper"))
+  (testing "nor a cause's message in the ex-data of a typed 5xx (BOU-1165)"
+    (let [entries (error-log-entries (ex-info "Failed to store file"
+                                              {:type  :internal-error
+                                               :error "/srv/secret/a.txt"
+                                               :cause (java.io.IOException. "/srv/secret/b.txt")
+                                               :key   "docs/*.txt"}))
+          logged  (some #(get-in % [:data :ex-data]) entries)]
+      (is (not-any? #(str/includes? (pr-str %) "/srv/secret") entries))
+      (is (= {:type :internal-error :key "docs/*.txt"} logged) "the rest stays")))
   (testing "a typed ex-info keeps its message"
     (is (some #(= "nope" (get-in % [:data :error]))
               (error-log-entries (ex-info "nope" {:type :not-found}))))))
