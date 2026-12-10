@@ -32,16 +32,6 @@ CREATE INDEX IF NOT EXISTS idx_search_documents_entity
 CREATE INDEX IF NOT EXISTS idx_search_documents_updated
   ON search_documents (updated_at);
 
--- PostgreSQL GIN index for full-text search (run this on PostgreSQL only):
---
--- CREATE INDEX IF NOT EXISTS idx_search_documents_fts
---   ON search_documents
---   USING GIN (
---     to_tsvector(language,
---       coalesce(weight_a,'') || ' ' ||
---       coalesce(weight_b,'') || ' ' ||
---       coalesce(weight_c,'') || ' ' ||
---       coalesce(weight_d,''))
---   );
+-- The full-text tsv column and its GIN index: 20261210140001-search-tsv.edn.
 --
 -- pg_trgm, for suggestions, is created by 20260313000000-search-trigram.edn.

@@ -113,6 +113,25 @@ An index whose `:filters` include `:tenant-id` is tenant-scoped, unless it says
 ;    :took-ms 3}
 ----
 
+On PostgreSQL the text match reads a stored `tsv` column through a GIN index,
+so a search costs what it matches, not the size of the table. A trigger keeps
+the column, so a row written by other code is matched too.
+
+With `:highlight? true` in the index's `:options`, a snippet marks each match
+with `<b>` and `</b>`. A snippet is the document's text, so escape it before you
+render it. To escape everything and then restore only the marks, set marks that
+nobody can type:
+
+[source,clojure]
+----
+{:entity-type :message
+ :fields      [{:name :body}]
+ :options     {:highlight?      true
+               :highlight-marks ["\uE000" "\uE001"]}}
+----
+
+A mark is at most 16 characters, without a double quote or a comma.
+
 A filter value can be a set or vector: it matches a document whose value is
 any of its members, and an empty one matches nothing. Search messages across
 the conversations a caller is in:

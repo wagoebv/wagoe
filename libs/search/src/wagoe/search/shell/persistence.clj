@@ -187,12 +187,12 @@
   (search-documents [_ index-id entity-type query opts]
     (log/debug "Searching documents"
                {:index-id index-id :entity-type entity-type :query query})
-    (let [{:keys [language limit offset highlight? filters]
+    (let [{:keys [language limit offset highlight? highlight-marks filters]
            :or   {limit 20 offset 0 language "english" highlight? false}} opts
           sql-vec (if full-text?
                     (query-sql/build-postgres-search-sql
                      (kw->str index-id) (kw->str entity-type)
-                     language query limit offset highlight? filters)
+                     language query limit offset (and highlight? (or highlight-marks true)) filters)
                     (query-sql/build-fallback-search-sql
                      (kw->str index-id) (kw->str entity-type)
                      (content-match adapter query) limit offset filters))

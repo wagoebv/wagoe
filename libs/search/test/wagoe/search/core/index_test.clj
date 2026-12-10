@@ -1,7 +1,9 @@
 (ns wagoe.search.core.index-test
   "Unit tests for search document construction (pure)."
   (:require [clojure.test :refer [deftest testing is]]
-            [wagoe.search.core.index :as index])
+            [malli.core :as m]
+            [wagoe.search.core.index :as index]
+            [wagoe.search.schema :as schema])
   (:import [java.time Instant]
            [java.util UUID]))
 
@@ -98,3 +100,10 @@
                                             {:id fixed-document-id
                                              :updated-at fixed-updated-at})]
       (is (= "dutch" (:language doc))))))
+
+(deftest ^:unit a-highlight-mark-cannot-break-the-headline-options
+  ;; ts_headline reads each mark inside double quotes, in a comma list (BOU-1113)
+  (doseq [ok [["<b>" "</b>"] ["\uE000" "\uE001"] ["0123456789abcdef" "x"]]]
+    (is (m/validate schema/SearchOptions {:highlight-marks ok}) (pr-str ok)))
+  (doseq [bad [["" "x"] ["a\"b" "x"] ["a,b" "x"] ["0123456789abcdefg" "x"] ["x"] "<b>"]]
+    (is (not (m/validate schema/SearchOptions {:highlight-marks bad})) (pr-str bad))))

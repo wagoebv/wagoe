@@ -18,16 +18,32 @@
   (testing "SQL contains key FTS clauses"
     (let [[sql & _params] (query-sql/build-postgres-search-sql
                            "product-search" "product" "english" "widget" 20 0 false nil)]
-      (is (.contains sql "to_tsvector"))
+      (is (.contains sql "tsv @@"))
+      (is (not (.contains sql "to_tsvector")) "the stored, indexed tsv, not one built per row (BOU-1113)")
       (is (.contains sql "plainto_tsquery"))
       (is (.contains sql "ts_rank"))
       (is (.contains sql "LIMIT"))
       (is (.contains sql "OFFSET"))))
 
-  (testing "includes ts_headline when highlight? is true"
-    (let [[sql] (query-sql/build-postgres-search-sql
-                 "product-search" "product" "english" "widget" 20 0 true nil)]
-      (is (.contains sql "ts_headline"))))
+  (testing "includes ts_headline when highlight? is true, marks bound"
+    (let [[sql & params] (query-sql/build-postgres-search-sql
+                          "product-search" "product" "english" "widget" 20 0 true nil)]
+      (is (.contains sql "ts_headline"))
+      (is (= "MaxWords=20,MinWords=5,StartSel=\"<b>\",StopSel=\"</b>\"" (nth params 4)))))
+
+  (testing "marks that are not a pair are refused, not ignored"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Highlight marks"
+                          (query-sql/build-postgres-search-sql "i" "t" "english" "w" 20 0 "<b>" nil))))
+
+  (testing "a mark that would change the other options is refused"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Highlight marks"
+                          (query-sql/build-postgres-search-sql "i" "t" "english" "w" 20 0 ["\",MaxWords=1" "x"] nil))))
+
+  (testing "highlight? may name the marks (BOU-1113)"
+    (let [[sql & params] (query-sql/build-postgres-search-sql
+                          "i" "t" "english" "w" 20 0 ["\uE000" "\uE001"] {:k "v"})]
+      (is (not (str/includes? sql "\uE000")))
+      (is (= ["MaxWords=20,MinWords=5,StartSel=\"\uE000\",StopSel=\"\uE001\"" "k" "v" 20 0] (drop 4 params)))))
 
   (testing "does not include ts_headline when highlight? is false"
     (let [[sql] (query-sql/build-postgres-search-sql

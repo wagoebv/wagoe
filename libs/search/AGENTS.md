@@ -122,7 +122,7 @@ Converts field values to weighted content columns (pure — `wagoe.search.core.i
 
 | Adapter capability | Strategy |
 |--------------------|----------|
-| `:full-text` (PostgreSQL) | `to_tsvector` / `plainto_tsquery` / `ts_rank` / `ts_headline` |
+| `:full-text` (PostgreSQL) | stored `tsv` (trigger-kept, GIN index) / `plainto_tsquery` / `ts_rank` / `ts_headline` |
 | no `:full-text` (H2, SQLite, MySQL) | `LOWER(content_all) LIKE LOWER('%q%')` |
 
 Suggestions on PostgreSQL use pg_trgm `word_similarity`. A migration creates

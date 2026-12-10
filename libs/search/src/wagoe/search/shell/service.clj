@@ -89,7 +89,8 @@
           highlight?  (or (get-in definition [:options :highlight?]) false)
           merged-opts (merge {:language   language
                               :limit      max-results
-                              :highlight? highlight?}
+                              :highlight? highlight?
+                              :highlight-marks (get-in definition [:options :highlight-marks])}
                              opts)
           sanitized   (qry/sanitize-query query)
           results     (if (qry/empty-query? query)

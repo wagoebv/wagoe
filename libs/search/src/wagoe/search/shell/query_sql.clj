@@ -2,7 +2,7 @@
   "SQL for a search, from what `wagoe.search.core.query` describes.
 
    Two query paths:
-   - PostgreSQL: to_tsvector/plainto_tsquery + ts_rank + ts_headline
+   - PostgreSQL: the stored tsv column + plainto_tsquery + ts_rank + ts_headline
    - Fallback (H2/SQLite/MySQL, PostgreSQL suggest without pg_trgm): the
      database adapter's case-insensitive `like`
 
@@ -12,7 +12,8 @@
   (:require [cheshire.core :as json]
             [clojure.string :as str]
             [honey.sql :as sql]
-            [wagoe.search.core.query :as qry]))
+            [wagoe.search.core.query :as qry]
+            [wagoe.search.schema :as schema]))
 
 ;; =============================================================================
 ;; Filter SQL
@@ -73,19 +74,35 @@
 ;; PostgreSQL FTS SQL builders
 ;; =============================================================================
 
-(def ^:private tsvector-sql
-  "SQL fragment that builds a weighted tsvector from the four weight columns."
+(defn tsvector-sql
+  "SQL that builds the weighted tsvector of a row's four weight columns, each
+   column named with `prefix` (\"NEW.\" in a trigger). The tsv column holds it,
+   kept by a trigger: the regconfig cast is not immutable, so no expression
+   index or generated column can (BOU-1113)."
+  [prefix]
   ;; ::regconfig: the language is a text column, and to_tsvector takes a
   ;; regconfig; PostgreSQL refused the call (BOU-652).
-  (str "setweight(to_tsvector(language::regconfig, coalesce(weight_a,'')), 'A') || "
-       "setweight(to_tsvector(language::regconfig, coalesce(weight_b,'')), 'B') || "
-       "setweight(to_tsvector(language::regconfig, coalesce(weight_c,'')), 'C') || "
-       "setweight(to_tsvector(language::regconfig, coalesce(weight_d,'')), 'D')"))
+  (str/join " || " (for [[col w] [["a" "A"] ["b" "B"] ["c" "C"] ["d" "D"]]]
+                      (str "setweight(to_tsvector(" prefix "language::regconfig, coalesce(" prefix "weight_" col ",'')), '" w "')"))))
+
+(def default-highlight-marks
+  "What ts_headline puts around a match unless the index says otherwise."
+  ["<b>" "</b>"])
+
+(defn- headline-options
+  "ts_headline's options, bound rather than spliced: the marks come from config.
+   A quote or comma in a mark would change the other options, so it is refused."
+  [[start stop :as marks]]
+  (when-not (and (= 2 (count marks))
+                 (every? #(and (string? %) (re-matches schema/highlight-mark-pattern %)) marks))
+    (throw (ex-info "Highlight marks must be two strings of 1 to 16 characters, without \" or ,"
+                    {:type :configuration-error :highlight-marks marks})))
+  (str "MaxWords=20,MinWords=5,StartSel=\"" start "\",StopSel=\"" stop "\""))
 
 (defn build-postgres-search-sql
   "Build a parameterized JDBC SQL vector for PostgreSQL FTS search.
 
-   Uses a CTE to compute the tsvector and tsquery once, then ranks
+   Matches the stored, GIN-indexed tsv against the tsquery, then ranks
    and optionally highlights results. Uses plainto_tsquery for safe
    handling of arbitrary user input (no FTS syntax required).
 
@@ -96,20 +113,20 @@
      query       - string (user search query)
      limit       - integer
      offset      - integer
-     highlight?  - boolean
+     highlight?  - boolean, or the [start stop] marks around a match
      filters     - map of keyword->any (optional, nil treated as empty)
 
    Returns:
      JDBC SQL vector [sql & params]"
   [index-id entity-type language query limit offset highlight? filters]
-  (let [snippet-expr (if highlight?
-                       (str "ts_headline(d.language::regconfig, d.content_all, q.tsq, "
-                            "'MaxWords=20,MinWords=5,StartSel=<b>,StopSel=</b>') AS snippet")
+  (let [marks        (when highlight? (if (true? highlight?) default-highlight-marks highlight?))
+        snippet-expr (if marks
+                       "ts_headline(d.language::regconfig, d.content_all, q.tsq, ?) AS snippet"
                        "NULL AS snippet")
         [filter-sql & filter-params] (build-filter-sql-postgres filters)
+        ;; The CTE is inlined, so tsv @@ below can use its GIN index.
         sql (str "WITH docs AS ("
-                 "  SELECT entity_type, entity_id, metadata, content_all, language, filters, "
-                 tsvector-sql " AS tsv "
+                 "  SELECT entity_type, entity_id, metadata, content_all, language, filters, tsv "
                  "  FROM search_documents "
                  "  WHERE index_id = ? AND entity_type = ? "
                  "), "
@@ -122,7 +139,8 @@
                  filter-sql " "
                  "ORDER BY score DESC "
                  "LIMIT ? OFFSET ?")]
-    (into [sql index-id entity-type language query] (concat filter-params [limit offset]))))
+    (into [sql index-id entity-type language query]
+          (concat (when marks [(headline-options marks)]) filter-params [limit offset]))))
 
 (defn build-postgres-count-sql
   "Build a parameterized JDBC SQL vector for counting PostgreSQL FTS results.
@@ -139,7 +157,7 @@
   [index-id entity-type language query filters]
   (let [[filter-sql & filter-params] (build-filter-sql-postgres filters)
         sql (str "WITH docs AS ("
-                 "  SELECT language, filters, " tsvector-sql " AS tsv "
+                 "  SELECT filters, tsv "
                  "  FROM search_documents "
                  "  WHERE index_id = ? AND entity_type = ? "
                  "), "

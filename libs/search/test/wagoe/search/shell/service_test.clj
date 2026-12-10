@@ -318,3 +318,17 @@
     (is (= "WGE-107"
            (try (ports/remove-tenant-document! svc :notes (UUID/randomUUID) "t")
                 (catch clojure.lang.ExceptionInfo e (:wagoe/error-code (ex-data e))))))))
+
+(deftest ^:unit the-index-s-highlight-marks-reach-the-store
+  ;; BOU-1113
+  (let [seen  (atom nil)
+        store #_{:clj-kondo/ignore [:missing-protocol-method]}
+        (reify ports/ISearchStore
+          (search-documents [_ _ _ _ opts] (reset! seen opts) [])
+          (count-results [_ _ _ _] 0))
+        svc   (service/create-search-service
+               store {:m {:id :m :entity-type :message :fields [{:name :body}]
+                          :options {:highlight? true :highlight-marks ["\uE000" "\uE001"]}}})]
+    (ports/search svc :m "hi" {})
+    (is (= {:highlight? true :highlight-marks ["\uE000" "\uE001"]}
+           (select-keys @seen [:highlight? :highlight-marks])))))

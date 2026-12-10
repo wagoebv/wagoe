@@ -19,10 +19,19 @@
    [:name keyword?]
    [:weight {:optional true} FieldWeight]])
 
+(def highlight-mark-pattern
+  "One highlight mark: ts_headline reads it inside double quotes, in a comma list."
+  #"^[^\",]{1,16}$")
+
+(def HighlightMark [:re highlight-mark-pattern])
+
 (def SearchOptions
   "Optional search behaviour settings."
   [:map
    [:highlight?  {:optional true} boolean?]
+   ;; What a snippet puts around a match, default <b> </b>. A sentinel such as
+   ;; U+E000 U+E001 lets a caller escape the snippet, then swap only the marks.
+   [:highlight-marks {:optional true} [:tuple HighlightMark HighlightMark]]
    [:trigrams?   {:optional true} boolean?]
    [:max-results {:optional true} pos-int?]])
 
