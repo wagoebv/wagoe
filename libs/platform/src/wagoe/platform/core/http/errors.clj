@@ -15,6 +15,13 @@
             [clojure.string :as str]
             [wagoe.core.http.errors :as core]))
 
+(defn typed-message
+  "The message of `e` when it has a `:type`, so code chose it; nil otherwise.
+   Any other message, such as a file system exception's, can name a server
+   path. Not SQL-redacted: see `sql-redaction/loggable-message`."
+  [e]
+  (when (:type (ex-data e)) (ex-message e)))
+
 (defn type-name
   "See `wagoe.core.http.errors/type-name`."
   [t]

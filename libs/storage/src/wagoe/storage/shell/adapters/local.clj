@@ -405,10 +405,10 @@
         (when logger
           (logging/error logger "Failed to store file"
                          {:event ::store-file-failed
-                          :error (.getMessage e)}))
+                          :error (.getName (class e))}))
         (throw (ex-info "Failed to store file"
                         {:type :storage-error
-                         :error (.getMessage e)}
+                         :error (.getName (class e))}
                         e)))))
 
   (retrieve-file [_ file-key]
@@ -440,7 +440,7 @@
           (logging/error logger "Failed to retrieve file"
                          {:event ::retrieve-file-failed
                           :key (validation/key-for-log file-key)
-                          :error (.getMessage e)}))
+                          :error (.getName (class e))}))
         nil)))
 
   (delete-file [_ file-key]
@@ -467,7 +467,7 @@
           (logging/error logger "Failed to delete file"
                          {:event ::delete-file-failed
                           :key (validation/key-for-log file-key)
-                          :error (.getMessage e)}))
+                          :error (.getName (class e))}))
         false)))
 
   (file-exists? [_ file-key]
@@ -483,7 +483,7 @@
           (logging/error logger "File exists check failed"
                          {:event ::file-exists-check-failed
                           :key (validation/key-for-log file-key)
-                          :error (.getMessage e)}))
+                          :error (.getName (class e))}))
         (throw (ex-info "Could not check whether the file exists"
                         {:type :storage-error :key file-key}
                         e)))))

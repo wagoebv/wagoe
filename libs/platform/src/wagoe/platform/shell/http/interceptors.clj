@@ -413,7 +413,9 @@
                                  :uri (pii/redact-uri (:uri request))
                                  :status status
                                  :error-type (:type (ex-data exception))
-                                 :error (.getMessage ^Throwable exception)
+                                 :error-class (or (:original-exception (ex-data exception))
+                                                  (some-> exception class .getName))
+                                 :error (errors/typed-message exception)
                                  :correlation-id correlation-id}
                                 nil)))
             ctx)})
@@ -644,7 +646,7 @@
                           ;; is gated twice (BOU-321).
                           dev-info      (dev-error-info system exception)]
                       ;; Never leak internals on a 5xx: log the full exception
-                      ;; (message, class, ex-data, stacktrace) server-side, keyed
+                      ;; (class, typed message, ex-data) server-side, keyed
                       ;; by correlation-id, and return only a generic body to the
                       ;; client. Typed 4xx errors carry an intended domain message
                       ;; and details, but never fall back to the raw .getMessage.
@@ -654,7 +656,7 @@
                                            {:correlation-id correlation-id
                                             :error-type error-type
                                             :exception-class (some-> ^Throwable exception class .getName)
-                                            :message (some-> ^Throwable exception .getMessage)
+                                            :message (errors/typed-message exception)
                                             :ex-data ex-data})))
                       (set-response ctx
                                     (if server-error?

@@ -87,7 +87,7 @@
              (catch Exception de
                (when logger
                  (logging/warn logger "Could not delete a file the upload index did not record"
-                               {:event ::unindexed-file-kept :key (validation/key-for-log (:key stored)) :error (.getMessage de)}))))
+                               {:event ::unindexed-file-kept :key (validation/key-for-log (:key stored)) :error (.getName (class de))}))))
         (throw e)))))
 
 (def ^:private tenants-dir
@@ -228,7 +228,7 @@
           (do (when logger
                 (logging/error logger "Upload file error"
                                {:event ::upload-file-error
-                                :error (.getMessage e)}))
+                                :error (.getName (class e))}))
               {:success false
                :errors [{:code :storage-error
                          :message "Storage operation failed"}]})))
@@ -297,7 +297,7 @@
               (when logger
                 (logging/error logger "Thumbnail creation failed"
                                {:event ::thumbnail-creation-failed
-                                :error (.getMessage e)}))
+                                :error (.getName (class e))}))
               result))
 
           result))
@@ -306,7 +306,7 @@
         (when logger
           (logging/error logger "Upload image error"
                          {:event ::upload-image-error
-                          :error (.getMessage e)}))
+                          :error (.getName (class e))}))
         {:success false
          :errors [{:code :storage-error
                    :message "Storage operation failed"}]})))
@@ -335,7 +335,7 @@
           (logging/error logger "Download file error"
                          {:event ::download-file-error
                           :key (validation/key-for-log file-key)
-                          :error (.getMessage e)}))
+                          :error (.getName (class e))}))
         nil)))
 
   (remove-file [_ file-key]
@@ -364,7 +364,7 @@
           (logging/error logger "Remove file error"
                          {:event ::remove-file-error
                           :key (validation/key-for-log file-key)
-                          :error (.getMessage e)}))
+                          :error (.getName (class e))}))
         false)))
 
   (get-file-url [_ file-key expiration-seconds]
@@ -385,7 +385,7 @@
           (logging/error logger "File URL generation error"
                          {:event ::file-url-generation-error
                           :key (validation/key-for-log file-key)
-                          :error (.getMessage e)}))
+                          :error (.getName (class e))}))
         nil)))
 
   ports/ISignedFiles

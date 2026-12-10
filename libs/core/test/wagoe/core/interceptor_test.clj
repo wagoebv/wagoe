@@ -286,7 +286,9 @@
   (let [e (try (ic/execute-interceptor-fn (fn [_] (throw (java.sql.SQLException. "no table"))) {} :x)
                (catch clojure.lang.ExceptionInfo e e))]
     (is (= :internal-error (:type (ex-data e))))
-    (is (instance? java.sql.SQLException (ex-cause e))))
+    (is (instance? java.sql.SQLException (ex-cause e)))
+    (is (= "java.sql.SQLException" (:original-exception (ex-data e)))
+        "the cause's class, not its message, which can name a path (BOU-1111)"))
   (testing "a domain ex-info passes through untouched"
     (let [e (try (ic/execute-interceptor-fn (fn [_] (throw (ex-info "x" {:type :not-found}))) {} :x)
                  (catch clojure.lang.ExceptionInfo e e))]

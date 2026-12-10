@@ -351,6 +351,25 @@
     (is (not-any? #(str/includes? % "jan-jansen") @entries) (pr-str @entries))
     (is (some #(str/includes? % "docs/*.pdf") @entries) "the directory and type still show")))
 
+(deftest ^:integration ^:security a-read-error-logs-its-class-not-a-path
+  ;; BOU-1111: a file system exception's message is its absolute path
+  (testing "the service's download"
+    (let [entries (atom [])
+          storage #_{:clj-kondo/ignore [:missing-protocol-method]}
+          (reify ports/IFileStorage
+            (retrieve-file [_ _] (throw (java.nio.file.NoSuchFileException. "/srv/secret/a.txt"))))
+          service (sut/create-storage-service {:storage storage :logger (capturing-logger entries)})]
+      (is (nil? (ports/download-file service "a.txt")))
+      (is (not-any? #(str/includes? % "/srv/secret") @entries) (pr-str @entries))
+      (is (some #(str/includes? % "java.nio.file.NoSuchFileException") @entries))))
+  (testing "the local adapter's read"
+    (let [entries (atom [])
+          storage (local/create-local-storage {:base-path test-dir :logger (capturing-logger entries)})]
+      (.mkdirs (io/file test-dir "docs" "dir.txt"))
+      (is (nil? (ports/retrieve-file storage "docs/dir.txt")) "a directory cannot be read as a file")
+      (is (not-any? #(str/includes? % (.getAbsolutePath (io/file test-dir))) @entries) (pr-str @entries))
+      (is (some #(str/includes? % "IOException") @entries) (pr-str @entries)))))
+
 (deftest ^:unit a-generated-key-is-logged-whole
   (let [k "2c/1795518158704-201233d6-3b90-4250-acc8-43585e30b64d-2cf24dba5fb0a30e.txt"]
     (is (= k (validation/key-for-log k))))

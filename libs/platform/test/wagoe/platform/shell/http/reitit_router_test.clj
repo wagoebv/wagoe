@@ -3,6 +3,7 @@
   (:require [wagoe.platform.shell.http.reitit-router :as reitit]
             [cheshire.core :as json]
             [clojure.string :as str]
+            [clojure.tools.logging]
             [clojure.test :refer [deftest testing is]]
             [reitit.core :as r]
             [reitit.ring.middleware.multipart :as multipart]
@@ -896,6 +897,18 @@
                    {:system {:logger logger}})
           status  (:status (handler {:request-method :get :uri "/x" :headers {}}))]
       (is (= [[level "HTTP request refused" status]] @entries) (str type)))))
+
+(deftest ^:unit an-untyped-error-from-route-middleware-logs-its-class-not-a-path
+  ;; BOU-1111: a file system exception's message is its absolute path
+  (let [logged  (atom [])
+        handler (reitit/compile-routes
+                 [["/x" {:get {:handler    (fn [_] {:status 200 :body {}})
+                               :middleware [(fn [_] (fn [_] (throw (java.nio.file.NoSuchFileException. "/srv/secret/a.txt"))))]}}]]
+                 {:system {}})]
+    (with-redefs [clojure.tools.logging/log* (fn [_ _ _ message] (swap! logged conj message))]
+      (is (= 500 (:status (handler {:request-method :get :uri "/x" :headers {}})))))
+    (is (some #(str/includes? % "java.nio.file.NoSuchFileException") @logged) (pr-str @logged))
+    (is (not-any? #(str/includes? % "/srv/secret") @logged) (pr-str @logged))))
 
 (deftest ^:unit only-a-typed-server-error-from-route-middleware-is-reported
   (doseq [[type reported] [[:forbidden 0] [:configuration-error 1]]]
