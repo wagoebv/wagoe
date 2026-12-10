@@ -15,6 +15,7 @@
    [wagoe.core.utils.secret-keys :as secret-keys]
    [wagoe.core.utils.text :as text]
    [clojure.string :as str]
+   [wagoe.admin.core.display :as display]
    [wagoe.admin.schema :as admin-schema]
    [wagoe.core.utils.case-conversion :as case-conversion]))
 
@@ -819,34 +820,9 @@
 ;; =============================================================================
 
 (defn apply-field-order
-  "Apply preferred field ordering to a vector of fields.
-
-   Uses stable sorting: fields in :field-order come first (in that order),
-   remaining fields are appended in their original order.
-
-   Args:
-     fields: Vector of field keywords to reorder
-     field-order: Optional vector of preferred field order
-
-   Returns:
-     Reordered vector of field keywords
-
-   Example:
-     (apply-field-order [:c :a :b :d] [:a :b])
-     ;=> [:a :b :c :d]
-
-     (apply-field-order [:email :name :role :active] [:role :email])
-     ;=> [:role :email :name :active]"
+  "Kept for callers; see `display/apply-field-order`."
   [fields field-order]
-  (if (seq field-order)
-    (let [field-set (set fields)
-          ;; Fields from field-order that exist in fields (in order)
-          ordered (filterv field-set field-order)
-          ;; Remaining fields not in field-order (preserve original order)
-          ordered-set (set ordered)
-          remaining (filterv #(not (ordered-set %)) fields)]
-      (into ordered remaining))
-    fields))
+  (display/apply-field-order fields field-order))
 
 (defn apply-field-order-to-config
   "Apply :field-order to :editable-fields and :detail-fields in entity config.
