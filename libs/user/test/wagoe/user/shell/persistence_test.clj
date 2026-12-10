@@ -313,3 +313,30 @@
         (is (= ["José Núñez"] (names "JOSÉ")))
         (when (= :pg test-db/engine)
           (is (= ["José Núñez"] (names "jose nun"))))))))
+
+(deftest ^:integration notification-flags-are-off-not-null
+  ;; BOU-1153: a NULL flag the admin form saved as false and a PATCH left NULL
+  (with-user-db
+    (fn [ctx]
+      (let [repo  (sut/create-user-repository ctx)
+            u     (ports/create-user repo {:email "n@example.com" :name "N" :role :user :active true :password-hash "x"})
+            flags #(select-keys (ports/find-user-by-id repo (:id u))
+                                [:notifications-email :notifications-push :notifications-sms])
+            off   {:notifications-email false :notifications-push false :notifications-sms false}]
+        (is (= off (flags)) "a new user's are false")
+        (db-core/execute-update! ctx {:update :users :where [:= :id (str (:id u))]
+                                      :set {:notifications_email nil :notifications_push nil
+                                            :notifications_sms nil}})
+        (sut/notifications-off-not-null! ctx)
+        (is (= off (flags)) "the migration turns an old NULL into false")
+        (let [v (ports/create-user repo {:email "v@example.com" :name "V" :role :user :active true
+                                         :password-hash "x" :notifications-email true :notifications-sms nil})]
+          (is (= [true false] ((juxt :notifications-email :notifications-sms) (ports/find-user-by-id repo (:id v))))
+              "an explicit nil is stored false, before any backfill")
+          (db-core/execute-update! ctx {:update :users :where [:= :id (str (:id v))]
+                                        :set {:notifications_push nil}})
+          (sut/notifications-off-not-null! ctx)
+          (is (= {:notifications-email true :notifications-push false :notifications-sms false}
+                 (select-keys (ports/find-user-by-id repo (:id v))
+                              [:notifications-email :notifications-push :notifications-sms]))
+              "the backfill keeps a true flag"))))))

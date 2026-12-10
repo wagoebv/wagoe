@@ -20,6 +20,11 @@
   [config]
   (persistence/lower-case-emails! (db/context-of (db/migration-connectable config))))
 
+(defn notifications-off-up
+  "Migratus entry point for NULL notification flags (BOU-1153)."
+  [config]
+  (persistence/notifications-off-not-null! (db/context-of (db/migration-connectable config))))
+
 (defn down
   "Nothing. The tables may predate this migration, created at boot and holding
    data, and the runner calls down to back out a failed up on MySQL and H2."
