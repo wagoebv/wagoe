@@ -163,10 +163,21 @@
 ;; Permissions
 ;; =============================================================================
 
+(defn- in-language
+  "`items` with :label in the request's language where it shows an i18n
+   entry, so search and sort match what is shown."
+  [items request]
+  (if-let [t (:i18n/t request)]
+    (map (fn [{[tag k params] :shown-label :as item}]
+           (cond-> item (= :t tag) (assoc :label (t k params))))
+         items)
+    items))
+
 (defn list-permissions [group-service]
   (fn [request]
-    (let [items (rights-ui/permission-items (registry-permissions group-service) (ports/list-roles group-service)
-                                            (ports/all-assignments group-service))]
+    (let [items (-> (rights-ui/permission-items (registry-permissions group-service) (ports/list-roles group-service)
+                                                (ports/all-assignments group-service))
+                    (in-language request))]
       (group-handlers/list-response
        request rights-ui/permissions-list items
        #(rights-ui/permissions-page items (assoc (page-opts request) :table-query %))))))

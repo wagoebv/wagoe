@@ -227,19 +227,21 @@
 ;; =============================================================================
 
 (defn unlabelled-permissions
-  "The permissions a module's `:authorization` declares in `src` without a
-   `:label-key` in every catalogue of `catalogues` ({locale entries}), each
-   [permission why]. Read as data, so a literal map is all it sees; derived
-   permissions get their key in code (BOU-1155)."
+  "The permissions declared in `src` without a `:label-key` in every
+   catalogue of `catalogues` ({locale entries}), each [permission why]. A
+   declaration is any literal `{:permissions {p {:label ..}}}`, however it
+   reaches `:authorization`; `(comment ..)` is skipped. Derived permissions
+   get their key in code (BOU-1155)."
   [src catalogues]
   (let [forms (e/parse-string-all src {:all          true
                                        :auto-resolve (fn [a] (if (= a :current) (symbol "this.ns") (symbol (str a))))
                                        :readers      (fn [_tag] identity)
                                        :features     #{:clj :bb}
                                        :read-cond    :allow})]
-    (for [m (tree-seq coll? seq forms)
-          :when (and (map? m) (map? (get-in m [:authorization :permissions])))
-          [p {:keys [label-key]}] (get-in m [:authorization :permissions])
+    (for [m (tree-seq #(and (coll? %) (not (and (seq? %) (= 'comment (first %))))) seq forms)
+          :when (and (map? m) (map? (:permissions m)))
+          [p {:keys [label label-key]}] (:permissions m)
+          :when label
           :let [why (if-not label-key
                       "no :label-key"
                       (some (fn [[locale entries]]
@@ -282,5 +284,5 @@
       "missing" (missing)
       "unused"  (unused)
       "permission-labels" (permission-labels)
-      (do (println "Usage: bb i18n <find|scan|missing|unused> [args]")
+      (do (println "Usage: bb i18n <find|scan|missing|unused|permission-labels> [args]")
           (System/exit 1)))))

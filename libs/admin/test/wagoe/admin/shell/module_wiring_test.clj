@@ -1,6 +1,9 @@
 (ns wagoe.admin.shell.module-wiring-test
   "The admin module's Integrant graph, and what its handlers can reach."
   (:require [clojure.test :refer [deftest testing is]]
+            [clojure.string :as str]
+            [wagoe.i18n.core.translate :as translate]
+            [wagoe.i18n.shell.catalogue :as catalogue]
             [clojure.tools.logging.test :as log-test]
             [integrant.core :as ig]
             [wagoe.admin.ports :as ports]
@@ -52,7 +55,13 @@
            (set (keys ps))))
     (testing "labelled in the UI's language"
       (is (= {:label "Change orders in the admin" :label-key :admin/permission-write :label-params {:entity "orders"}}
-             (select-keys (:admin.orders/write ps) [:label :label-key :label-params]))))))
+             (select-keys (:admin.orders/write ps) [:label :label-key :label-params]))))
+    (testing "each label reads in English and Dutch, its placeholder filled"
+      (let [cat (catalogue/load-catalogue "wagoe/i18n/translations")]
+        (doseq [{:keys [label-key label-params]} (vals ps)
+                locale [:en :nl]
+                :let [s (translate/t cat [locale] label-key label-params)]]
+          (is (and (str/includes? s (:entity label-params)) (not (str/includes? s "{"))) (str locale " " label-key ": " s)))))))
 
 (deftest ^:unit settings-without-defaults-still-list-entities
   ;; `wagoe add admin` writes three keys and no `:entity-discovery`; the nil

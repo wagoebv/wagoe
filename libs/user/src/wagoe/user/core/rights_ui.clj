@@ -803,7 +803,8 @@
    by module. :level is the highest code role level whose permissions, over
    every code role of that level in the module, `held` covers: a module with
    a viewer role per entity reads as viewer only when all of them are held.
-   :permissions is [{:permission :label :held?}] (BOU-1000). `roles` as
+   :permissions is [{:permission :label :held?}] (BOU-1000), :label as
+   `authz/permission-label` gives it. `roles` as
    `role-index` gives them."
   [registry roles held]
   (let [levels (reduce (fn [m [n r]]
@@ -818,8 +819,8 @@
        :held        (count (filter (comp held key) ps))
        :total       (count ps)
        :level       (some #(when (covers %) %) levels-high-first)
-       :permissions (for [[p {:keys [label]}] ps]
-                      {:permission p :label label :held? (contains? held p)})})))
+       :permissions (for [[p entry] ps]
+                      {:permission p :label (authz/permission-label entry) :held? (contains? held p)})})))
 
 (defn usable-grants
   "`grants` the user can use: one whose scope takes a value from a user

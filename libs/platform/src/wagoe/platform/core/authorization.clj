@@ -9,8 +9,9 @@
      :scope-sources {:user/department {:label   \"The member's department\"
                                        :resolve (fn [user] #{7})}}}
 
-  A permission's `:label` is English; `:label-key`, with `:label-params`,
-  names the i18n entry the UI shows instead.
+  A permission's `:label` is English, for what reads no catalogue;
+  `:label-key`, with `:label-params`, names the i18n entry the UI shows
+  instead, so it must be in the catalogue.
 
   `<module>/read` and `<module>/write` exist for every module without being
   declared, and so do the code roles `<module>/viewer` and `<module>/editor`

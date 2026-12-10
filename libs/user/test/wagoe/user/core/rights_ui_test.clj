@@ -3,6 +3,9 @@
             [clojure.test :refer [deftest is testing]]
             [wagoe.user.core.grant-ui :as grant-ui]
             [wagoe.user.core.revoke-ui :as revoke-ui]
+            [wagoe.i18n.core.translate :as translate]
+            [wagoe.i18n.shell.catalogue :as catalogue]
+            [wagoe.platform.core.authorization :as authz]
             [wagoe.user.core.rights-ui :as sut]))
 
 (defn- text
@@ -49,6 +52,29 @@
                                                    #{}))))))
     (testing "a held permission the registry lacks comes last"
       (is (= [nil [[:legacy/x nil true]]] (last (sut/permission-groups registry #{:legacy/x})))))))
+
+(def ^:private keyed
+  {:orders/read {:label "Read orders" :module :wagoe/orders
+                 :label-key :platform.authz/read :label-params {:noun "orders"}}})
+
+(deftest ^:unit a-permission-shows-in-the-ui-language
+  (testing "the list searches and sorts the English label, and shows the i18n entry"
+    (let [[item] (sut/permission-items keyed [] [])]
+      (is (= "Read orders" (:label item)))
+      (is (= [:t :platform.authz/read {:noun "orders"}] (:shown-label item)))
+      (is (some #{:platform.authz/read} (text (sut/permissions-page [item] {}))))))
+  (testing "a user's rights, module by module"
+    (is (= [:t :platform.authz/read {:noun "orders"}]
+           (-> (sut/module-standing keyed {} #{}) first :permissions first :label))))
+  (testing "its own page"
+    (is (some #{:platform.authz/read}
+              (text (sut/permission-page :orders/read (:orders/read keyed) [] {} {})))))
+  (testing "the derived labels read in English and Dutch, the noun filled in"
+    (let [cat (catalogue/load-catalogue "wagoe/i18n/translations")]
+      (doseq [{:keys [label-key label-params]} (vals (authz/read-write-permissions "orders" "orders"))
+              locale [:en :nl]
+              :let [s (translate/t cat [locale] label-key label-params)]]
+        (is (and (str/includes? s "orders") (not (str/includes? s "{"))) (str locale " " label-key ": " s))))))
 
 (deftest ^:unit paths-carry-the-name-as-a-query-parameter
   (is (= "/web/admin/roles/view?name=orders%2Fviewer" (sut/role-path :orders/viewer)))
