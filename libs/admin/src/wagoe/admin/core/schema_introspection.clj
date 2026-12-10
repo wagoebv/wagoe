@@ -15,6 +15,7 @@
    [wagoe.core.utils.secret-keys :as secret-keys]
    [wagoe.core.utils.text :as text]
    [clojure.string :as str]
+   [wagoe.admin.core.display :as display]
    [wagoe.admin.schema :as admin-schema]
    [wagoe.core.utils.case-conversion :as case-conversion]))
 
@@ -838,15 +839,7 @@
      (apply-field-order [:email :name :role :active] [:role :email])
      ;=> [:role :email :name :active]"
   [fields field-order]
-  (if (seq field-order)
-    (let [field-set (set fields)
-          ;; Fields from field-order that exist in fields (in order)
-          ordered (filterv field-set field-order)
-          ;; Remaining fields not in field-order (preserve original order)
-          ordered-set (set ordered)
-          remaining (filterv #(not (ordered-set %)) fields)]
-      (into ordered remaining))
-    fields))
+  (display/apply-field-order fields field-order))
 
 (defn apply-field-order-to-config
   "Apply :field-order to :editable-fields and :detail-fields in entity config.

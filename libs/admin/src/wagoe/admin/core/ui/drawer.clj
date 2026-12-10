@@ -4,7 +4,8 @@
    Read-only, rendered by the same display roles as the list cells (ADR-040),
    so a relation is a name, an enum a badge, money formatted. Editing stays on
    the detail page; the drawer links there. Pure Hiccup."
-  (:require [wagoe.admin.core.ui.base :as base]
+  (:require [wagoe.admin.core.display :as display]
+            [wagoe.admin.core.ui.base :as base]
             [wagoe.admin.core.ui.cells :as cells]
             [wagoe.shared.ui.core.icons :as icons]
             [clojure.string :as str]))
@@ -17,15 +18,16 @@
   (str "/web/admin/" (name entity-name) "/" id))
 
 (defn fields
-  "The fields the drawer lists: the detail fields (else the field order, else
-   every field), without the hidden ones, the primary key and the title,
+  "The fields the drawer lists: the detail fields (else every field) in the
+   field order, without the hidden ones, the primary key and the title,
    which is the heading."
   [entity-config]
   (let [hidden (set (:hide-fields entity-config))
         skip   (conj hidden (:primary-key entity-config :id) (:title-field entity-config))]
-    (->> (or (seq (:detail-fields entity-config))
-             (seq (:field-order entity-config))
-             (sort (keys (:fields entity-config))))
+    (->> (display/apply-field-order
+          (or (seq (:detail-fields entity-config))
+              (sort (keys (:fields entity-config))))
+          (:field-order entity-config))
          (filter #(contains? (:fields entity-config) %))
          (remove skip)
          distinct)))

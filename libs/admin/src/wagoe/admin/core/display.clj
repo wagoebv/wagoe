@@ -78,12 +78,24 @@
 
 (def ^:private title-candidates [:name :title :label :email :slug :number])
 
+(defn apply-field-order
+  "`fields` with those `field-order` names first, in that order, and the rest
+   after them in their own order."
+  [fields field-order]
+  (if (seq field-order)
+    (let [present (set fields)
+          ordered (filterv present field-order)]
+      (into ordered (remove (set ordered)) fields))
+    fields))
+
 (defn- field-order
-  "The entity's fields in the order its config gives them."
+  "The entity's fields in the order its config gives them; fields
+   `:field-order` leaves out keep their place after the ones it names."
   [entity-config]
-  (or (seq (:field-order entity-config))
-      (seq (:detail-fields entity-config))
-      (sort (keys (:fields entity-config)))))
+  (apply-field-order
+   (or (seq (:detail-fields entity-config))
+       (sort (keys (:fields entity-config))))
+   (:field-order entity-config)))
 
 (defn title-field
   "What a record of this entity is called: the explicit `:title-field`, else
