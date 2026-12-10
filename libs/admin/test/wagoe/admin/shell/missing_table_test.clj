@@ -4,7 +4,9 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is use-fixtures]]
             [clojure.tools.logging.test :as log-test]
+            [wagoe.admin.ports :as admin-ports]
             [wagoe.admin.shell.http.handlers.detail :as detail]
+            [wagoe.admin.shell.http.support :as support]
             [wagoe.admin.shell.http.handlers.list :as list]
             [wagoe.admin.shell.schema-repository :as schema-repo]
             [wagoe.admin.shell.service :as service]
@@ -76,3 +78,17 @@
   (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Table not found: tenants"
                         ((handler list/entity-list-handler) (request "tenants")))
       "its own page still reports the error"))
+
+(deftest ^:unit a-driver-failure-is-named-by-its-class-not-its-message
+  ;; BOU-1168: the schema-fetch message is constant, so the cause's class names it
+  (let [provider #_{:clj-kondo/ignore [:missing-protocol-method]}
+        (reify admin-ports/ISchemaProvider
+          (list-available-entities [_] [:mt-driver-failure])
+          (get-entity-config [_ _]
+            (throw (ex-info "Failed to fetch table metadata" {:type :schema-fetch-error}
+                            (java.sql.SQLException. "value 'secret-123' is wrong")))))]
+    (log-test/with-log
+      (is (= [] (:entities (support/entity-configs provider))))
+      (let [line (str (:message (first (filter #(= :error (:level %)) (log-test/the-log)))))]
+        (is (str/includes? line "java.sql.SQLException") line)
+        (is (not (str/includes? line "secret-123")) line)))))
