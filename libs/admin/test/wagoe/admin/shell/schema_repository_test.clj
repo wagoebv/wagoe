@@ -10,6 +10,7 @@
             [wagoe.admin.shell.schema-repository :as schema-repo]
             [wagoe.platform.shell.adapters.database.factory :as db-factory]
             [wagoe.platform.database :as db]
+            [wagoe.platform.ports.database :as db-protocols]
             [clojure.test :refer [deftest is testing use-fixtures]]))
 
 ^{:kaocha.testable/meta {:integration true :admin true}}
@@ -576,6 +577,18 @@
            clojure.lang.ExceptionInfo
            #"Invalid entity discovery mode"
            (ports/list-available-entities repo))))))
+
+(deftest ^:unit ^:security a-driver-message-stays-on-the-cause
+  ;; BOU-1168: a typed ex-info's message reaches the HTTP error log
+  (let [driver  (java.sql.SQLException. "relation \"secret_value\" does not exist")
+        adapter #_{:clj-kondo/ignore [:missing-protocol-method]}
+        (reify db-protocols/DBAdapter
+          (get-table-info [_ _ _] (throw driver)))
+        repo    (schema-repo/create-schema-repository {:adapter adapter :datasource nil} {:entities {}})
+        e       (try (ports/fetch-table-metadata repo :orders) (catch clojure.lang.ExceptionInfo e e))]
+    (is (= "Failed to fetch table metadata" (ex-message e)))
+    (is (= {:type :schema-fetch-error :table-name :orders} (ex-data e)))
+    (is (identical? driver (ex-cause e)))))
 
 (def ^:private tabs [{:label "Rights" :href "/web/users/{id}/rights"}])
 
