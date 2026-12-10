@@ -6,8 +6,15 @@
 (deftest ^:unit every-module-has-read-and-write
   (let [{:keys [permissions]} (sut/build-registry {:wagoe/orders nil :wagoe/user {}})]
     (is (= #{:orders/read :orders/write :user/read :user/write} (set (keys permissions))))
-    (is (= {:label "Read orders" :source :derived :module :wagoe/orders}
+    (is (= {:label "Read orders" :source :derived :module :wagoe/orders
+            :label-key :platform.authz/read :label-params {:noun "orders"}}
            (:orders/read permissions)))))
+
+(deftest ^:unit a-permission-shows-its-i18n-entry-or-its-label
+  (is (= [:t :platform.authz/read {:noun "orders"}]
+         (sut/permission-label {:label "Read orders" :label-key :platform.authz/read :label-params {:noun "orders"}})))
+  (is (= [:t :orders/refund {}] (sut/permission-label {:label "Refund" :label-key :orders/refund})))
+  (is (= "Refund" (sut/permission-label {:label "Refund"})) "a plain label still works"))
 
 (deftest ^:unit declared-permissions-roles-and-scopes-join-the-registry
   (let [registry (sut/build-registry

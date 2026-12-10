@@ -44,6 +44,7 @@
             [wagoe.tools.check-roadmap :as check-roadmap]
             [wagoe.tools.check-tests :as check-tests]
             [wagoe.tools.docs-lint :as docs-lint]
+            [wagoe.tools.i18n :as i18n]
             [wagoe.tools.doctor :as doctor]
             [wagoe.tools.dev :as dev]
             [wagoe.tools.test-all :as test-all]
@@ -381,6 +382,19 @@
     (is (empty? (check-tests/scan-content-structural
                  "test.clj"
                  "(deftest thing-test\n  ;; was (is true)\n  (is (= 2 (+ 1 1))))\n")))))
+
+;; =============================================================================
+;; check:permission-labels
+;; =============================================================================
+
+(deftest ^:unit permission-labels-gate-fires-test
+  (testing "it reads the module wirings, the workflow's among them"
+    (is (some #(str/ends-with? (str %) "workflow/shell/module_wiring.clj")
+              (i18n/permission-label-files))))
+  (testing "a permission with a plain label only is a finding"
+    (is (= [[:x/read "no :label-key"]]
+           (i18n/unlabelled-permissions "{:authorization {:permissions {:x/read {:label \"X\"}}}}"
+                                        {:en {} :nl {}})))))
 
 ;; =============================================================================
 ;; docs:lint
@@ -921,7 +935,7 @@
   #{:hygiene :deps :fcis :placeholder-tests :docs-lint
     :test-meta :test-tags :ports :poms :agents :doctor :linting :no-boundary
     :doc-counts :branch-protection :versions :changelog :isolation
-    :error-shape :jdk :roadmap :ports-diff :links :tests :css})
+    :error-shape :jdk :roadmap :ports-diff :links :tests :css :permission-labels})
 
 ;; =============================================================================
 ;; check:roadmap

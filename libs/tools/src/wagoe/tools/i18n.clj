@@ -9,6 +9,7 @@
 ;;   bb i18n:scan                 ; scan core/ui.clj and core/ui/*.clj for unexternalised string literals
 ;;   bb i18n:missing              ; report keys present in en.edn but missing from nl.edn
 ;;   bb i18n:unused               ; report catalogue keys not referenced in source
+;;   bb check:permission-labels   ; framework permissions name an i18n entry in every locale
 
 (ns wagoe.tools.i18n
   (:require [babashka.fs :as fs]
@@ -16,6 +17,7 @@
             [clojure.edn :as edn]
             [clojure.set :as set]
             [clojure.string :as str]
+            [edamame.core :as e]
             [wagoe.tools.parsing :as parsing]))
 
 ;; =============================================================================
@@ -221,6 +223,54 @@
       (println "OK: All catalogue keys are referenced in source."))))
 
 ;; =============================================================================
+;; permission-labels — a framework permission's label follows the UI language
+;; =============================================================================
+
+(defn unlabelled-permissions
+  "The permissions a module's `:authorization` declares in `src` without a
+   `:label-key` in every catalogue of `catalogues` ({locale entries}), each
+   [permission why]. Read as data, so a literal map is all it sees; derived
+   permissions get their key in code (BOU-1155)."
+  [src catalogues]
+  (let [forms (e/parse-string-all src {:all          true
+                                       :auto-resolve (fn [a] (if (= a :current) (symbol "this.ns") (symbol (str a))))
+                                       :readers      (fn [_tag] identity)
+                                       :features     #{:clj :bb}
+                                       :read-cond    :allow})]
+    (for [m (tree-seq coll? seq forms)
+          :when (and (map? m) (map? (get-in m [:authorization :permissions])))
+          [p {:keys [label-key]}] (get-in m [:authorization :permissions])
+          :let [why (if-not label-key
+                      "no :label-key"
+                      (some (fn [[locale entries]]
+                              (when-not (contains? entries label-key)
+                                (str label-key " is not in " (name locale) ".edn")))
+                            catalogues))]
+          :when why]
+      [p why])))
+
+(defn permission-label-files
+  "The libraries' module wiring files, where framework permissions are declared."
+  []
+  (fs/glob "libs" "*/src/**/module_wiring.clj"))
+
+(defn permission-labels
+  "Fail when a library's module wiring declares a permission whose label has
+   no i18n entry in every locale."
+  []
+  (let [catalogues {:en (load-locale :en) :nl (load-locale :nl)}
+        files      (permission-label-files)
+        problems   (for [f files [p why] (unlabelled-permissions (slurp (str f)) catalogues)]
+                     (str "  " f ": " p ": " why))]
+    (if (seq problems)
+      (do (println "Permissions without a label in every locale:")
+          (run! println problems)
+          (println "\nGive each a :label-key and add it to en.edn and nl.edn.")
+          (System/exit 1))
+      (println (format "OK: every permission in %d module wiring file(s) names an i18n entry."
+                       (count files))))))
+
+;; =============================================================================
 ;; Entry point
 ;; =============================================================================
 
@@ -231,5 +281,6 @@
       "scan"    (scan)
       "missing" (missing)
       "unused"  (unused)
+      "permission-labels" (permission-labels)
       (do (println "Usage: bb i18n <find|scan|missing|unused> [args]")
           (System/exit 1)))))

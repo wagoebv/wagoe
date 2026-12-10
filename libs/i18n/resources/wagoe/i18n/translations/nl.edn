@@ -465,6 +465,12 @@
  :user.permissions/nav-description "Elk recht dat de modules declareren, en wie het heeft."
  :user.permissions/description "Elk recht dat de ingeschakelde modules declareren, per module. Open er een om te zien wie het heeft."
  :user.permissions/column-permission "Recht"
+ ;; Permission labels (BOU-1155): what the rights pages show for a permission
+ :platform.authz/read     "{noun} lezen"
+ :platform.authz/write    "{noun} wijzigen"
+ :admin/permission-read   "{entity} lezen in de admin"
+ :admin/permission-write  "{entity} wijzigen in de admin"
+ :workflow/permission-read "Workflow-instanties en hun audit lezen"
  :user.permissions/column-label "Omschrijving"
  :user.permissions/column-roles "Rollen"
  :user.permissions/permission-page-title "Recht {name}"

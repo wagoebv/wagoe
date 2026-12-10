@@ -467,6 +467,12 @@
  :user.permissions/nav-description "Every permission the modules declare, and who holds it."
  :user.permissions/description "Every permission the enabled modules declare, by module. Open one to see who holds it."
  :user.permissions/column-permission "Permission"
+ ;; Permission labels (BOU-1155): what the rights pages show for a permission
+ :platform.authz/read     "Read {noun}"
+ :platform.authz/write    "Change {noun}"
+ :admin/permission-read   "Read {entity} in the admin"
+ :admin/permission-write  "Change {entity} in the admin"
+ :workflow/permission-read "Read workflow instances and their audit"
  :user.permissions/column-label "Label"
  :user.permissions/column-roles "Roles"
  :user.permissions/permission-page-title "Permission {name}"

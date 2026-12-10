@@ -117,6 +117,13 @@
     :scope :any
     :label "Ports / hexagonal"
     :cmd   ["bb" "check:ports"]}
+   ;; Permission descriptions were English in a Dutch admin: a label was a
+   ;; string the UI could not translate (BOU-1155). :monorepo because it reads
+   ;; libs/*; an app's own permissions may stay plain strings.
+   {:id    :permission-labels
+    :scope :monorepo
+    :label "Permissions labelled in every locale"
+    :cmd   ["bb" "check:permission-labels"]}
    {:id    :placeholder-tests
     :scope :any
     :label "Placeholder tests"

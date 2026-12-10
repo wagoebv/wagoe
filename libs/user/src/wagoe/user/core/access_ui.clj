@@ -2,7 +2,8 @@
   "The access overview (BOU-854): groups by modules, each cell the level a
    group holds there, with Everyone and the superusers first, as they reach
    furthest."
-  (:require [wagoe.shared.ui.core.components :as ui]
+  (:require [wagoe.platform.core.authorization :as authz]
+            [wagoe.shared.ui.core.components :as ui]
             [wagoe.shared.ui.core.table :as table-ui]
             [wagoe.user.core.group :as group]
             [wagoe.user.core.rights-ui :as rights-ui]))
@@ -57,7 +58,7 @@
          [:ul.access-permissions
           (for [p permissions]
             [:li [:a {:href (rights-ui/permission-path p)}
-                  (or (get-in registry [p :label]) (group/permission-str p))]])]])]]))
+                  (or (some-> (get registry p) authz/permission-label) (group/permission-str p))]])]])]]))
 
 (defn matrix
   "The matrix table, `overview` as `overview` gives it; what a filter swaps."

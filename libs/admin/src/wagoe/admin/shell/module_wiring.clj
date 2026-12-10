@@ -162,7 +162,10 @@
 (defn- entity-permissions
   "`admin.<entity>/read` and `admin.<entity>/write`."
   [entity]
-  (authorization/read-write-permissions (entity-ns entity) (str (name entity) " in the admin")))
+  (let [ns (entity-ns entity) n (name entity)]
+    (-> (authorization/read-write-permissions ns (str n " in the admin"))
+        (update (keyword ns "read") assoc :label-key :admin/permission-read :label-params {:entity n})
+        (update (keyword ns "write") assoc :label-key :admin/permission-write :label-params {:entity n}))))
 
 (defn- entity-roles
   "`admin.<entity>/viewer` and `admin.<entity>/editor`. Only the admin's code

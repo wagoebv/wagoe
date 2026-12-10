@@ -182,3 +182,13 @@
     ;; preceding-code is a prefix of a file, so it is normally unbalanced in
     ;; one direction only — but a caller should not have to guarantee that.
     (is (empty? (parsing/unclosed-forms ")))")))))
+
+(deftest ^:unit a-permission-label-needs-a-key-in-every-locale
+  (let [src        "(defn wiring [] {:authorization {:permissions {:a/read  {:label \"A\" :label-key :a/read-label}
+                                                                   :a/write {:label \"W\"}
+                                                                   :a/run   {:label \"R\" :label-key :a/run-label}}}})"
+        catalogues {:en {:a/read-label "A" :a/run-label "R"} :nl {:a/read-label "A"}}]
+    (is (= #{[:a/write "no :label-key"] [:a/run ":a/run-label is not in nl.edn"]}
+           (set (i18n/unlabelled-permissions src catalogues))))
+    (is (empty? (i18n/unlabelled-permissions "{:authorization {:roles {}}}" catalogues))
+        "a declaration without permissions has nothing to label")))

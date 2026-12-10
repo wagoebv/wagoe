@@ -41,6 +41,12 @@
     (is (= [["ai" [[:ai/read "Read ai" false]]]
             ["orders" [[:orders/read "Read orders" true] [:orders/write "Change orders" false]]]]
            (sut/permission-groups registry #{:orders/read})))
+    (testing "an i18n entry is shown over the English label"
+      (is (= [[:orders/read [:t :platform.authz/read {:noun "orders"}] false]]
+             (second (first (sut/permission-groups {:orders/read {:label "Read orders" :module :wagoe/orders
+                                                                  :label-key :platform.authz/read
+                                                                  :label-params {:noun "orders"}}}
+                                                   #{}))))))
     (testing "a held permission the registry lacks comes last"
       (is (= [nil [[:legacy/x nil true]]] (last (sut/permission-groups registry #{:legacy/x})))))))
 
