@@ -1655,6 +1655,23 @@
       (is (= ["ID" "Tenant" "Created At"] dts))
       (is (str/includes? (str aside) "record-summary-blank")))))
 
+(deftest ^:unit record-summary-keeps-read-only-fields-field-order-leaves-out-test
+  (testing "A read-only field :field-order does not name still follows the named ones"
+    (let [cfg   (-> sample-entity-config
+                    (assoc :readonly-fields #{:id :created-at :tenant-id :code} :field-order [:tenant-id])
+                    (assoc-in [:fields :tenant-id] {:type :uuid :label "Tenant"})
+                    (assoc-in [:fields :code] {:type :string :label "Code"}))
+          form  (ui/entity-form :users cfg {:id (java.util.UUID/randomUUID) :email "a@b.c" :name "A"
+                                            :created-at (java.time.Instant/now)}
+                                nil sample-permissions)
+          aside (->> (tree-seq coll? seq form)
+                     (filter #(and (vector? %) (= :aside (first %))))
+                     first)
+          dts   (->> (tree-seq coll? seq aside)
+                     (filter #(and (vector? %) (= :dt (first %))))
+                     (map second))]
+      (is (= ["ID" "Tenant" "Code" "Created At"] dts) "named first, then the rest, timestamps last"))))
+
 (deftest ^:unit entity-form-optional-groups-fold-test
   (testing "A group without required fields folds away unless it holds something"
     (let [cfg      sample-grouped-entity-config

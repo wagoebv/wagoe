@@ -458,7 +458,8 @@
   [entity-config record display & [links]]
   (let [pk       (:primary-key entity-config :id)
         hidden   (set (:hide-fields entity-config))
-        order    (or (seq (:field-order entity-config)) (sort (keys (:fields entity-config))))
+        order    (introspection/apply-field-order (sort (keys (:fields entity-config)))
+                                                  (:field-order entity-config))
         fields   (->> (cons pk (filter (set (:readonly-fields entity-config)) order))
                       (filter #(contains? (:fields entity-config) %))
                       (remove hidden)
