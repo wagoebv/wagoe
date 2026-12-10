@@ -24,10 +24,7 @@
   [entity-config]
   (let [hidden (set (:hide-fields entity-config))
         skip   (conj hidden (:primary-key entity-config :id) (:title-field entity-config))]
-    (->> (display/apply-field-order
-          (or (seq (:detail-fields entity-config))
-              (sort (keys (:fields entity-config))))
-          (:field-order entity-config))
+    (->> (display/field-order entity-config)
          (filter #(contains? (:fields entity-config) %))
          (remove skip)
          distinct)))

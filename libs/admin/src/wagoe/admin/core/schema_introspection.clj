@@ -820,24 +820,7 @@
 ;; =============================================================================
 
 (defn apply-field-order
-  "Apply preferred field ordering to a vector of fields.
-
-   Uses stable sorting: fields in :field-order come first (in that order),
-   remaining fields are appended in their original order.
-
-   Args:
-     fields: Vector of field keywords to reorder
-     field-order: Optional vector of preferred field order
-
-   Returns:
-     Reordered vector of field keywords
-
-   Example:
-     (apply-field-order [:c :a :b :d] [:a :b])
-     ;=> [:a :b :c :d]
-
-     (apply-field-order [:email :name :role :active] [:role :email])
-     ;=> [:role :email :name :active]"
+  "Kept for callers; see `display/apply-field-order`."
   [fields field-order]
   (display/apply-field-order fields field-order))
 

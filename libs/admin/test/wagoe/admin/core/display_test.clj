@@ -179,3 +179,12 @@
                                           :field-order [:name])
               {:derive-list-fields? true})]
     (is (= [:name :amount :code] (:list-fields cfg)) "fields it leaves out keep their place after")))
+
+(deftest ^:unit field-order-orders-the-title-fallback-within-the-detail-fields
+  (is (= :sku (display/title-field (entity {:id :uuid :code :string :sku :string}
+                                           :field-order [:sku])))
+      "without the order the sorted :code would win")
+  (is (= :code (display/title-field (entity {:id :uuid :code :string :sku :string}
+                                            :detail-fields [:id :code]
+                                            :field-order [:sku])))
+      "a :field-order name outside :detail-fields is not added"))

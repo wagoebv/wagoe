@@ -88,7 +88,7 @@
       (into ordered (remove (set ordered)) fields))
     fields))
 
-(defn- field-order
+(defn field-order
   "The entity's fields in the order its config gives them; fields
    `:field-order` leaves out keep their place after the ones it names."
   [entity-config]
