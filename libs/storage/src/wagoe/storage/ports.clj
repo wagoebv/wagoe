@@ -90,8 +90,9 @@
 
   (list-files [this prefix opts]
     "The files whose key starts with `prefix`, in key order, as
-    {:files [{:key :size :stored-at}] :next token}. A nil `prefix` lists what
-    this store writes: under its configured prefix, if it has one. `opts` is
+    {:files [{:key :size :stored-at}] :next token}. A nil `prefix` lists
+    under the store's configured prefix, or everything when it has none; a
+    file stored with a `:path` is under that path instead. `opts` is
     {:limit n :after token}, `:limit` 1000 at most and by default; pass `:next`
     back as `:after` for the next page, until it is nil."))
 

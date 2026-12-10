@@ -84,4 +84,8 @@
            ((juxt #(map :key (:files %)) :next) (ports/list-files a nil {:limit 5 :after "token-1"}))))
     (is (= #{(Storage$BlobListOption/pageSize 5) (Storage$BlobListOption/prefix "app/")
              (Storage$BlobListOption/pageToken "token-1")}
-           (set @asked)))))
+           (set @asked)))
+    (testing "the first page, a store prefix with its slash, no limit"
+      (ports/list-files (assoc a :prefix "app/") nil {})
+      (is (= #{(Storage$BlobListOption/pageSize 1000) (Storage$BlobListOption/prefix "app/")}
+             (set @asked))))))

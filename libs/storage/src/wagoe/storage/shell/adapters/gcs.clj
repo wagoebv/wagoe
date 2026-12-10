@@ -121,7 +121,7 @@
     {:files (mapv (fn [^Blob b]
                     {:key       (.getName b)
                      :size      (.getSize b)
-                     :stored-at (some-> (.getCreateTime b) long java.util.Date.)})
+                     :stored-at (when-let [t (.getCreateTime b)] (java.util.Date. (long t)))})
                   (.getValues page))
      :next  (.getNextPageToken page)}))
 

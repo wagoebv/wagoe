@@ -68,24 +68,29 @@ points at: one whose share rolled back, taking its upload record with it.
 ;    :next "..."}   ; nil on the last page
 ----
 
-A nil prefix lists what the store writes, under its configured `:prefix`.
-A cloud store pages with its own continuation token, so a sweep holds one page
-at a time:
+A nil prefix lists under the store's configured `:prefix`, or the whole bucket
+or root when it has none. A file stored with a `:path` lives under that path,
+not the prefix, so sweep the prefix your uploads use. A cloud store pages with
+its own continuation token, so a sweep holds one page at a time:
 
 [source,clojure]
 ----
 (defn sweep-orphans!
-  "Delete files no row points at, stored over a day ago: younger ones may
-   belong to an upload still committing."
-  [storage referenced?]
+  "Delete files under `prefix` that no row points at, stored over a day ago:
+   younger ones may belong to an upload still committing."
+  [storage prefix referenced?]
   (let [cutoff (- (System/currentTimeMillis) (* 24 60 60 1000))]
     (loop [after nil]
-      (let [{:keys [files next]} (ports/list-files storage nil {:after after})]
+      (let [{:keys [files next]} (ports/list-files storage prefix {:after after})]
         (doseq [{:keys [key stored-at]} files
                 :when (and (< (inst-ms stored-at) cutoff) (not (referenced? key)))]
           (ports/delete-file storage key))
         (when next (recur next))))))
 ----
+
+WARNING: A sweep deletes whatever `referenced?` does not know. Give it a prefix
+only this app writes to; on a bucket shared with other apps, a nil prefix
+reaches their files too.
 
 Check `(satisfies? ports/IFileListing storage)` at startup when the sweep must
 run: an adapter of your own may not list.

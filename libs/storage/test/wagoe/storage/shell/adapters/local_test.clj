@@ -473,6 +473,7 @@
         store!  #(:key (ports/store-file storage {:bytes (.getBytes ^String %) :content-type "text/plain"} %2))
         docs    (mapv #(store! % {:filename % :path "docs"}) ["a.txt" "bb.txt" "c.txt"])
         loose   (store! "loose" {:filename "loose.txt"})
+        tenant  (store! "theirs" {:filename "t.txt" :path ".tenants/42"})
         page    #(ports/list-files storage %1 %2)]
     (testing "a prefix, a page at a time, in key order"
       (let [one (page "docs/" {:limit 2})
@@ -485,8 +486,15 @@
       (let [{:keys [size stored-at]} (first (:files (page "docs/bb" {})))]
         (is (= 6 size))
         (is (inst? stored-at))))
+    (testing "a page that ends on the last file has no next"
+      (is (nil? (:next (page "docs/" {:limit 3})))))
+    (testing "a limit below one is one"
+      (is (= [1 true] ((juxt (comp count :files) (comp some? :next)) (page "docs/" {:limit 0})))))
     (testing "every file, without the store's own bookkeeping"
-      (is (= (sort (conj docs loose)) (map :key (:files (page nil {}))))))
+      (spit (doto (io/file test-dir ".spool" "abandoned") (-> .getParentFile .mkdirs)) "x")
+      (is (= (sort (conj docs loose tenant)) (map :key (:files (page nil {}))))))
+    (testing "a tenant's files, by their prefix"
+      (is (= [tenant] (map :key (:files (page ".tenants/42/" {}))))))
     (testing "an empty store"
       (is (= {:files [] :next nil}
              (ports/list-files (sut/create-local-storage {:base-path (str test-dir "/none")}) nil {}))))))
