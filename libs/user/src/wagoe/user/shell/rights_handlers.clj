@@ -3,6 +3,7 @@
    go through the group service, so they are checked and audited."
   (:require [clojure.string :as str]
             [clojure.tools.logging :as log]
+            [wagoe.i18n.shell.middleware :as i18n-middleware]
             [wagoe.platform.core.http.access :as access]
             [wagoe.platform.core.scope :as scope]
             [wagoe.platform.ports.authorization :as authz]
@@ -165,9 +166,10 @@
 
 (defn- in-language
   "`items` with :label in the request's language where it shows an i18n
-   entry, so search and sort match what is shown."
+   entry, so search and sort match what is shown. Translated as the page
+   renders: the user's own locale first."
   [items request]
-  (if-let [t (:i18n/t request)]
+  (if-let [t (or (i18n-middleware/resolve-t-fn request) (:i18n/t request))]
     (map (fn [{[tag k params] :shown-label :as item}]
            (cond-> item (= :t tag) (assoc :label (t k params))))
          items)

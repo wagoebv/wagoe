@@ -608,4 +608,10 @@
         t     (fn [k params] (str (:noun params) " lezen " k))]
     (is (= ["orders lezen :platform.authz/read" "Refund"]
            (map :label (#'rights-handlers/in-language items {:i18n/t t}))))
-    (is (= items (#'rights-handlers/in-language items {})) "no translator, nothing to change")))
+    (is (= items (#'rights-handlers/in-language items {})) "no translator, nothing to change")
+    (testing "translated as the page renders, from the catalogue and locale chain"
+      (is (= "orders lezen"
+             (:label (first (#'rights-handlers/in-language
+                             items {:i18n/catalogue      {:nl {:platform.authz/read "{noun} lezen"}}
+                                    :i18n/default-locale :nl
+                                    :i18n/t              t}))))))))
