@@ -346,7 +346,7 @@
 
 (defn- loggable-ex-data
   "ex-data without the keys this repo puts a cause's message or a provider's
-   raw response under, nor any throwable: a file system exception's message
+   raw response under, and without any throwable: a file system exception's message
    names a server path (BOU-1165). Only these keys; nested values stay."
   [ex-data]
   (into {} (remove (fn [[k v]] (or (#{:error :cause :original-error :body} k) (instance? Throwable v))))
