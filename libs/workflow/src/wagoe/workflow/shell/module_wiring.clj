@@ -159,7 +159,8 @@
     :routes [(ig/ref :wagoe/workflow-routes)]
     ;; Declared, not only derived: the API checks it as a group grant, so no
     ;; role handed to every user may hold it.
-    :authorization {:permissions {:workflow/read {:label "Read workflow instances and their audit"}}}}
+    :authorization {:permissions {:workflow/read {:label     "Read workflow instances and their audit"
+                                                  :label-key :workflow/permission-read}}}}
     ;; What the admin reads an entity's workflow state through and removes its
     ;; instances with (BOU-563); the admin's wiring refs it when workflow is on.
     (contains? (or enabled #{}) :wagoe/admin)

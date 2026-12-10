@@ -7,7 +7,7 @@
 (def ^:private registry
   {:orders/read  {:label "Read orders"}
    :orders/write {:label "Change orders"}
-   :crm/read     {:label "Read customers"}})
+   :crm/read     {:label "Read customers" :label-key :crm/read-label}})
 
 (def ^:private roles
   (rights-ui/role-index
@@ -45,6 +45,7 @@
     (is (contains? keys :user.access/level-editor))
     (is (contains? keys :user.access/scoped))
     (is (some #{"desk/clerk"} nodes) "a managed role by its name")
-    (is (some #{"Read customers"} nodes) "permissions by their registry label")
+    (is (contains? keys :crm/read-label) "a permission by its i18n entry")
+    (is (some #{"Change orders"} nodes) "or by its registry label")
     (is (some #(and (map? %) (= (rights-ui/permission-path :crm/read) (:href %))) nodes)
         "a permission opens who holds it")))

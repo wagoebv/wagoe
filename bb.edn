@@ -142,6 +142,8 @@
                  :task (i18n/-main "scan")}
   i18n:missing  {:doc "Report translation keys present in en.edn but missing from other locales"
                  :task (i18n/-main "missing")}
+  check:permission-labels {:doc "Fail on a framework permission without an i18n label in every locale (bb check:permission-labels)"
+                           :task (i18n/-main "permission-labels")}
   i18n:unused   {:doc "Report catalogue keys not referenced in any source file"
                  :task (i18n/-main "unused")}
   check:lint {:doc "clj-kondo, as `bb check` runs it (bb check:lint)"

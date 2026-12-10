@@ -601,3 +601,17 @@
                 (is (str/includes? b (str "href=\"/web/admin/groups/" group-core/everyone-id "\"")))
                 (is (str/includes? b "revoke-leave"))
                 (is (str/includes? b "revoke-still-held"))))))))))
+
+(deftest ^:unit the-permissions-list-searches-what-it-shows
+  (let [items [{:label "Read orders" :shown-label [:t :platform.authz/read {:noun "orders"}]}
+               {:label "Refund" :shown-label "Refund"}]
+        t     (fn [k params] (str (:noun params) " lezen " k))]
+    (is (= ["orders lezen :platform.authz/read" "Refund"]
+           (map :label (#'rights-handlers/in-language items {:i18n/t t}))))
+    (is (= items (#'rights-handlers/in-language items {})) "no translator, nothing to change")
+    (testing "translated as the page renders, from the catalogue and locale chain"
+      (is (= "orders lezen"
+             (:label (first (#'rights-handlers/in-language
+                             items {:i18n/catalogue      {:nl {:platform.authz/read "{noun} lezen"}}
+                                    :i18n/default-locale :nl
+                                    :i18n/t              t}))))))))

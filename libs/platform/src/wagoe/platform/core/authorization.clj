@@ -3,11 +3,15 @@
 
   A module contributes under `:authorization`:
 
-    {:permissions {:orders/refund {:label \"Refund orders\"}}
+    {:permissions {:orders/refund {:label \"Refund orders\" :label-key :orders/refund-permission}}
      :roles       {:orders/viewer {:description \"…\" :permissions #{:orders/read}}}
      :scopes      {:domain-id {:label \"Domain\" :entity :domains}}
      :scope-sources {:user/department {:label   \"The member's department\"
                                        :resolve (fn [user] #{7})}}}
+
+  A permission's `:label` is English, for what reads no catalogue;
+  `:label-key`, with `:label-params`, names the i18n entry the UI shows
+  instead, so it must be in the catalogue.
 
   `<module>/read` and `<module>/write` exist for every module without being
   declared, and so do the code roles `<module>/viewer` and `<module>/editor`
@@ -31,7 +35,10 @@
    taken from, and `:expand`, a fn from values to them and everything beneath."
   [:map {:closed true}
    [:permissions {:optional true}
-    [:map-of :keyword [:map [:label :string] [:source {:optional true} :keyword]]]]
+    [:map-of :keyword [:map [:label :string]
+                       [:label-key {:optional true} :qualified-keyword]
+                       [:label-params {:optional true} [:map-of :keyword any?]]
+                       [:source {:optional true} :keyword]]]]
    [:roles {:optional true}
     [:map-of :qualified-keyword [:map [:description {:optional true} :string]
                                  [:permissions [:set :keyword]]]]]
@@ -50,8 +57,16 @@
 (defn read-write-permissions
   "`<ns>/read` and `<ns>/write`, derived, labelled with `noun`."
   [ns noun]
-  {(keyword ns "read")  {:label (str "Read " noun) :source :derived}
-   (keyword ns "write") {:label (str "Change " noun) :source :derived}})
+  {(keyword ns "read")  {:label (str "Read " noun) :source :derived
+                         :label-key :platform.authz/read :label-params {:noun noun}}
+   (keyword ns "write") {:label (str "Change " noun) :source :derived
+                         :label-key :platform.authz/write :label-params {:noun noun}}})
+
+(defn permission-label
+  "A registry permission's label as Hiccup: its i18n marker when it has a
+   `:label-key`, else its `:label`."
+  [{:keys [label label-key label-params]}]
+  (if label-key [:t label-key (or label-params {})] label))
 
 (defn derived-roles
   "`<ns>/viewer` and `<ns>/editor`, over `<ns>/read` and `<ns>/write`."

@@ -435,7 +435,7 @@
                       (mapv (fn [[m ps]]
                               [m (->> ps
                                       (sort-by (comp str key))
-                                      (mapv (fn [[p {:keys [label]}]] [p label (contains? held p)])))])))
+                                      (mapv (fn [[p entry]] [p (authz/permission-label entry) (contains? held p)])))])))
         unknown  (sort-by str (remove #(contains? registry %) held))]
     (cond-> declared
       (seq unknown) (conj [nil (mapv (fn [p] [p nil true]) unknown)]))))
@@ -631,11 +631,11 @@
                                            (map group/permission-str roles))))
      :group-of     #(module-of (:permission %) (:module %))
      :signals      [:unheld :everyone]
-     :row          (fn [{:keys [permission label roles signals] :as item}]
+     :row          (fn [{:keys [permission shown-label roles signals] :as item}]
                      (list-row (permission-path permission) {:class "permission-row"} columns
                                [(list [:a {:href (permission-path permission)} (code permission)]
                                       (signal-badges signals item))
-                                label
+                                shown-label
                                 (interpose " " (for [r roles] [:a {:href (role-path r)} (code r)]))]))}))
 
 (defn permission-items
@@ -645,9 +645,9 @@
   (let [holders (reduce (fn [m {:keys [name permissions]}]
                           (reduce #(update %1 %2 (fnil conj []) name) m permissions))
                         {} (sort-by (comp group/permission-str :name) roles))]
-    (for [[p {:keys [label module]}] registry
+    (for [[p {:keys [label module] :as entry}] registry
           :let [rs (get holders p [])]]
-      {:permission p :label label :module module :roles rs
+      {:permission p :label label :shown-label (authz/permission-label entry) :module module :roles rs
        :signals    (hygiene/permission-signals rs assignments)})))
 
 (defn permissions-page
@@ -663,7 +663,7 @@
 
 (defn permission-page
   "One permission: the roles holding it, and the groups and users holding those."
-  [permission {:keys [label module]} roles holders opts]
+  [permission {:keys [label module] :as entry} roles holders opts]
   (let [p (group/permission-str permission)]
     (page
      [:t :user.permissions/permission-page-title {:name p}]
@@ -672,7 +672,7 @@
               [:a.button.secondary {:href (str grant-bulk-path "?" (table-ui/encode-query-params {"permission" p}))}
                [:t :user.grant/open-bulk]])
       (when (or label module)
-        [:p label (when module (list " · " [:t :user.roles/from-module {:module (name module)}]))])
+        [:p (authz/permission-label entry) (when module (list " · " [:t :user.roles/from-module {:module (name module)}]))])
       (section [:t :user.permissions/roles-heading]
                (if (seq roles)
                  (table [[:t :user.groups/field-role] [:t :user.roles/column-source]]
@@ -803,7 +803,8 @@
    by module. :level is the highest code role level whose permissions, over
    every code role of that level in the module, `held` covers: a module with
    a viewer role per entity reads as viewer only when all of them are held.
-   :permissions is [{:permission :label :held?}] (BOU-1000). `roles` as
+   :permissions is [{:permission :label :held?}] (BOU-1000), :label as
+   `authz/permission-label` gives it. `roles` as
    `role-index` gives them."
   [registry roles held]
   (let [levels (reduce (fn [m [n r]]
@@ -818,8 +819,8 @@
        :held        (count (filter (comp held key) ps))
        :total       (count ps)
        :level       (some #(when (covers %) %) levels-high-first)
-       :permissions (for [[p {:keys [label]}] ps]
-                      {:permission p :label label :held? (contains? held p)})})))
+       :permissions (for [[p entry] ps]
+                      {:permission p :label (authz/permission-label entry) :held? (contains? held p)})})))
 
 (defn usable-grants
   "`grants` the user can use: one whose scope takes a value from a user
