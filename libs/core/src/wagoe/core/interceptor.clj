@@ -42,11 +42,12 @@
         ;; For non-domain throwables, wrap with interceptor metadata. Typed:
         ;; a JDBC or NPE failure is the framework's 500, not an app's ex-info
         ;; missing its :type, which is what the dev diagnostic is for (BOU-586).
+        ;; The cause's class, not its message: a file system's names the path.
         (throw (ex-info (str "Error in interceptor: " interceptor-name)
                         {:type :internal-error
                          :interceptor interceptor-name
                          :context-keys (keys ctx)
-                         :original-exception (.getMessage t)}
+                         :original-exception (.getName (class t))}
                         t))))))
 
 (defn run-enter-phase
