@@ -12,7 +12,6 @@
   (:require [cheshire.core :as json]
             [clojure.string :as str]
             [honey.sql :as sql]
-            [malli.core :as m]
             [wagoe.search.core.query :as qry]
             [wagoe.search.schema :as schema]))
 
@@ -83,9 +82,8 @@
   [prefix]
   ;; ::regconfig: the language is a text column, and to_tsvector takes a
   ;; regconfig; PostgreSQL refused the call (BOU-652).
-  (str/join " || " (for [w ["a" "b" "c" "d"]]
-                      (str "setweight(to_tsvector(" prefix "language::regconfig, coalesce(" prefix "weight_" w ",'')), '"
-                           (str/upper-case w) "')"))))
+  (str/join " || " (for [[col w] [["a" "A"] ["b" "B"] ["c" "C"] ["d" "D"]]]
+                      (str "setweight(to_tsvector(" prefix "language::regconfig, coalesce(" prefix "weight_" col ",'')), '" w "')"))))
 
 (def default-highlight-marks
   "What ts_headline puts around a match unless the index says otherwise."
@@ -95,7 +93,8 @@
   "ts_headline's options, bound rather than spliced: the marks come from config.
    A quote or comma in a mark would change the other options, so it is refused."
   [[start stop :as marks]]
-  (when-not (m/validate [:tuple schema/HighlightMark schema/HighlightMark] marks)
+  (when-not (and (= 2 (count marks))
+                 (every? #(and (string? %) (re-matches schema/highlight-mark-pattern %)) marks))
     (throw (ex-info "Highlight marks must be two strings of 1 to 16 characters, without \" or ,"
                     {:type :configuration-error :highlight-marks marks})))
   (str "MaxWords=20,MinWords=5,StartSel=\"" start "\",StopSel=\"" stop "\""))

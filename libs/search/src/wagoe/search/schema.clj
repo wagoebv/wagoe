@@ -19,9 +19,11 @@
    [:name keyword?]
    [:weight {:optional true} FieldWeight]])
 
-(def HighlightMark
-  "One highlight mark: ts_headline reads it inside double quotes."
-  [:re #"^[^\",]{1,16}$"])
+(def highlight-mark-pattern
+  "One highlight mark: ts_headline reads it inside double quotes, in a comma list."
+  #"^[^\",]{1,16}$")
+
+(def HighlightMark [:re highlight-mark-pattern])
 
 (def SearchOptions
   "Optional search behaviour settings."
