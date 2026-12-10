@@ -126,3 +126,20 @@
 
 (deftest ^:integration ^:security a-url-carrying-credentials-is-refused
   (is (= :invalid-url (get-in (fetch/get-url "http://user:pw@example.com/") [:error :type]))))
+
+(deftest ^:integration a-name-that-does-not-resolve-is-an-answer-not-a-throw
+  (is (= :unresolvable (get-in (fetch/get-url "http://nope.test/"
+                                              {:resolve (fn [h] (throw (java.net.UnknownHostException. h)))})
+                               [:error :type]))))
+
+(deftest ^:integration ^:security each-hop-connects-to-its-own-checked-addresses
+  (let [a    (InetAddress/getByName "203.0.113.5")
+        b    (InetAddress/getByName "203.0.113.6")
+        seen (atom [])]
+    (with-redefs [http/get-once! (fn [_ _ addresses url & _]
+                                   (swap! seen conj addresses)
+                                   (if (.contains ^String url "one.test")
+                                     {:status 302 :location "http://two.test/"}
+                                     {:status 200 :body ""}))]
+      (fetch/get-url "http://one.test/" {:resolve {"one.test" [a] "two.test" [b]}}))
+    (is (= [[a] [b]] @seen))))

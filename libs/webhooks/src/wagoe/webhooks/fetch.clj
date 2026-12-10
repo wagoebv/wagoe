@@ -34,10 +34,13 @@
 
 (defn- within
   "`resolve` bounded by `ms`: a name server that answers slowly is the user's
-   to choose. Throws ex-info ::slow-dns when it runs out."
+   to choose. Throws ex-info ::slow-dns when it runs out; the lookup's thread
+   runs on until the OS resolver gives up."
   [resolve ms]
   (fn [host]
-    (let [answer (deref (future (resolve host)) ms ::timeout)]
+    (let [answer (try (deref (future (resolve host)) ms ::timeout)
+                      ;; The lookup's own failure, so check-host sees UnknownHostException
+                      (catch java.util.concurrent.ExecutionException e (throw (.getCause e))))]
       (if (= ::timeout answer)
         (throw (ex-info "DNS lookup ran out of time" {:type ::slow-dns}))
         answer))))
@@ -64,18 +67,17 @@
         sockets (http/sockets ssl-context)
         config  (http/request-config connect-timeout-ms timeout-ms)
         allowed {:allowed-hosts (set (map text/lower-case allowed-hosts))}
-        start   (System/nanoTime)
-        first-origin (atom nil)]
-    (loop [url (str url) hops 0]
+        start   (System/nanoTime)]
+    (loop [url (str url) hops 0 first-origin nil]
       (if-let [problem (delivery/url-problem url {:require-https? false})]
         {:error {:type :invalid-url :message problem}}
-        (let [_       (compare-and-set! first-origin nil (origin url))
+        (let [first-origin (or first-origin (origin url))
               check   (try (ssrf/check-host url allowed (within (or resolve ssrf/system-resolve)
                                                                 (max 1 (- timeout-ms (elapsed-ms start)))))
                            (catch clojure.lang.ExceptionInfo _
                              {:problem {:type :no-response :message "No answer within the deadline"}}))
               left    (- timeout-ms (elapsed-ms start))
-              out     (if (= @first-origin (origin url))
+              out     (if (= first-origin (origin url))
                         headers
                         (into {} (remove #(credential-headers (text/lower-case (key %)))) headers))
               resp    (cond
@@ -90,6 +92,6 @@
             (:error resp)    resp
             (and (<= 300 status 399) location)
             (if (< hops max-redirects)
-              (recur (redirect-target url location) (inc hops))
+              (recur (redirect-target url location) (inc hops) first-origin)
               {:error {:type :too-many-redirects :message (str "More than " max-redirects " redirects")}})
             :else            (-> resp (dissoc :location) (assoc :url url))))))))
