@@ -328,4 +328,13 @@
                                       :set {:notifications_email nil :notifications_push nil
                                             :notifications_sms nil}})
         (sut/notifications-off-not-null! ctx)
-        (is (= off (flags)) "the migration turns an old NULL into false")))))
+        (is (= off (flags)) "the migration turns an old NULL into false")
+        (let [v (ports/create-user repo {:email "v@example.com" :name "V" :role :user :active true
+                                         :password-hash "x" :notifications-email true :notifications-sms nil})]
+          (db-core/execute-update! ctx {:update :users :where [:= :id (str (:id v))]
+                                        :set {:notifications_push nil}})
+          (sut/notifications-off-not-null! ctx)
+          (is (= {:notifications-email true :notifications-push false :notifications-sms false}
+                 (select-keys (ports/find-user-by-id repo (:id v))
+                              [:notifications-email :notifications-push :notifications-sms]))
+              "an explicit nil is false, a true flag stays true"))))))
