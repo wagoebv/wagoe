@@ -48,7 +48,8 @@ image::admin/reference-drawer.png[The record drawer beside the users list: field
 === Record
 
 The full record page: tabs that modules contribute, field groups, required
-markers, the id and timestamps aside, and the sticky save bar with its keys.
+markers, the id and timestamps aside, and the sticky save bar with its keys. An
+optional group with nothing in it folds to one line.
 Has-many relations as editable tables will extend it.
 
 image::admin/reference-record.png[A user's record page: Details, Sessions and Rights tabs, field groups and the save bar]
@@ -91,10 +92,3 @@ These already hold; libs/admin/AGENTS.md has the detail.
 | `Ctrl+B` | Toggle the sidebar
 | `g h`, `g u` | Go home, go to Users
 |===
-
-== Known departures
-
-* **Empty optional groups take room.** On the record page the folded
-  Preferences, Notifications and Other groups take about 350px for three
-  headings with nothing under them. A folded group should be one line
-  instead.
