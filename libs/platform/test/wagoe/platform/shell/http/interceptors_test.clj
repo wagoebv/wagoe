@@ -432,11 +432,11 @@
                         (= "cid-704" (get-in % [:data :correlation-id])))
                   entries))))))
 
-(deftest ^:unit a-path-in-an-exception-message-is-not-logged
-  (let [entries (error-log-entries (java.nio.file.NoSuchFileException. "/srv/secret/uploads/a.txt"))]
-    (is (seq entries))
+(deftest ^:unit ^:security a-path-in-an-exception-message-is-not-logged
+  (let [entries (error-log-entries (java.nio.file.NoSuchFileException. "/srv/secret/uploads/a.txt"))
+        failed  (first (filter #(= "HTTP request failed" (:event %)) entries))]
     (is (not-any? #(str/includes? (pr-str %) "/srv/secret") entries))
-    (is (some #(str/includes? (pr-str %) "java.nio.file.NoSuchFileException") entries)))
+    (is (= "java.nio.file.NoSuchFileException" (get-in failed [:data :error-class])) "the cause, not its wrapper"))
   (testing "a typed ex-info keeps its message"
     (is (some #(= "nope" (get-in % [:data :error]))
               (error-log-entries (ex-info "nope" {:type :not-found}))))))

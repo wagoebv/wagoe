@@ -253,7 +253,7 @@
                              :method         (some-> (:request-method request) name)
                              :correlation-id cid
                              :exception      (some-> ^Throwable e class .getName)
-                             :message        (errors/loggable-message e)})
+                             :message        (errors/typed-message e)})
                  (server-error-response cid)))]
     (exception/create-exception-middleware
      (merge
