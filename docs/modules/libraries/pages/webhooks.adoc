@@ -93,11 +93,34 @@ sends nothing.
 
 * Targets that resolve to loopback, private, link-local, carrier-grade NAT or
   unique-local addresses are refused, when the subscription is created and
-  before every attempt. List a host in `:allowed-hosts` to reach it. The HTTP
-  client resolves the name again when it connects, so a name that changes
-  address between the two lookups is not caught.
+  before every attempt. List a host in `:allowed-hosts` to reach it. The
+  attempt connects to the addresses that check approved, so a name that
+  answers differently a second time is not looked up again.
 * Redirects are not followed: a 3xx is a failed attempt.
 * At most `:max-response-bytes` (2000) of a response is read and logged.
+
+== Fetching a URL a user gave
+
+`wagoe.webhooks.fetch/get-url` makes the same checks for a GET, such as for a
+link preview. It checks every redirect hop, so a redirect cannot reach a
+private address either. One deadline covers all hops, and it reads at most
+`:max-bytes` of the body.
+
+[source,clojure]
+----
+(require '[wagoe.webhooks.fetch :as fetch])
+
+(fetch/get-url "https://example.com/post" {:timeout-ms 3000 :max-bytes 65536})
+;=> {:status 200 :content-type "text/html; charset=utf-8" :body "<!doctype html>..."
+;    :url "https://example.com/post"}
+
+(fetch/get-url "http://169.254.169.254/latest/meta-data/")
+;=> {:error {:type :refused :message "Host 169.254.169.254 resolves to a private address ..."}}
+----
+
+An error's `:type` is `:invalid-url`, `:refused`, `:unresolvable`,
+`:too-many-redirects` or `:no-response`. The body is read as UTF-8. Escape it
+before you show any of it.
 
 == Admin
 

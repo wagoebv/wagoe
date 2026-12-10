@@ -13,7 +13,7 @@
            (javax.net.ssl SSLContext)
            (org.apache.http HttpResponse)
            (org.apache.http.client.config RequestConfig)
-           (org.apache.http.client.methods HttpPost)
+           (org.apache.http.client.methods HttpGet HttpPost)
            (org.apache.http.config Lookup RegistryBuilder)
            (org.apache.http.conn DnsResolver)
            (org.apache.http.conn.socket PlainConnectionSocketFactory)
@@ -90,21 +90,53 @@
         (finally
           (.cancel ^ScheduledFuture abort false))))))
 
+(defn sockets
+  "The http and https socket factories, `ssl-context` for the trust store (the
+   JVM default when nil). Build once: the default SSL factory loads the trust
+   store each time."
+  ^Lookup [^SSLContext ssl-context]
+  (-> (RegistryBuilder/create)
+      (.register "http" (PlainConnectionSocketFactory/getSocketFactory))
+      (.register "https" (if ssl-context
+                           (SSLConnectionSocketFactory. ssl-context)
+                           (SSLConnectionSocketFactory/getSocketFactory)))
+      (.build)))
+
+(defn request-config
+  "Connect timeout, and a socket timeout as a backstop should the deadline
+   thread be held up."
+  ^RequestConfig [connect-timeout-ms timeout-ms]
+  (-> (RequestConfig/custom)
+      (.setConnectTimeout (int connect-timeout-ms))
+      (.setSocketTimeout (int timeout-ms))
+      (.build)))
+
+(defn get-once!
+  "One GET of `url` with `headers`, connecting only to `addresses` (the system
+   resolver when empty), aborted after `timeout-ms`: `{:status :location
+   :content-type :body}`, the body at most `max-bytes`. Throws when no answer
+   comes. Redirects are not followed: the caller checks each target."
+  [sockets request-config addresses url headers timeout-ms max-bytes]
+  (let [req   (HttpGet. ^String url)
+        _     (doseq [[k v] headers] (.setHeader req ^String k ^String v))
+        abort (.schedule ^ScheduledThreadPoolExecutor deadlines ^Runnable #(.abort req)
+                         (long timeout-ms) TimeUnit/MILLISECONDS)]
+    (try
+      (with-open [c (client sockets request-config addresses)]
+        (let [resp   (.execute c req)
+              header #(some-> (.getFirstHeader resp ^String %) .getValue)]
+          {:status       (.getStatusCode (.getStatusLine resp))
+           :location     (header "Location")
+           :content-type (header "Content-Type")
+           :body         (read-prefix resp max-bytes)}))
+      (finally
+        (.cancel ^ScheduledFuture abort false)))))
+
 (defn create-transport
   "Settings as `service/defaults` gives them, plus an optional `:ssl-context`
    for the trust store (the JVM default otherwise)."
-  [{:keys [^SSLContext ssl-context timeout-ms connect-timeout-ms max-response-bytes]}]
-  ;; Built once: the default SSL factory loads the trust store each time.
-  (->HttpTransport (-> (RegistryBuilder/create)
-                       (.register "http" (PlainConnectionSocketFactory/getSocketFactory))
-                       (.register "https" (if ssl-context
-                                            (SSLConnectionSocketFactory. ssl-context)
-                                            (SSLConnectionSocketFactory/getSocketFactory)))
-                       (.build))
-                   (-> (RequestConfig/custom)
-                       (.setConnectTimeout (int connect-timeout-ms))
-                       ;; Backstop should the deadline thread be held up.
-                       (.setSocketTimeout (int timeout-ms))
-                       (.build))
+  [{:keys [ssl-context timeout-ms connect-timeout-ms max-response-bytes]}]
+  (->HttpTransport (sockets ssl-context)
+                   (request-config connect-timeout-ms timeout-ms)
                    timeout-ms
                    max-response-bytes))
