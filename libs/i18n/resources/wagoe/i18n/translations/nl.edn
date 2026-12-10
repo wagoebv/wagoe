@@ -820,6 +820,7 @@
  :admin/file-remove                "Opgeslagen bestand verwijderen"
  :admin/file-size                  "{n} bytes"
  :admin/link-remove                "Verwijderen"
+ :admin/enum-not-an-option         "Geen geldige keuze"
  :admin/links-unknown              "Geen record dat hieraan gekoppeld kan worden"
  :admin/combobox-no-matches        "Geen resultaten"
  :admin/page-edit-title            "{label} bewerken"

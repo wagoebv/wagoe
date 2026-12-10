@@ -282,6 +282,22 @@
     (is (= "INV-999" (:number (ports/get-entity (:svc @sys) :ov-invoices (:id record))))
         "saved before going back")))
 
+(deftest ^:contract the-form-refuses-an-enum-value-outside-its-options
+  (reset-data! 1)
+  (let [record (first (page {}))
+        resp   ((crud/update-entity-handler (:svc @sys) (:sp @sys) config)
+                {:request-method :put
+                 :uri            (str "/web/admin/ov-invoices/" (:id record))
+                 :headers        {"hx-request" "true"}
+                 :user           admin
+                 :session        {:user admin}
+                 :path-params    {:entity "ov-invoices" :id (str (:id record))}
+                 :form-params    {"status" "bogus"}})]
+    (is (= 422 (:status resp)))
+    (is (str/includes? (:body resp) "status-error"))
+    (is (= (:status record) (:status (ports/get-entity (:svc @sys) :ov-invoices (:id record))))
+        "nothing saved")))
+
 (defn- validate-field [form-params]
   ((crud/validate-field-handler (:svc @sys) (:sp @sys) config)
    {:request-method :post

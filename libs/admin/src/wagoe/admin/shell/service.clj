@@ -1625,6 +1625,18 @@
                       (assoc errs field-name ["Field is required"])
                       errs))
                   {}
+                  fields)
+          errors (reduce-kv
+                  (fn [errs field-name {:keys [type options]}]
+                    (let [v (get data field-name)
+                          as-str #(if (keyword? %) (name %) (str %))]
+                      ;; The form offers only the options; a crafted post or
+                      ;; the JSON API could store any string (BOU-1152).
+                      (if (and (= :enum type) (seq options) (some? v) (not= "" v)
+                               (not (contains? (set (map (comp as-str first) options)) (as-str v))))
+                        (assoc errs field-name [[:t :admin/enum-not-an-option]])
+                        errs)))
+                  errors
                   fields)]
       (if (empty? errors)
         {:valid? true :data data}

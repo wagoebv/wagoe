@@ -822,6 +822,7 @@
  :admin/file-remove                "Remove the stored file"
  :admin/file-size                  "{n} bytes"
  :admin/link-remove                "Remove"
+ :admin/enum-not-an-option         "Not one of the choices"
  :admin/links-unknown              "Not a record this can link"
  :admin/combobox-no-matches        "No matches"
  :admin/page-edit-title            "Edit {label}"

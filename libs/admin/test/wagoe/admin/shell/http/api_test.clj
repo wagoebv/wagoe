@@ -437,7 +437,7 @@
   (doseq [[field good echoed bad] [[:balance "12.50" 12.5 "abc"]
                                    [:birthday "2024-02-29" "2024-02-29" "2024-02-31"]
                                    [:appointmentAt "2026-01-02T03:04:05Z" "2026-01-02T03:04:05Z" "nope"]
-                                   [:tier "gold" "gold" nil]]]
+                                   [:tier "gold" "gold" "platinum"]]]
     (testing (name field)
       (let [{:keys [status body]} (call admin :post "/admin/api-customers"
                                         :body {:name "T" :email (str (random-uuid) "@example.com") field good})]
@@ -493,7 +493,11 @@
       (is (= 200 (:status (call admin :patch (str "/admin/api-customers/" id) :body {:nickname nil}))))
       (is (nil? (:nickname (customer id)))))
     (testing "a field that is not one"
-      (is (= 422 (:status (call admin :patch (str "/admin/api-customers/" id) :body {:shoeSize 44})))))))
+      (is (= 422 (:status (call admin :patch (str "/admin/api-customers/" id) :body {:shoeSize 44})))))
+    (testing "an enum value outside its options"
+      (let [{:keys [status body]} (call admin :patch (str "/admin/api-customers/" id) :body {:tier "platinum"})]
+        (is (= 422 status))
+        (is (= ["Not one of the choices"] (get-in body [:error :details :errors :tier])))))))
 
 (deftest ^:integration many-to-many-links-are-read-back
   (let [t1 (tag! "red")
