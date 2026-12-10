@@ -14,7 +14,7 @@ Includes file validation, image processing, and signed URL generation.
 | Pure: file validation (size, type, extension), filename sanitization
 
 | `wagoe.storage.ports`
-| Protocols: `IFileStorage`, `IStreamingFileStorage`, `IStorageService`, `ISignedFiles`, `ISignedFileStreams`, `IUploadIndex`, `IUploadPages`, `IExportJobStore`, `IImageProcessor`
+| Protocols: `IFileStorage`, `IStreamingFileStorage`, `IFileListing`, `IStorageService`, `ISignedFiles`, `ISignedFileStreams`, `IUploadIndex`, `IUploadPages`, `IExportJobStore`, `IImageProcessor`
 
 | `wagoe.storage.schema`
 | Malli schemas: `FileData`, `FileMetadata`, `StorageResult`
@@ -54,6 +54,41 @@ Includes file validation, image processing, and signed URL generation.
 (ports/delete-file storage "ab/1234-uuid-hash.txt")
 (ports/generate-signed-url storage key 3600)  ; local signs only with :signing-secret
 ----
+
+== Listing stored files
+
+`IFileListing`, which the local, S3 and GCS adapters implement, lists stored
+files a page at a time, in key order. It is how an app finds a file nothing
+points at: one whose share rolled back, taking its upload record with it.
+
+[source,clojure]
+----
+(ports/list-files storage "docs/" {:limit 500})
+;=> {:files [{:key "docs/1765-ab12.txt" :size 7 :stored-at #inst "..."}]
+;    :next "..."}   ; nil on the last page
+----
+
+A nil prefix lists what the store writes, under its configured `:prefix`.
+A cloud store pages with its own continuation token, so a sweep holds one page
+at a time:
+
+[source,clojure]
+----
+(defn sweep-orphans!
+  "Delete files no row points at, stored over a day ago: younger ones may
+   belong to an upload still committing."
+  [storage referenced?]
+  (let [cutoff (- (System/currentTimeMillis) (* 24 60 60 1000))]
+    (loop [after nil]
+      (let [{:keys [files next]} (ports/list-files storage nil {:after after})]
+        (doseq [{:keys [key stored-at]} files
+                :when (and (< (inst-ms stored-at) cutoff) (not (referenced? key)))]
+          (ports/delete-file storage key))
+        (when next (recur next))))))
+----
+
+Check `(satisfies? ports/IFileListing storage)` at startup when the sweep must
+run: an adapter of your own may not list.
 
 == The service, from an app
 

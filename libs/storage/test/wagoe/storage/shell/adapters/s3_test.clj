@@ -233,3 +233,29 @@
      (swap! *stored-keys* conj (:key result))
      (is (= 8 (:size result)))
      (is (= "streamed" (String. ^bytes (:bytes (ports/retrieve-file *storage* (:key result)))))))))
+
+(deftest ^:integration s3-list-files-pages-through-the-bucket
+  (when-s3
+   (let [dir    (str "list-" (random-uuid))
+         store! #(let [k (:key (ports/store-file *storage* {:bytes (.getBytes ^String %) :content-type "text/plain"} %2))]
+                   (swap! *stored-keys* conj k)
+                   k)
+         names  ["a.txt" "bb.txt" "c.txt"]
+         sizes  (zipmap (mapv #(store! % {:filename % :path dir}) names) (map count names))
+         docs   (sort (keys sizes))
+         mine   (store! "mine" {:filename "mine.txt"})]
+     (testing "a prefix, a page at a time, in key order"
+       (let [one (ports/list-files *storage* (str dir "/") {:limit 2})
+             two (ports/list-files *storage* (str dir "/") {:limit 2 :after (:next one)})]
+         (is (= (take 2 docs) (map :key (:files one))))
+         (is (some? (:next one)))
+         (is (= [(last docs)] (map :key (:files two))))
+         (is (nil? (:next two)))))
+     (testing "each file's size and stored time"
+       (let [files (:files (ports/list-files *storage* (str dir "/") {}))]
+         (is (= sizes (zipmap (map :key files) (map :size files))))
+         (is (every? (comp inst? :stored-at) files))))
+     (testing "no prefix lists under the store's own"
+       (let [ks (set (map :key (:files (ports/list-files *storage* nil {}))))]
+         (is (contains? ks mine))
+         (is (not-any? #(contains? ks %) docs)))))))

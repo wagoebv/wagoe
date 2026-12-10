@@ -5,7 +5,9 @@
   (:require [clojure.test :refer [deftest is testing]]
             [wagoe.storage.shell.adapters.gcs :as sut]
             [wagoe.storage.ports :as ports])
-  (:import [com.google.cloud.storage.contrib.nio.testing LocalStorageHelper]))
+  (:import [com.google.api.gax.paging Page]
+           [com.google.cloud.storage BlobInfo Storage Storage$BlobListOption Storage$BlobTargetOption]
+           [com.google.cloud.storage.contrib.nio.testing LocalStorageHelper]))
 
 (defn- fake-storage []
   (.getService (LocalStorageHelper/getOptions)))
@@ -50,3 +52,36 @@
                                 {:filename "e.zip" :path "data-exports"})]
     (is (= 8 (:size res)))
     (is (= "streamed" (String. ^bytes (:bytes (ports/retrieve-file a (:key res))))))))
+
+(deftest ^:integration gcs-list-files-lists-a-prefix
+  ;; LocalStorageHelper pages in hash order and sets no create time, so paging
+  ;; is checked below against a stub, and stored-at is left out here.
+  (let [a      (assoc (adapter) :prefix "app")
+        store! #(:key (ports/store-file a {:bytes (.getBytes ^String %) :content-type "text/plain"} %2))
+        names  ["a.txt" "bb.txt" "c.txt"]
+        sizes  (zipmap (mapv #(store! % {:filename % :path "docs"}) names) (map count names))
+        mine   (store! "mine" {:filename "mine.txt"})
+        {:keys [files next]} (ports/list-files a "docs/" {})]
+    (testing "each file under the prefix with its size"
+      (is (= sizes (zipmap (map :key files) (map :size files))))
+      (is (nil? next)))
+    (testing "no prefix lists under the store's own"
+      (is (= [mine] (map :key (:files (ports/list-files a nil {}))))))))
+
+(deftest ^:unit gcs-list-files-passes-the-page-token-through
+  (let [asked (atom nil)
+        fake  (fake-storage)
+        blob  (.create ^Storage fake (.build (BlobInfo/newBuilder "b" "app/x.txt")) (.getBytes "abc")
+                       (make-array Storage$BlobTargetOption 0))
+        store (reify Storage
+                (^Page list [_ ^String _bucket ^"[Lcom.google.cloud.storage.Storage$BlobListOption;" opts]
+                  (reset! asked (vec opts))
+                  (reify Page
+                    (getValues [_] [blob])
+                    (getNextPageToken [_] "token-2"))))
+        a     (sut/map->GCSFileStorage {:bucket "b" :prefix "app" :storage store})]
+    (is (= [["app/x.txt"] "token-2"]
+           ((juxt #(map :key (:files %)) :next) (ports/list-files a nil {:limit 5 :after "token-1"}))))
+    (is (= #{(Storage$BlobListOption/pageSize 5) (Storage$BlobListOption/prefix "app/")
+             (Storage$BlobListOption/pageToken "token-1")}
+           (set @asked)))))

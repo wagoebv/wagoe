@@ -11,7 +11,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str])
   (:import [com.google.cloud.storage
-            StorageOptions Storage BlobId BlobInfo Blob
+            StorageOptions Storage BlobId BlobInfo Blob Storage$BlobListOption
             Storage$BlobTargetOption Storage$BlobWriteOption Storage$BlobGetOption
             Storage$SignUrlOption Blob$BlobSourceOption]
            [com.google.auth.oauth2 GoogleCredentials]
@@ -107,6 +107,23 @@
                        :bucket bucket
                        :error (.getMessage e)}
                       e)))))
+
+(defn- list-blobs
+  "`list-files` as one page of `Storage.list`; `:next` is its page token.
+   A nil `list-prefix` lists under the store's `prefix`."
+  [^Storage storage bucket prefix list-prefix {:keys [limit after]}]
+  (let [under (or list-prefix (some-> prefix (str/replace #"/$" "") (str "/")))
+        opts  (cond-> [(Storage$BlobListOption/pageSize (validation/listed-page-size limit))]
+                under (conj (Storage$BlobListOption/prefix under))
+                after (conj (Storage$BlobListOption/pageToken after)))
+        page  (.list storage ^String bucket ^"[Lcom.google.cloud.storage.Storage$BlobListOption;"
+                     (into-array Storage$BlobListOption opts))]
+    {:files (mapv (fn [^Blob b]
+                    {:key       (.getName b)
+                     :size      (.getSize b)
+                     :stored-at (some-> (.getCreateTime b) long java.util.Date.)})
+                  (.getValues page))
+     :next  (.getNextPageToken page)}))
 
 (defrecord GCSFileStorage [bucket prefix public-read? storage logger]
   ports/IFileStorage
@@ -245,7 +262,12 @@
         (put-blob! this
                    (fn [^Storage storage ^BlobInfo blob-info]
                      (.createFrom storage blob-info path (make-array Storage$BlobWriteOption 0)))
-                   (Files/size path) content-type metadata)))))
+                   (Files/size path) content-type metadata))))
+
+  ports/IFileListing
+
+  (list-files [_ list-prefix opts]
+    (list-blobs storage bucket prefix list-prefix opts)))
 
 ;; ============================================================================
 ;; Factory

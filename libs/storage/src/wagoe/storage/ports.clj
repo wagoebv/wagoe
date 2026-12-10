@@ -83,6 +83,18 @@
     {:write! fn :content-type}; `metadata` and the result are `store-file`'s.
     When `write!` throws, nothing is stored and its exception propagates."))
 
+(defprotocol IFileListing
+  "Optional, beside `IFileStorage`, which is stable: the stored files a page
+  at a time, so an app can sweep a store for files nothing points at
+  (BOU-1149)."
+
+  (list-files [this prefix opts]
+    "The files whose key starts with `prefix`, in key order, as
+    {:files [{:key :size :stored-at}] :next token}. A nil `prefix` lists what
+    this store writes: under its configured prefix, if it has one. `opts` is
+    {:limit n :after token}, `:limit` 1000 at most and by default; pass `:next`
+    back as `:after` for the next page, until it is nil."))
+
 ;; ============================================================================
 ;; Service Ports
 ;; ============================================================================

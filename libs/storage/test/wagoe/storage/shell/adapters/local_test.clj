@@ -467,3 +467,26 @@
     (is (instance? java.io.ByteArrayInputStream (:input-stream opened)) "the bytes, read whole")
     (is (= (:version (ports/retrieve-file storage key)) (:version opened)))
     (is (= "both" (slurp (:input-stream opened))))))
+
+(deftest ^:integration list-files-pages-through-the-store-test
+  (let [storage (sut/create-local-storage {:base-path test-dir})
+        store!  #(:key (ports/store-file storage {:bytes (.getBytes ^String %) :content-type "text/plain"} %2))
+        docs    (mapv #(store! % {:filename % :path "docs"}) ["a.txt" "bb.txt" "c.txt"])
+        loose   (store! "loose" {:filename "loose.txt"})
+        page    #(ports/list-files storage %1 %2)]
+    (testing "a prefix, a page at a time, in key order"
+      (let [one (page "docs/" {:limit 2})
+            two (page "docs/" {:limit 2 :after (:next one)})]
+        (is (= (take 2 docs) (map :key (:files one))))
+        (is (some? (:next one)))
+        (is (= [(last docs)] (map :key (:files two))))
+        (is (nil? (:next two)))))
+    (testing "each file's size and stored time"
+      (let [{:keys [size stored-at]} (first (:files (page "docs/bb" {})))]
+        (is (= 6 size))
+        (is (inst? stored-at))))
+    (testing "every file, without the store's own bookkeeping"
+      (is (= (sort (conj docs loose)) (map :key (:files (page nil {}))))))
+    (testing "an empty store"
+      (is (= {:files [] :next nil}
+             (ports/list-files (sut/create-local-storage {:base-path (str test-dir "/none")}) nil {}))))))
