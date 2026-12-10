@@ -31,6 +31,10 @@
       (is (.contains sql "ts_headline"))
       (is (= "MaxWords=20,MinWords=5,StartSel=\"<b>\",StopSel=\"</b>\"" (nth params 4)))))
 
+  (testing "marks that are not a pair are refused, not ignored"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Highlight marks"
+                          (query-sql/build-postgres-search-sql "i" "t" "english" "w" 20 0 "<b>" nil))))
+
   (testing "a mark that would change the other options is refused"
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Highlight marks"
                           (query-sql/build-postgres-search-sql "i" "t" "english" "w" 20 0 ["\",MaxWords=1" "x"] nil))))

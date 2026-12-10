@@ -328,7 +328,7 @@
           (count-results [_ _ _ _] 0))
         svc   (service/create-search-service
                store {:m {:id :m :entity-type :message :fields [{:name :body}]
-                          :options {:highlight? true :highlight-marks ["" ""]}}})]
+                          :options {:highlight? true :highlight-marks ["\uE000" "\uE001"]}}})]
     (ports/search svc :m "hi" {})
-    (is (= {:highlight? true :highlight-marks ["" ""]}
+    (is (= {:highlight? true :highlight-marks ["\uE000" "\uE001"]}
            (select-keys @seen [:highlight? :highlight-marks])))))

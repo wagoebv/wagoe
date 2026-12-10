@@ -119,7 +119,7 @@
    Returns:
      JDBC SQL vector [sql & params]"
   [index-id entity-type language query limit offset highlight? filters]
-  (let [marks        (when highlight? (if (vector? highlight?) highlight? default-highlight-marks))
+  (let [marks        (when highlight? (if (true? highlight?) default-highlight-marks highlight?))
         snippet-expr (if marks
                        "ts_headline(d.language::regconfig, d.content_all, q.tsq, ?) AS snippet"
                        "NULL AS snippet")
