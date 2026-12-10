@@ -442,6 +442,9 @@
                                               {:type  :internal-error
                                                :error "/srv/secret/a.txt"
                                                :cause (java.io.IOException. "/srv/secret/b.txt")
+                                               :underlying (java.io.IOException. "/srv/secret/c.txt")
+                                               :original-error "/srv/secret/d.txt"
+                                               :body "provider text /srv/secret/e"
                                                :key   "docs/*.txt"}))
           logged  (some #(get-in % [:data :ex-data]) entries)]
       (is (not-any? #(str/includes? (pr-str %) "/srv/secret") entries))

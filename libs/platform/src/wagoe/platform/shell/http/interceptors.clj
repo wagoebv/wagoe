@@ -345,11 +345,12 @@
       (system-dev-like? system))))
 
 (defn- loggable-ex-data
-  "ex-data without what carries a cause's message: `:error`, `:cause` and any
-   throwable. Code often puts `(.getMessage e)` there, and a file system
-   exception's message names a server path (BOU-1165)."
+  "ex-data without the keys this repo puts a cause's message or a provider's
+   raw response under, nor any throwable: a file system exception's message
+   names a server path (BOU-1165). Only these keys; nested values stay."
   [ex-data]
-  (into {} (remove (fn [[k v]] (or (#{:error :cause} k) (instance? Throwable v)))) ex-data))
+  (into {} (remove (fn [[k v]] (or (#{:error :cause :original-error :body} k) (instance? Throwable v))))
+        ex-data))
 
 (defn- respond-missing-error-type
   "Emit a diagnostic response for ex-info missing :type."
@@ -653,7 +654,7 @@
                           ;; is gated twice (BOU-321).
                           dev-info      (dev-error-info system exception)]
                       ;; Never leak internals on a 5xx: log the full exception
-                      ;; (class, typed message, ex-data without a cause's message) server-side, keyed
+                      ;; (class, typed message, loggable ex-data) server-side, keyed
                       ;; by correlation-id, and return only a generic body to the
                       ;; client. Typed 4xx errors carry an intended domain message
                       ;; and details, but never fall back to the raw .getMessage.
