@@ -467,3 +467,39 @@
     (is (instance? java.io.ByteArrayInputStream (:input-stream opened)) "the bytes, read whole")
     (is (= (:version (ports/retrieve-file storage key)) (:version opened)))
     (is (= "both" (slurp (:input-stream opened))))))
+
+(deftest ^:integration list-files-pages-through-the-store-test
+  (let [storage (sut/create-local-storage {:base-path test-dir})
+        store!  #(:key (ports/store-file storage {:bytes (.getBytes ^String %) :content-type "text/plain"} %2))
+        docs    (mapv #(store! % {:filename % :path "docs"}) ["a.txt" "bb.txt" "c.txt"])
+        loose   (store! "loose" {:filename "loose.txt"})
+        tenant  (store! "theirs" {:filename "t.txt" :path ".tenants/42"})
+        page    #(ports/list-files storage %1 %2)]
+    (testing "a prefix, a page at a time, in key order"
+      (let [one (page "docs/" {:limit 2})
+            two (page "docs/" {:limit 2 :after (:next one)})]
+        (is (= (take 2 docs) (map :key (:files one))))
+        (is (some? (:next one)))
+        (is (= [(last docs)] (map :key (:files two))))
+        (is (nil? (:next two)))))
+    (testing "each file's size and stored time"
+      (let [{:keys [size stored-at]} (first (:files (page "docs/bb" {})))]
+        (is (= 6 size))
+        (is (inst? stored-at))))
+    (testing "a page that ends on the last file has no next"
+      (is (nil? (:next (page "docs/" {:limit 3})))))
+    (testing "a limit below one is one"
+      (is (= [1 true] ((juxt (comp count :files) (comp some? :next)) (page "docs/" {:limit 0})))))
+    (testing "every file, without the store's own bookkeeping"
+      (spit (doto (io/file test-dir ".spool" "abandoned") (-> .getParentFile .mkdirs)) "x")
+      (is (= (sort (conj docs loose tenant)) (map :key (:files (page nil {}))))))
+    (testing "a symlink is not listed, as it is not read"
+      (let [outside (doto (java.io.File/createTempFile "outside" ".txt") .deleteOnExit)]
+        (java.nio.file.Files/createSymbolicLink (.toPath (io/file test-dir "docs" "link.txt")) (.toPath outside)
+                                                (make-array java.nio.file.attribute.FileAttribute 0))
+        (is (not-any? #{"docs/link.txt"} (map :key (:files (page nil {})))))))
+    (testing "a tenant's files, by their prefix"
+      (is (= [tenant] (map :key (:files (page ".tenants/42/" {}))))))
+    (testing "an empty store"
+      (is (= {:files [] :next nil}
+             (ports/list-files (sut/create-local-storage {:base-path (str test-dir "/none")}) nil {}))))))

@@ -13,7 +13,8 @@
            [software.amazon.awssdk.services.s3 S3Client S3Configuration]
            [software.amazon.awssdk.services.s3.model
             PutObjectRequest GetObjectRequest DeleteObjectRequest
-            HeadObjectRequest NoSuchKeyException ObjectCannedACL S3Exception]
+            HeadObjectRequest ListObjectsV2Request ListObjectsV2Response
+            NoSuchKeyException ObjectCannedACL S3Exception S3Object]
            [software.amazon.awssdk.services.s3.presigner S3Presigner]
            [software.amazon.awssdk.services.s3.presigner.model
             GetObjectPresignRequest]
@@ -81,6 +82,22 @@
     (if prefix
       (str (str/replace prefix #"/$" "") "/" unique-filename)
       unique-filename)))
+
+(defn- list-objects
+  "`list-files` as one ListObjectsV2 call; `:next` is S3's continuation token.
+   A nil `list-prefix` lists under the store's `prefix`."
+  [^S3Client s3-client bucket prefix list-prefix {:keys [limit after]}]
+  (let [under   (or list-prefix (some-> prefix (str/replace #"/$" "") (str "/")))
+        builder (ListObjectsV2Request/builder)]
+    (.bucket builder ^String bucket)
+    (.maxKeys builder (int (validation/listed-page-size limit)))
+    (when under (.prefix builder ^String under))
+    (when after (.continuationToken builder ^String after))
+    (let [^ListObjectsV2Response resp (.listObjectsV2 s3-client ^ListObjectsV2Request (.build builder))]
+      {:files (mapv (fn [^S3Object o]
+                      {:key (.key o) :size (.size o) :stored-at (java.util.Date/from (.lastModified o))})
+                    (.contents resp))
+       :next  (when (.isTruncated resp) (.nextContinuationToken resp))})))
 
 ;; ============================================================================
 ;; S3 Storage Adapter
@@ -285,7 +302,12 @@
     ;; The sync client needs the length up front; spooled to disk it stays off the heap.
     (spool/with-spooled write!
       (fn [^Path path]
-        (put-object! this (RequestBody/fromFile path) (Files/size path) content-type metadata)))))
+        (put-object! this (RequestBody/fromFile path) (Files/size path) content-type metadata))))
+
+  ports/IFileListing
+
+  (list-files [_ list-prefix opts]
+    (list-objects s3-client bucket prefix list-prefix opts)))
 
 ;; ============================================================================
 ;; Factory

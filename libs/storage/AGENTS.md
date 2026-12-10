@@ -14,7 +14,7 @@ S3 / S3-compatible, and Google Cloud Storage adapters behind a single
 
 | Namespace | Purpose |
 |-----------|---------|
-| `wagoe.storage.ports` | Protocols: `IFileStorage`, `IFileStreams`, `IStreamingFileStorage`, `IStorageService`, `ISignedFiles`, `ISignedFileStreams`, `IUploadIndex`, `IUploadPages`, `IExportJobStore`, `IImageProcessor` |
+| `wagoe.storage.ports` | Protocols: `IFileStorage`, `IFileStreams`, `IStreamingFileStorage`, `IFileListing`, `IStorageService`, `ISignedFiles`, `ISignedFileStreams`, `IUploadIndex`, `IUploadPages`, `IExportJobStore`, `IImageProcessor` |
 | `wagoe.storage.core.validation` | Pure: size/type/extension validation, filename sanitization, MIME lookup |
 | `wagoe.storage.core.uploads` | Pure: the upload index record and the data-export section |
 | `wagoe.storage.shell.upload-index` | `JdbcUploadIndex` on `storage_uploads`, and its boot-time table creation |
@@ -72,6 +72,19 @@ it by spooling to a temporary file (local: `<root>/.spool/`, cleared of
 abandoned spools at boot), so the length is known up front and a
 writer that throws stores nothing. Export archives use it; a caller holding
 another adapter falls back to `store-file` (see `export-jobs/store-archive!`).
+
+### `IFileListing` — optional, the stored files a page at a time
+
+```clojure
+(list-files [this prefix {:keys [limit after]}]) ; => {:files [{:key :size :stored-at}] :next token}
+```
+
+Key order, `:limit` 1000 at most (S3's). A nil prefix lists under the store's
+`:prefix`, or everything without one; a `:path` file is under its path. S3 and
+GCS page with their continuation token; local sorts every key under its root,
+less `.versions` and `.spool` (`.tenants/` is listed), and skips symlinks.
+For orphan sweeps on a cloud store (BOU-1149); the GCS test fake pages out of
+order, so its paging is checked against a stub.
 
 ### `IUploadIndex` — who stored which file
 

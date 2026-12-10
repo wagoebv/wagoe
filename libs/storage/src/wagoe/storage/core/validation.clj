@@ -346,3 +346,12 @@
     (if ext
       (str base "." ext)
       base)))
+
+(def max-listed-files
+  "The most files one `list-files` page holds: S3's own limit."
+  1000)
+
+(defn listed-page-size
+  "The page size `limit` asks for, from 1 to `max-listed-files`."
+  [limit]
+  (-> (or limit max-listed-files) long (max 1) (min max-listed-files)))

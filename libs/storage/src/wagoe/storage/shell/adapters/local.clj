@@ -8,7 +8,7 @@
             [wagoe.storage.shell.adapters.spool :as spool]
             [wagoe.observability.logging.ports :as logging]
             [clojure.string :as str])
-  (:import [java.nio.file CopyOption Files Path Paths StandardCopyOption]
+  (:import [java.nio.file CopyOption Files FileVisitOption LinkOption Path Paths StandardCopyOption]
            [java.nio.file.attribute FileAttribute]
            [java.time Duration]
            [java.security MessageDigest]
@@ -348,6 +348,42 @@
    :content-type content-type
    :stored-at    (java.util.Date.)})
 
+(defn- file-entry
+  "{:key :size :stored-at} of the file at `p`, or nil when it went before it
+   could be read."
+  [k ^Path p]
+  (try
+    (let [attrs (Files/readAttributes p java.nio.file.attribute.BasicFileAttributes
+                                      ^"[Ljava.nio.file.LinkOption;" (into-array LinkOption [LinkOption/NOFOLLOW_LINKS]))]
+      {:key k :size (.size attrs) :stored-at (java.util.Date/from (.toInstant (.lastModifiedTime attrs)))})
+    (catch java.nio.file.NoSuchFileException _ nil)))
+
+(defn- list-local-files
+  "`list-files` over the files under `base-path`, less the store's own
+   `.versions` and `.spool`; a symlink is not listed, as it is not read
+   (BOU-421). `:next` is the last key of the page."
+  [base-path prefix {:keys [limit after]}]
+  (let [root  (Paths/get base-path (into-array String []))
+        limit (validation/listed-page-size limit)
+        own?  #(contains? #{versions-dir ".spool"} (first (str/split % #"/" 2)))]
+    (if-not (Files/isDirectory root (make-array LinkOption 0))
+      {:files [] :next nil}
+      ;; ponytail: sorts every key under the root to page in key order; a
+      ;; walk in order would keep memory flat if a local store holds millions
+      (let [page  (with-open [paths (Files/walk root (make-array FileVisitOption 0))]
+                    (->> (iterator-seq (.iterator paths))
+                         (filter #(Files/isRegularFile % (into-array LinkOption [LinkOption/NOFOLLOW_LINKS])))
+                         (map (fn [^Path p] [(str/join "/" (map str (.relativize root p))) p]))
+                         (remove (comp own? first))
+                         (filter #(str/starts-with? (first %) (or prefix "")))
+                         (filter #(or (nil? after) (pos? (compare (first %) after))))
+                         (sort-by first)
+                         (take (inc limit))
+                         vec))
+            shown (take limit page)]
+        {:files (into [] (keep (fn [[k p]] (file-entry k p))) shown)
+         :next  (when (> (count page) limit) (first (last shown)))}))))
+
 ;; ============================================================================
 ;; Local Storage Adapter
 ;; ============================================================================
@@ -491,7 +527,12 @@
           digest      (MessageDigest/getInstance "SHA-256")
           stamp       (spool-into-place! base-path file-path #(write! (java.security.DigestOutputStream. % digest)))]
       (stored logger url-base signing-secret storage-key (Files/size file-path) content-type
-              (record-version! base-path storage-key (subs (bytes->hex (.digest digest)) 0 16) stamp)))))
+              (record-version! base-path storage-key (subs (bytes->hex (.digest digest)) 0 16) stamp))))
+
+  ports/IFileListing
+
+  (list-files [_ prefix opts]
+    (list-local-files base-path prefix opts)))
 
 ;; ============================================================================
 ;; Factory

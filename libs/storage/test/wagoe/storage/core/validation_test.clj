@@ -186,3 +186,7 @@
     (let [once (sut/sanitize-filename name)]
       (is (= once (sut/sanitize-filename once)) name)
       (is (not (re-find #"\.\." once)) name))))
+
+(deftest ^:unit listed-page-size-is-one-to-a-thousand
+  (is (= [1000 1 1 1 1000 1000]
+         (map sut/listed-page-size [nil 0 -5 1 1000 5000]))))
