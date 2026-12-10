@@ -23,6 +23,7 @@
    [wagoe.admin.core.schema-introspection :as introspection]
    [wagoe.admin.core.display :as display]
    [wagoe.admin.core.forms :as forms]
+   [wagoe.admin.core.ui.base :as ui-base]
    [wagoe.admin.core.ui.filters :as filters]
    [wagoe.events.core.event :as event]
    [wagoe.events.ports :as events]
@@ -1262,6 +1263,13 @@
                                       #(facet-counts db-ctx entity-config qc options))})
      :summary (if record? [] (summary-values db-ctx entity-name entity-config qc options))}))
 
+(defn- not-an-option?
+  "Whether `v` is an :enum value outside the field's `:options`. The form
+   offers only those; a crafted post or the JSON API could send any (BOU-1152)."
+  [{:keys [type options]} v]
+  (and (= :enum type) (seq options) (some? v) (not= "" v)
+       (not-any? #(= (ui-base/value-name v) (ui-base/value-name (first %))) options)))
+
 (defrecord AdminService [db-ctx schema-provider logger error-reporter config workflows writers]
   ports/IListOverview
   (list-overview [_ entity-name options records]
@@ -1508,8 +1516,7 @@
          db-ctx))))
 
   (update-entity-field [this entity-name id field value]
-    ; Week 2: Single field update for inline editing
-    ; More efficient than full entity update - only validates and updates one field
+    ; Inline editing: validates and writes one field
     (let [entity-config (ports/get-entity-config schema-provider entity-name)
           field-config (get-in entity-config [:fields field])]
 
@@ -1532,6 +1539,12 @@
                         {:type :validation-error
                          :field field
                          :errors {field ["Field is required"]}})))
+
+      (when (not-an-option? field-config value)
+        (throw (ex-info "Not one of the choices"
+                        {:type :validation-error
+                         :field field
+                         :errors {field [[:t :admin/enum-not-an-option]]}})))
 
       (if (entity-writer writers entity-config)
         (ports/update-entity this entity-name id {field value})
@@ -1604,8 +1617,6 @@
      db-ctx))
 
   (validate-entity-data [_ entity-name data]
-    ; Week 1: Simple validation - check required fields present
-    ; Week 2+: Full Malli schema validation
     (let [entity-config (ports/get-entity-config schema-provider entity-name)
           ;; Without its primary key the record is one a create is about to
           ;; write, and the database fills what it has a default for (BOU-570).
@@ -1627,15 +1638,10 @@
                   {}
                   fields)
           errors (reduce-kv
-                  (fn [errs field-name {:keys [type options]}]
-                    (let [v (get data field-name)
-                          as-str #(if (keyword? %) (name %) (str %))]
-                      ;; The form offers only the options; a crafted post or
-                      ;; the JSON API could store any string (BOU-1152).
-                      (if (and (= :enum type) (seq options) (some? v) (not= "" v)
-                               (not (contains? (set (map (comp as-str first) options)) (as-str v))))
-                        (assoc errs field-name [[:t :admin/enum-not-an-option]])
-                        errs)))
+                  (fn [errs field-name field-config]
+                    (cond-> errs
+                      (not-an-option? field-config (get data field-name))
+                      (assoc field-name [[:t :admin/enum-not-an-option]])))
                   errors
                   fields)]
       (if (empty? errors)

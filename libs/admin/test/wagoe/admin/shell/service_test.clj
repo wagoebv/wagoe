@@ -608,6 +608,18 @@
       (is (true? (:valid? result))
           "active (boolean, required) should not cause validation error when absent"))))
 
+;; The form posts "" for an unset select; values read back may be keywords.
+(deftest ^:unit an-enum-value-is-checked-against-its-options
+  (let [field {:type :enum :options [[:gold "Gold"] [:silver "Silver"]]}
+        not-an-option? #'service/not-an-option?]
+    (is (not-an-option? field "platinum"))
+    (is (not (not-an-option? field "gold")))
+    (is (not (not-an-option? field :gold)))
+    (is (not (not-an-option? field nil)))
+    (is (not (not-an-option? field "")))
+    (is (not (not-an-option? {:type :enum} "anything")) "no options, nothing to check")
+    (is (not (not-an-option? {:type :string :options [[:a "A"]]} "b")))))
+
 ;; =============================================================================
 ;; resolve-query-config Unit Tests (private fn)
 ;; =============================================================================

@@ -497,7 +497,8 @@
     (testing "an enum value outside its options"
       (let [{:keys [status body]} (call admin :patch (str "/admin/api-customers/" id) :body {:tier "platinum"})]
         (is (= 422 status))
-        (is (= ["Not one of the choices"] (get-in body [:error :details :errors :tier])))))))
+        (is (= ["Not one of the choices"] (get-in body [:error :details :errors :tier])))
+        (is (not= "platinum" (:tier (customer id))) "nothing saved")))))
 
 (deftest ^:integration many-to-many-links-are-read-back
   (let [t1 (tag! "red")
