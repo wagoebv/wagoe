@@ -313,3 +313,19 @@
         (is (= ["José Núñez"] (names "JOSÉ")))
         (when (= :pg test-db/engine)
           (is (= ["José Núñez"] (names "jose nun"))))))))
+
+(deftest ^:integration notification-flags-are-off-not-null
+  ;; BOU-1153: a NULL flag the admin form saved as false and a PATCH left NULL
+  (with-user-db
+    (fn [ctx]
+      (let [repo  (sut/create-user-repository ctx)
+            u     (ports/create-user repo {:email "n@example.com" :name "N" :role :user :active true :password-hash "x"})
+            flags #(select-keys (ports/find-user-by-id repo (:id u))
+                                [:notifications-email :notifications-push :notifications-sms])
+            off   {:notifications-email false :notifications-push false :notifications-sms false}]
+        (is (= off (flags)) "a new user's are false")
+        (db-core/execute-update! ctx {:update :users :where [:= :id (str (:id u))]
+                                      :set {:notifications_email nil :notifications_push nil
+                                            :notifications_sms nil}})
+        (sut/notifications-off-not-null! ctx)
+        (is (= off (flags)) "the migration turns an old NULL into false")))))

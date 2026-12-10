@@ -270,6 +270,14 @@
                       shared)))
     nil))
 
+(defn notifications-off-not-null!
+  "Turn each NULL notification flag into false, as a new user's are
+   (BOU-1153): the admin form's checkbox cannot show NULL and saved false."
+  [ctx]
+  (let [off (protocols/boolean->db (:adapter ctx) false)]
+    (doseq [column [:notifications_email :notifications_push :notifications_sms]]
+      (db/execute-update! ctx {:update :users :set {column off} :where [:= column nil]}))))
+
 (defn create-unaccent!
   "PostgreSQL's unaccent, so a name search finds José for \"jose\" (BOU-1099).
    Trusted since PostgreSQL 13, so the database owner may create it; without
@@ -865,9 +873,11 @@
                                 (update :id type-conversion/uuid->string)
                                 (update :tenant-id type-conversion/uuid->string)
                                 (update :role role->db)
-                                (update :notifications-email #(protocols/boolean->db adapter %))
-                                (update :notifications-push #(protocols/boolean->db adapter %))
-                                (update :notifications-sms #(protocols/boolean->db adapter %))
+                                ;; Off unless asked for: a NULL flag the admin form's checkbox
+                                ;; saves as false and a PATCH leaves (BOU-1153)
+                                (update :notifications-email #(protocols/boolean->db adapter (boolean %)))
+                                (update :notifications-push #(protocols/boolean->db adapter (boolean %)))
+                                (update :notifications-sms #(protocols/boolean->db adapter (boolean %)))
                                 (update :theme type-conversion/keyword->string)
                                 (update :date-format type-conversion/keyword->string)
                                 (update :time-format type-conversion/keyword->string)
