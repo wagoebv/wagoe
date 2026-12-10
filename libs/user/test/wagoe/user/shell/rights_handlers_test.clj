@@ -189,8 +189,10 @@
           (let [page (get! "/web/admin/roles")]
             (is (str/includes? page "signal-unused"))
             (is (str/includes? page "signal-near-duplicate"))))
-        (testing "permissions: one no assigned role gives"
-          (is (str/includes? (get! "/web/admin/permissions") "signal-unheld")))
+        (testing "permissions: one no assigned role gives, as a filter tab, not a badge on each row"
+          (let [page (get! "/web/admin/permissions")]
+            (is (str/includes? page "signal-filter-unheld"))
+            (is (not (str/includes? page "signal-unheld")))))
         (testing "the rights tab: who changed what, newest first"
           (let [page (get! (str "/web/users/" (:id ada) "/rights"))]
             (is (str/includes? page "timeline-entry"))

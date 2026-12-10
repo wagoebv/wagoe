@@ -3750,6 +3750,14 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
     justify-content: space-between;
   }
 }
+/* A folded group is one line: title and field count side by side */
+.entity-detail-page details.form-section:not([open]) { display: block; padding: 4px 0; }
+.entity-detail-page details.form-section:not([open]) .form-section-toggle { width: auto; padding: 0; margin: 0; align-items: center; justify-content: flex-start; }
+.entity-detail-page details.form-section:not([open]) .form-section-toggle-icon { transform: rotate(-90deg); }
+.entity-detail-page details.form-section:not([open]) .when-open,
+.entity-detail-page details.form-section[open] .when-closed { display: none; }
+.entity-detail-page details.form-section:not([open]) .form-section-header { flex-direction: row; align-items: baseline; gap: 8px; margin: 0; }
+.entity-detail-page details.form-section:not([open]) .form-section-description { margin: 0; }
 .entity-detail-page .form-section-toggle { cursor: pointer; list-style: none; align-items: flex-start; gap: 8px; }
 .entity-detail-page .form-section-toggle::-webkit-details-marker { display: none; }
 .entity-detail-page .form-section-toggle-icon {
