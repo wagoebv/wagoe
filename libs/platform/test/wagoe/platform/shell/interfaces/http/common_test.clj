@@ -80,7 +80,9 @@
         body (json/parse-string (:body response) true)]
     (is (= 503 (:status response)))
     (is (= "down" (get-in body [:components :database :status])))
-    (is (not (re-find #"db\.internal|5432|app_admin|hunter2" (:body response))))))
+    ;; The timestamp's digits can hold "5432" by chance (BOU-1159)
+    (is (not (re-find #"db\.internal|5432|app_admin|hunter2"
+                      (json/generate-string (dissoc body :timestamp)))))))
 
 ;; =============================================================================
 ;; readiness-handler — with cache
