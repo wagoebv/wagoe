@@ -119,8 +119,10 @@ private address either. One deadline covers all hops, and it reads at most
 ----
 
 An error's `:type` is `:invalid-url`, `:refused`, `:unresolvable`,
-`:too-many-redirects` or `:no-response`. The body is read as UTF-8. Escape it
-before you show any of it.
+`:too-many-redirects` or `:no-response`. A message can name an internal host
+and address, so show users a generic error. The deadline includes DNS lookups.
+`Authorization` and `Cookie` headers are dropped once a redirect leaves the
+first origin. The body is read as UTF-8. Escape it before you show any of it.
 
 == Admin
 

@@ -1,6 +1,7 @@
 (ns wagoe.webhooks.fetch-test
   (:require [clojure.test :refer [deftest is testing]]
             [wagoe.webhooks.fetch :as fetch]
+            [wagoe.webhooks.shell.http-transport :as http]
             [wagoe.webhooks.support :as support])
   (:import (java.net InetAddress)))
 
@@ -10,6 +11,11 @@
   "A receiver answering by path from `table`: {path response}."
   [table]
   (fn [{:keys [path]}] (get table path {:status 404 :body ""})))
+
+(defn- routes-slowly
+  "As `routes`, each answer after `ms`."
+  [ms table]
+  (fn [req] (Thread/sleep (long ms)) ((routes table) req)))
 
 (deftest ^:integration ^:security a-user-url-cannot-reach-a-private-address
   (support/with-receiver (constantly {:status 200 :body "secret"})
@@ -46,10 +52,77 @@
       (is (= :too-many-redirects (get-in (fetch/get-url url (assoc local :max-redirects 2)) [:error :type])))
       (is (= 3 (count @seen))))))
 
-(deftest ^:integration one-deadline-covers-every-hop
+(deftest ^:integration a-slow-answer-is-cut-off-at-the-deadline
   (support/with-receiver (fn [_] (Thread/sleep 1500) {:status 200 :body "late"})
     (fn [{:keys [url]}]
       (let [start (System/nanoTime)
             resp  (fetch/get-url url (assoc local :timeout-ms 200))]
         (is (= :no-response (get-in resp [:error :type])))
         (is (< (quot (- (System/nanoTime) start) 1000000) 1000))))))
+
+(deftest ^:integration a-get-connects-to-the-checked-addresses
+  (testing "get-once! connects to the addresses it is given, not to what DNS says"
+    (support/with-receiver (constantly {:status 200 :body "pinned"})
+      (fn [{:keys [server]}]
+        ;; rebind.test does not resolve: only the pinned address can reach it.
+        (let [port (.getPort (.getAddress ^com.sun.net.httpserver.HttpServer server))
+              resp (http/get-once! (http/sockets nil) (http/request-config 1000 2000)
+                                   [(InetAddress/getByName "127.0.0.1")]
+                                   (str "http://rebind.test:" port "/x") {} 2000 100)]
+          (is (= [200 "pinned"] [(:status resp) (:body resp)]))))))
+  (testing "get-url hands get-once! the addresses the check approved"
+    (let [public (InetAddress/getByName "203.0.113.5")
+          seen   (atom nil)]
+      (with-redefs [http/get-once! (fn [_ _ addresses & _] (reset! seen addresses) {:status 200 :body ""})]
+        (fetch/get-url "http://example.test/" {:resolve (fn [_] [public])}))
+      (is (= [public] @seen)))))
+
+(deftest ^:integration the-deadline-is-for-all-hops-together
+  (support/with-receiver (routes-slowly 300 {"/hook" {:status 302 :headers {"Location" "/b"} :body ""}
+                                             "/b"    {:status 302 :headers {"Location" "/c"} :body ""}
+                                             "/c"    {:status 200 :body "late"}})
+    (fn [{:keys [url]}]
+      (let [start (System/nanoTime)
+            resp  (fetch/get-url url (assoc local :timeout-ms 500))]
+        (is (= :no-response (get-in resp [:error :type])))
+        (is (< (quot (- (System/nanoTime) start) 1000000) 800)
+            "a fresh budget per hop would take 900 ms")))))
+
+(deftest ^:integration ^:security a-redirect-to-another-scheme-is-refused
+  (support/with-receiver (constantly {:status 302 :headers {"Location" "file:///etc/passwd"} :body ""})
+    (fn [{:keys [url]}]
+      (is (= :invalid-url (get-in (fetch/get-url url local) [:error :type]))))))
+
+(deftest ^:integration ^:security an-endless-header-is-cut-off
+  (support/with-receiver (constantly {:status 200 :headers {"X-Big" (apply str (repeat 20000 "a"))} :body "ok"})
+    (fn [{:keys [url]}]
+      (is (= :no-response (get-in (fetch/get-url url local) [:error :type]))))))
+
+(deftest ^:integration ^:security a-slow-name-server-counts-against-the-deadline
+  (let [start (System/nanoTime)
+        resp  (fetch/get-url "http://slow.test/" {:timeout-ms 300
+                                                  :resolve (fn [_] (Thread/sleep 2000)
+                                                             [(InetAddress/getByName "203.0.113.5")])})]
+    (is (= :no-response (get-in resp [:error :type])))
+    (is (< (quot (- (System/nanoTime) start) 1000000) 1000))))
+
+(deftest ^:integration ^:security credentials-stay-with-the-first-origin
+  (support/with-receiver (constantly {:status 200 :body "other"})
+    (fn [{other :url other-seen :seen}]
+      (support/with-receiver (fn [{:keys [path]}]
+                               (if (= "/hook" path)
+                                 {:status 302 :headers {"Location" "/again"} :body ""}
+                                 {:status 302 :headers {"Location" other} :body ""}))
+        (fn [{:keys [url seen]}]
+          (is (= 200 (:status (fetch/get-url url (assoc local :headers {"Authorization" "Bearer t"
+                                                                        "Cookie" "s=1"
+                                                                        "Accept" "text/html"})))))
+          (is (every? #(= "Bearer t" (get-in % [:headers "authorization"])) @seen) "same origin keeps them")
+          (let [h (:headers (first @other-seen))]
+            (is (nil? (get h "authorization")))
+            (is (nil? (get h "cookie")))
+            (is (= "text/html" (get h "accept")))
+            (is (some? (get h "user-agent")))))))))
+
+(deftest ^:integration ^:security a-url-carrying-credentials-is-refused
+  (is (= :invalid-url (get-in (fetch/get-url "http://user:pw@example.com/") [:error :type]))))

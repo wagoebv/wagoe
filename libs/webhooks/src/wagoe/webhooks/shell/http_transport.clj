@@ -14,7 +14,7 @@
            (org.apache.http HttpResponse)
            (org.apache.http.client.config RequestConfig)
            (org.apache.http.client.methods HttpGet HttpPost)
-           (org.apache.http.config Lookup RegistryBuilder)
+           (org.apache.http.config ConnectionConfig Lookup MessageConstraints RegistryBuilder)
            (org.apache.http.conn DnsResolver)
            (org.apache.http.conn.socket PlainConnectionSocketFactory)
            (org.apache.http.conn.ssl SSLConnectionSocketFactory)
@@ -32,12 +32,23 @@
       (resolve [_ _host] (into-array InetAddress addresses)))
     SystemDefaultDnsResolver/INSTANCE))
 
+(def ^:private connection-config
+  ;; Headers are read whole before any body cap applies: without limits a
+  ;; server can stream one endless header line into the heap.
+  (-> (ConnectionConfig/custom)
+      (.setMessageConstraints (-> (MessageConstraints/custom)
+                                  (.setMaxLineLength 8192)
+                                  (.setMaxHeaderCount 100)
+                                  (.build)))
+      (.build)))
+
 (defn- client
   "A client for one request: its connection manager holds the pinned resolver,
    so no connection outlives the addresses it was made for."
   ^CloseableHttpClient [^Lookup sockets ^RequestConfig request-config addresses]
   (-> (HttpClients/custom)
-      (.setConnectionManager (BasicHttpClientConnectionManager. sockets nil nil (pinned-resolver addresses)))
+      (.setConnectionManager (doto (BasicHttpClientConnectionManager. sockets nil nil (pinned-resolver addresses))
+                               (.setConnectionConfig connection-config)))
       (.setDefaultRequestConfig request-config)
       (.disableRedirectHandling)
       (.disableAutomaticRetries)
