@@ -104,7 +104,8 @@
     (is (= [[:t :billing/new]] (one {:badge [:t :billing/new]})) "a label is left for the translator")
     (testing "none, or an empty one, shows none"
       (is (= [] (one {})))
-      (is (= [] (one {:badge ""}))))
+      (is (= [] (one {:badge ""})))
+      (is (= [] (one {:badge (fn [_] 1)})) "a function for-user did not ask shows none, not its name"))
     (testing "from a module's contribution, through collect and for-user, asked for the user"
       (let [user   {:id 1 :role :admin}
             groups (nav/collect [{:billing {:label "Billing"

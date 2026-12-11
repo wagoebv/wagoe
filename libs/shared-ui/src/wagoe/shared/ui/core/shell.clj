@@ -27,8 +27,10 @@
    marker left for the renderer. A function of the user is asked by
    `nav/for-user`. Nil or blank shows none (BOU-1172)."
   [badge]
-  (cond (vector? badge) badge
-        (some? badge)   (not-empty (str badge))))
+  (cond (vector? badge)                   badge
+        ;; Not asked: a page's own :nav skips for-user
+        (or (fn? badge) (var? badge))      nil
+        (some? badge)                      (not-empty (str badge))))
 
 (defn- nav-link [attrs icon label & [badge]]
   [:a (merge attrs (alpine/sidebar-nav-link-attrs))
