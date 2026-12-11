@@ -91,5 +91,5 @@ With CSRF on, add such a path to `:wagoe/http :security :csrf :exempt-paths`.
 `:skip-interceptors? true` leaves out the default stack. Health checks use it;
 a page should not.
 
-The example above, with a webhook like this one, is booted by the platform's
-`route-contribution-test`.
+A copy of the example above, with a webhook like this one, is booted by the
+platform's `route-contribution-test`.
