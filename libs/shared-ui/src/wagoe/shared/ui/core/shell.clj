@@ -22,10 +22,22 @@
   [label]
   [:span.nav-text {:title label} label])
 
-(defn- nav-link [attrs icon label]
-  [:a (merge attrs (alpine/sidebar-nav-link-attrs))
-   (icons/icon icon {:size 20})
-   (nav-text label)])
+(defn- badge-text
+  "What a nav item's `:badge` shows: a count or a short label, a `[:t ..]`
+   marker left for the renderer. A function of the user is asked by
+   `nav/for-user`. Nil or blank shows none (BOU-1172)."
+  [badge]
+  (cond (vector? badge)                   badge
+        ;; Not asked: a page's own :nav skips for-user
+        (or (fn? badge) (var? badge))      nil
+        (some? badge)                      (not-empty (str badge))))
+
+(defn- nav-link [attrs icon label & [badge]]
+  (let [b (badge-text badge)]
+    (cond-> [:a (merge attrs (alpine/sidebar-nav-link-attrs))
+             (icons/icon icon {:size 20})
+             (nav-text label)]
+      b (conj [:span.nav-badge b]))))
 
 (defn- nav-items [items & [title]]
   [:ul.entity-list
@@ -34,7 +46,7 @@
    (for [item items]
      [:li {:class (when (:active? item) "active")}
       ;; Always an icon: a closed sidebar hides the label
-      (nav-link {:href (:href item)} (:icon item :file) (:label item))])])
+      (nav-link {:href (:href item)} (:icon item :file) (:label item) (:badge item))])])
 
 (defn- nav-group [{:keys [id label icon items open?]}]
   (if id
@@ -122,13 +134,21 @@
        [:main.admin-content
         content]]]]))
 
+(defn- paths
+  "`x` as a sequence of asset paths: one string is one path, not its letters."
+  [x]
+  (if (string? x) [x] x))
+
 (defn shell-page
   "A complete page titled `title` with `content` in the shell. `opts` as for
-   `admin-shell`, plus :flash."
+   `admin-shell`, plus :flash, and :css and :js: paths of a page's own
+   stylesheets and scripts, loaded after the shell's (BOU-1172)."
   [title content opts]
   (layout/admin-pilot-page-layout
    title
    (admin-shell content opts)
    {:user        (:user opts)
     :flash       (:flash opts)
-    :skip-header true}))
+    :skip-header true
+    :css         (into (vec layout/admin-pilot-css) (paths (:css opts)))
+    :js          (into (vec layout/admin-pilot-js) (paths (:js opts)))}))

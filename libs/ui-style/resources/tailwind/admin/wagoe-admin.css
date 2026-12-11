@@ -223,6 +223,20 @@
   stroke-width: 1.5;
 }
 
+/* A count or short label after an item's text (BOU-1172) */
+.nav-badge {
+  margin-left: auto;
+  padding: 0 var(--space-2);
+  min-width: 1.25rem;
+  border-radius: var(--radius-full);
+  background: var(--color-primary);
+  color: var(--color-primary-content);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  text-align: center;
+  flex-shrink: 0;
+}
+
 /* A long label truncates, rather than pushing the icon and chevron out */
 .nav-text,
 .nav-flyout-title {
@@ -325,6 +339,11 @@
     width: var(--sidebar-width-collapsed);
   }
 
+  /* Gone, not just transparent: its min-width would push the icon aside */
+  :root[data-sidebar="closed"] .admin-shell .nav-badge {
+    display: none;
+  }
+
   :root[data-sidebar="closed"] .admin-shell .nav-text,
   :root[data-sidebar="closed"] .admin-shell .admin-sidebar-nav h3 {
     opacity: 0;
@@ -374,6 +393,11 @@
   :root[data-sidebar="closed"] .admin-shell .nav-module .nav-text {
     opacity: 1;
     width: auto;
+  }
+
+  /* The flyout shows a label, so its count too */
+  :root[data-sidebar="closed"] .admin-shell .nav-module .nav-badge {
+    display: inline-block;
   }
 
   :root[data-sidebar="closed"] .admin-shell .nav-module .entity-list a {
