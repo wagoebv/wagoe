@@ -23,15 +23,12 @@
   [:span.nav-text {:title label} label])
 
 (defn- badge-text
-  "What a nav item's `:badge` shows: a value, or a function of no arguments
-   asked at render, so a count is the request's. Nil, or a function that
-   fails, shows none: a badge never takes the page down (BOU-1172)."
+  "What a nav item's `:badge` shows: a count or a short label, a `[:t ..]`
+   marker left for the renderer. A function of the user is asked by
+   `nav/for-user`. Nil or blank shows none (BOU-1172)."
   [badge]
-  (some-> (if (fn? badge)
-            (try (badge) (catch Exception _ nil))
-            badge)
-          str
-          not-empty))
+  (cond (vector? badge) badge
+        (some? badge)   (not-empty (str badge))))
 
 (defn- nav-link [attrs icon label & [badge]]
   [:a (merge attrs (alpine/sidebar-nav-link-attrs))
@@ -135,6 +132,11 @@
        [:main.admin-content
         content]]]]))
 
+(defn- paths
+  "`x` as a sequence of asset paths: one string is one path, not its letters."
+  [x]
+  (if (string? x) [x] x))
+
 (defn shell-page
   "A complete page titled `title` with `content` in the shell. `opts` as for
    `admin-shell`, plus :flash, and :css and :js: paths of a page's own
@@ -146,5 +148,5 @@
    {:user        (:user opts)
     :flash       (:flash opts)
     :skip-header true
-    :css         (into (vec layout/admin-pilot-css) (:css opts))
-    :js          (into (vec layout/admin-pilot-js) (:js opts))}))
+    :css         (into (vec layout/admin-pilot-css) (paths (:css opts)))
+    :js          (into (vec layout/admin-pilot-js) (paths (:js opts)))}))

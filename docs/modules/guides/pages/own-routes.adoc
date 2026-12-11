@@ -85,14 +85,16 @@ the page's own stylesheets and scripts after the shell's:
                    :js   ["/js/billing.js"]})
 ----
 
-A nav item may carry a `:badge`: a count or a short label shown after its
-text. A function of no arguments is asked each time the sidebar renders, so a
-count is current. One that fails shows no badge.
+A nav item may carry a `:badge`: a count, or a short label as a `[:t ..]`
+marker, shown after its text. A function of the signed-in user is asked on
+each page, so a count can be theirs or their tenant's. It runs on every page
+the sidebar shows: keep it cheap, or cache it. One that throws shows no badge,
+so catch and log inside it.
 
 [source,clojure]
 ----
 {:href "/web/billing/invoices" :label [:t :billing/nav-invoices] :icon :file-text
- :badge #(billing/open-invoice-count db-ctx)}
+ :badge (fn [user] (billing/open-invoice-count db-ctx (:tenant-id user)))}
 ----
 
 == Route-specific interceptors

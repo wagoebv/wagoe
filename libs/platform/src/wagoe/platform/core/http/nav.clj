@@ -9,7 +9,7 @@
              :items    [{:href \"/web/audit\" :label .. :icon :file-text
                          :access :platform-admin
                          :description ..     ; optional, for dashboard cards
-                         :badge ..           ; optional: a count or short label, or a fn of none asked at render
+                         :badge ..           ; optional: a count or short label, or a fn of the user asked per request
                          :also [\"/web/..\"]}]}}  ; optional, other paths it is active on
 
    An item with `:entity` (the admin contributes one per entity) is placed by
@@ -91,6 +91,16 @@
   (and (some? href)
        (or (= href uri) (str/starts-with? (str uri) (str href "/")))))
 
+(defn- badge-for
+  "`item` with its `:badge` function asked for `user`, as `:access` is, so a
+   count can be theirs or their tenant's. One that fails leaves no badge: a
+   badge never takes the page down; log inside the function (BOU-1172)."
+  [item user]
+  (let [b (:badge item)]
+    (if (or (fn? b) (var? b))
+      (assoc item :badge (try (b user) (catch Exception _ nil)))
+      item)))
+
 (defn for-user
   "`groups` with only the items `user` may open. The item whose href, or one
    of its `:also` paths, is the longest prefix of `uri` is `:active?`, and its
@@ -106,7 +116,8 @@
                     (sort-by (comp count first) >)
                     first
                     second)
-        mark   (fn [item] (cond-> item (= active (:href item)) (assoc :active? true)))]
+        mark   (fn [item] (cond-> (badge-for item user)
+                            (= active (:href item)) (assoc :active? true)))]
     (mapv (fn [group]
             (let [items (mapv mark (:items group))]
               (assoc group :items items :open? (boolean (some :active? items)))))

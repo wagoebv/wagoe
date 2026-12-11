@@ -94,20 +94,38 @@
 
 (deftest ^:unit a-nav-item-shows-its-badge
   ;; BOU-1172: License injected counts by href in JS
-  (let [badges #(mapv last (tagged (shell/sidebar [{:items [(merge {:href "/web/x" :label "X"} %)]}]) :span.nav-badge))]
-    (is (= ["3"] (badges {:badge 3})))
-    (is (= ["new"] (badges {:badge "new"})))
-    (testing "a function is asked at render, for the request's count"
-      (is (= ["7"] (badges {:badge (constantly 7)}))))
-    (testing "none, an empty one, or a function that fails shows none"
-      (is (= [] (badges {})))
-      (is (= [] (badges {:badge ""})))
-      (is (= [] (badges {:badge #(throw (ex-info "down" {}))}))))))
+  (let [badge-of (fn [nav href]
+                   (->> (tagged (shell/sidebar nav) :a)
+                        (filter #(= href (:href (second %))))
+                        (mapcat #(tagged % :span.nav-badge))
+                        (mapv last)))
+        one      #(badge-of [{:items [(merge {:href "/web/x" :label "X"} %)]}] "/web/x")]
+    (is (= ["3"] (one {:badge 3})))
+    (is (= ["new"] (one {:badge "new"})))
+    (is (= [[:t :billing/new]] (one {:badge [:t :billing/new]})) "a label is left for the translator")
+    (testing "none, or an empty one, shows none"
+      (is (= [] (one {})))
+      (is (= [] (one {:badge ""}))))
+    (testing "from a module's contribution, through collect and for-user, asked for the user"
+      (let [user   {:id 1 :role :admin}
+            groups (nav/collect [{:billing {:label "Billing"
+                                            :items [{:href "/web/billing" :label "Billing"
+                                                     :badge (fn [u] (when (= 1 (:id u)) 4))}
+                                                    {:href "/web/other" :label "Other"
+                                                     :badge (fn [_] (throw (ex-info "down" {})))}]}}]
+                                [] (constantly true))
+            nav    (nav/for-user groups "/web" user)]
+        (is (= ["4"] (badge-of nav "/web/billing")))
+        (is (= [] (badge-of nav "/web/other")) "a function that fails shows none")))))
 
 (deftest ^:unit a-shell-page-loads-its-own-assets-after-the-shells
   ;; BOU-1172: License rebuilt the page to add a stylesheet
-  (let [page (str (shell/shell-page "T" [:p "x"] {:css ["/css/license.css"] :js ["/js/license.js"]}))
-        at   #(str/index-of page %)]
-    (is (some? (at "/css/license.css")))
-    (is (some? (at "/js/license.js")))
-    (is (< (at "/css/wagoe-admin.css") (at "/css/license.css")) "after the shell's own")))
+  (let [assets (fn [opts]
+                 (let [page (shell/shell-page "T" [:p "x"] opts)]
+                   [(keep #(:href (second %)) (tagged page :link))
+                    (keep #(:src (second %)) (tagged page :script))]))
+        [css js] (assets {:css ["/css/license.css"] :js "/js/license.js"})
+        [css0 js0] (assets {})]
+    (is (= (conj (vec css0) "/css/license.css") (vec css)) "the shell's first, the page's after")
+    (is (= (conj (vec js0) "/js/license.js") (vec js)) "one string is one path")
+    (is (seq css0) "without its own, the shell's own")))

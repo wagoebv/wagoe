@@ -339,8 +339,12 @@
     width: var(--sidebar-width-collapsed);
   }
 
+  /* Gone, not just transparent: its min-width would push the icon aside */
+  :root[data-sidebar="closed"] .admin-shell .nav-badge {
+    display: none;
+  }
+
   :root[data-sidebar="closed"] .admin-shell .nav-text,
-  :root[data-sidebar="closed"] .admin-shell .nav-badge,
   :root[data-sidebar="closed"] .admin-shell .admin-sidebar-nav h3 {
     opacity: 0;
     width: 0;
@@ -389,6 +393,11 @@
   :root[data-sidebar="closed"] .admin-shell .nav-module .nav-text {
     opacity: 1;
     width: auto;
+  }
+
+  /* The flyout shows a label, so its count too */
+  :root[data-sidebar="closed"] .admin-shell .nav-module .nav-badge {
+    display: inline-block;
   }
 
   :root[data-sidebar="closed"] .admin-shell .nav-module .entity-list a {
