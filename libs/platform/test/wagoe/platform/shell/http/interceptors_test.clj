@@ -533,8 +533,9 @@
         (is (empty? reported))
         (is (= [[:attrs {:http.response.status_code status}] [:error]] spans)
             "the span is still an error: a 5xx on a server span")
-        (is (every? #(= :error (:level %)) (error-log-entries (ex-info "down" {:type type})))
-            "and logged at error")))))
+        (let [logged (error-log-entries (ex-info "down" {:type type}))]
+          (is (seq logged) "logged")
+          (is (every? #(= :error (:level %)) logged) "at error"))))))
 
 (deftest ^:unit each-newly-mapped-type-answers-its-status-and-names-itself
   ;; BOU-1167: these answered a 500 internal-error

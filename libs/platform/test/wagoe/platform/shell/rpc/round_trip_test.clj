@@ -482,6 +482,7 @@
     (testing "the platform's documented mapping applies across the hop"
       (is (= 404 (status-for :not-found)))
       (is (= 400 (status-for :validation-error)))
+      (is (= 503 (status-for :unavailable)) "a mapped 5xx keeps its status (BOU-1167)")
       (is (= 401 (status-for :unauthorized)))
       (is (= 403 (status-for :forbidden)))
       (is (= 409 (status-for :conflict))))
