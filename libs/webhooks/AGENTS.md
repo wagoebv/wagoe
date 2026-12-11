@@ -14,6 +14,7 @@ queue, filtered per tenant, and logged per attempt.
 | `wagoe.webhooks.shell.service` | `IWebhooks`: create subscriptions, dispatch events to jobs, deliver |
 | `wagoe.webhooks.shell.ssrf` | Refuses private addresses, honours `:allowed-hosts` |
 | `wagoe.webhooks.shell.http-transport` | Apache HttpClient, timeouts, no redirects, connects to the checked addresses |
+| `wagoe.webhooks.fetch` | Public guarded GET for a URL a user gave: checks every redirect hop, one deadline, body cap |
 | `wagoe.webhooks.shell.crypto` | `enc:v1:` AES-GCM for secrets at rest |
 | `wagoe.webhooks.shell.persistence` | Both tables on the application database |
 | `wagoe.webhooks.shell.module-wiring` | Integrant keys; `ig-config` |
