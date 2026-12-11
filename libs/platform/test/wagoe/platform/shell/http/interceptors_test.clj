@@ -525,6 +525,32 @@
         (is (= 1 (count reported)))
         (is (= [[:attrs {:http.response.status_code 500}] [:error]] spans))))))
 
+(deftest ^:unit a-mapped-server-error-is-meant-and-not-reported
+  ;; BOU-1167: a dependency that is down is an outcome, not a defect
+  (doseq [[type status] [[:unavailable 503] [:not-supported 501]]]
+    (testing (str type)
+      (let [{:keys [reported spans]} (reported-and-traced (ex-info "down" {:type type}))]
+        (is (empty? reported))
+        (is (= [[:attrs {:http.response.status_code status}] [:error]] spans)
+            "the span is still an error: a 5xx on a server span")
+        (let [logged (error-log-entries (ex-info "down" {:type type}))]
+          (is (seq logged) "logged")
+          (is (every? #(= :error (:level %)) logged) "at error"))))))
+
+(deftest ^:unit each-newly-mapped-type-answers-its-status-and-names-itself
+  ;; BOU-1167: these answered a 500 internal-error
+  (doseq [[type status] [[:method-not-allowed 405] [:unprocessable 422] [:not-supported 501] [:unavailable 503]]]
+    (let [result ((:error http-interceptors/http-error-handler)
+                  {:exception (ex-info "x" {:type type}) :correlation-id "c"})]
+      (is (= [status (name type)]
+             [(get-in result [:response :status]) (get-in result [:response :body :error :type])])
+          (str type))))
+  (testing "a mapped 5xx says its title, nothing of the exception"
+    (is (= "Service Unavailable"
+           (get-in ((:error http-interceptors/http-error-handler)
+                    {:exception (ex-info "db-host-7 refused" {:type :unavailable}) :correlation-id "c"})
+                   [:response :body :error :message])))))
+
 (deftest ^:unit ^:security a-session-token-in-the-path-reaches-no-log-line
   ;; BOU-1015: GET /api/v1/sessions/<token> logged the token; the tracer and
   ;; the error reporter see the same path

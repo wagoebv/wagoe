@@ -69,6 +69,8 @@
                           [(ex-info "no" {:type :not-found}) false]
                           [(ex-info "no" {:type :conflict}) false]
                           [(ex-info "no" {:type :internal-error}) true]
+                          ;; A mapped 5xx is meant (BOU-1167)
+                          [(ex-info "no" {:type :unavailable}) false]
                           [(RuntimeException. "no") true]]]
     (let [captured (atom 0)
           reporter #_{:clj-kondo/ignore [:missing-protocol-method]}

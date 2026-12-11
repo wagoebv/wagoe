@@ -19,6 +19,11 @@
    :user-exists               [409 "User Already Exists"]
    :resource-exists           [409 "Resource Already Exists"]
    :rate-limit-exceeded       [429 "Too Many Requests"]
+   ;; The rest of ADR-022's vocabulary, `errors/status->type` (BOU-1167).
+   :method-not-allowed        [405 "Method Not Allowed"]
+   :unprocessable             [422 "Unprocessable Entity"]
+   :not-supported             [501 "Not Implemented"]
+   :unavailable               [503 "Service Unavailable"]
    :business-rule-violation   [400 "Business Rule Violation"]
    :deletion-not-allowed      [403 "Deletion Not Allowed"]
    :hard-deletion-not-allowed [403 "Hard Deletion Not Allowed"]
@@ -37,6 +42,21 @@
     (if ex-type
       (get (merge default-error-mappings error-mappings) ex-type [500 "Internal Server Error"])
       [500 "Internal Server Error"])))
+
+(defn type-status
+  "The HTTP status an ex-data `:type` answers: the default mappings merged with
+   an app's `extra` ({type [status title]}). Unmapped or nil is a 500."
+  ([type] (type-status type nil))
+  ([type extra]
+   (first (get (merge default-error-mappings extra) type [500]))))
+
+(defn expected?
+  "Whether `type` is an outcome the code meant, mapped to a status, rather
+   than a defect: untyped or unmapped. A mapped 503 is expected too, say a
+   dependency that is down. What an app reports to error tracking (BOU-1167)."
+  ([type] (expected? type nil))
+  ([type extra]
+   (contains? (merge default-error-mappings extra) type)))
 
 (defn status-log-level
   "The level an error answered with `status` is logged at: a 4xx is the

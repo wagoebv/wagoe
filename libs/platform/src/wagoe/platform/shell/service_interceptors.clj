@@ -22,7 +22,8 @@
    - Service interceptors wrap pure business logic functions
    - Context carries operation metadata and observability services
    - Interceptors handle all cross-cutting concerns automatically"
-  (:require [wagoe.core.interceptor :as interceptor]
+  (:require [wagoe.core.http.error-status :as http-status]
+            [wagoe.core.interceptor :as interceptor]
             [wagoe.core.utils.pii-redaction :as pii]
             [wagoe.observability.logging.core :as logging]
             [wagoe.observability.logging.ports :as log-ports]
@@ -134,14 +135,18 @@
             ctx)})
 
 (def service-error-handling
-  "Reports a failed operation to error tracking, unless it failed with a typed
-   4xx: that is the caller's, not a fault (BOU-714)."
+  "Reports a failed operation to error tracking when it is a defect: a typed
+   4xx is the caller's (BOU-714), and a mapped 5xx such as :unavailable is
+   meant (BOU-1167)."
   {:name :service-error-handling
    ;; The throwable is under :exception. This read :error until BOU-714, so
    ;; nothing was ever reported.
    :error (fn [{:keys [operation-name params system context] error :exception :as ctx}]
             (when-let [error-reporter (:error-reporter system)]
-              (when (and error (>= (first (problem-details/exception-status error {})) 500))
+              ;; A defect only: a mapped 5xx, say :unavailable, is meant (BOU-1167)
+              (when (and error
+                         (>= (first (problem-details/exception-status error {})) 500)
+                         (not (http-status/expected? (:type (ex-data error)))))
                 ;; Add error breadcrumb
                 (error-reporting/add-breadcrumb
                  error-reporter

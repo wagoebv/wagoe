@@ -10,7 +10,7 @@
    `wagoe.platform.core.rpc`."
   (:require [wagoe.config :as config]
             [wagoe.core.utils.text :as text]
-            [wagoe.platform.core.http.problem-details :as problem-details]
+            [wagoe.core.http.error-status :as http-status]
             [wagoe.platform.core.rpc :as rpc]
             [clojure.string]
             [clojure.tools.logging :as log]
@@ -124,8 +124,7 @@
   (cond
     (nil? error-type)                             200
     (malformed-request-types error-type)          400
-    :else (or (first (get problem-details/default-error-mappings error-type))
-              500)))
+    :else (http-status/type-status error-type)))
 
 (defn rpc-handler
   "A Ring handler serving `protocol` backed by `implementation`.
