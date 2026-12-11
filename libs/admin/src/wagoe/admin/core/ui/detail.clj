@@ -92,7 +92,11 @@
 
 (defn- field-widget
   [field-name value field-config errors display]
-  (let [widget-type (:widget field-config :text-input)
+  (let [;; JSON data as text before any widget sees it: hiccup would render
+        ;; a vector as an element.
+        value (cond-> value
+                (and (= :json (:type field-config)) (not (forms/json-keys field-config))) json-text)
+        widget-type (:widget field-config :text-input)
         label (:label field-config (text/capitalize (name field-name)))
         ;; Never on a checkbox: there :required means "must be ticked", so a
         ;; NOT NULL boolean could not be saved unticked. It always sends a value.
@@ -213,7 +217,7 @@
 
        ;; Textarea
        (= widget-type :textarea)
-       (ui/textarea field-name (cond-> value (= field-type :json) json-text)
+       (ui/textarea field-name value
                     {:placeholder placeholder
                      :required required?
                      :readonly readonly?
@@ -348,13 +352,12 @@
 (defn- with-record-row-urls
   "Each :records field of `entity-config` with the URL of a blank row."
   [entity-config entity-name]
-  (update entity-config :fields
-          (fn [fields]
-            (into {} (map (fn [[k cfg]]
-                            [k (cond-> cfg
-                                 (:records cfg)
-                                 (assoc :row-url (str "/web/admin/" (name entity-name) "/record-row/" (name k))))]))
-                  fields))))
+  (reduce-kv (fn [c k cfg]
+               (cond-> c
+                 (:records cfg)
+                 (assoc-in [:fields k :row-url] (str "/web/admin/" (name entity-name) "/record-row/" (name k)))))
+             entity-config
+             (:fields entity-config)))
 
 ;; =============================================================================
 ;; Field Grouping Helpers

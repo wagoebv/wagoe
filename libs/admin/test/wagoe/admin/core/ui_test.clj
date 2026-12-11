@@ -343,9 +343,8 @@
                                            :options [[:iso [:t :admin.users/date-format-iso]]]})))))
 
     (testing "JSON values"
-      (let [result (ui/render-field-value :metadata {:key "value"} {:type :json})]
-        (is (vector? result))
-        (is (= :code (first result)))))
+      (is (= [:code "{\"key\":\"value\"}"]
+             (ui/render-field-value :metadata {"key" "value"} {:type :json}))))
 
     (testing "String values"
       (testing "Short strings"

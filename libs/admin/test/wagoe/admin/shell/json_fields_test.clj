@@ -3,8 +3,11 @@
    list of records too (BOU-1169). On the engine WAGOE_TEST_DB names."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [hiccup2.core :as h]
             [support.test-db :as test-db]
+            [wagoe.admin.core.ui :as admin-ui]
             [wagoe.admin.ports :as ports]
+            [wagoe.admin.shell.http.handlers.api :as api]
             [wagoe.admin.shell.http.handlers.crud :as crud]
             [wagoe.admin.shell.http.handlers.detail :as detail]
             [wagoe.admin.shell.http.support :as support]
@@ -77,10 +80,12 @@
 (def ^:private i18n-catalogue
   (catalogue/create-map-catalogue (catalogue/load-catalogue "wagoe/i18n/translations")))
 
-(defn- request [method & [form path]]
+(def ^:private admin {:id (random-uuid) :role :admin :active true})
+
+(defn- request [method & [form path user]]
   {:request-method      method
    :uri                 "/web/admin/accounts"
-   :user                {:id (random-uuid) :role :admin :active true}
+   :user                (or user admin)
    :headers             {}
    :path-params         (merge {:entity "accounts"} path)
    :form-params         form
@@ -113,3 +118,42 @@
                                        {:id (str (:id created))}))))]
         (is (str/includes? body "number: not a whole number"))
         (is (= 12 (get-in (ports/get-entity svc :accounts (:id created)) [:billing-address "number"])))))))
+
+(deftest ^:integration a-plain-json-field-edits-as-json-text
+  (let [{:keys [schema svc]} (system)
+        created (ports/create-entity svc :accounts {:name "Acme" :settings {"theme" "dark"}})
+        page    (str (:body ((detail/entity-detail-handler svc schema config)
+                             (request :get nil {:id (str (:id created))}))))]
+    (is (str/includes? page "&quot;theme&quot; : &quot;dark&quot;") "the textarea holds JSON, not EDN")
+    (testing "and saving that text unchanged succeeds"
+      ((crud/update-entity-handler svc schema config)
+       (request :put {"name" "Acme" "settings" "{\n  \"theme\" : \"dark\"\n}" "legal-ids" ""}
+                {:id (str (:id created))}))
+      (is (= {"theme" "dark"} (:settings (ports/get-entity svc :accounts (:id created))))))))
+
+(deftest ^:integration the-api-writes-and-reads-json-fields
+  (let [{:keys [schema svc]} (system)
+        created ((api/create-handler svc schema config)
+                 (assoc (request :post) :body-params {:name           "Acme"
+                                                      :billingAddress {:street "Main" :number 12}
+                                                      :legalIds       [{:type "kvk" :value "123"}]
+                                                      :settings       {:theme "dark" :n [1 2]}}))
+        id      (get-in created [:body "id"] (get-in created [:body :id]))
+        body    (:body ((api/get-handler svc schema config) (request :get nil {:id (str id)})))]
+    (is (= 201 (:status created)))
+    (is (= {"street" "Main" "number" 12} (get body "billingAddress")))
+    (is (= [{"type" "kvk" "value" "123"}] (get body "legalIds")))
+    (is (= {"theme" "dark" "n" [1 2]} (get body "settings")))))
+
+(deftest ^:integration ^:security the-record-row-route-checks-the-field-and-the-user
+  (let [{:keys [schema svc]} (system)
+        handler (detail/record-row-handler svc schema config)
+        refusal #(try (handler %) nil (catch clojure.lang.ExceptionInfo e (:type (ex-data e))))]
+    (is (= :not-found (refusal (request :get nil {:field "settings"}))) "a JSON field without :records")
+    (is (= :not-found (refusal (request :get nil {:field "name"}))))
+    (is (= :forbidden (refusal (request :get nil {:field "legal-ids"} {:id (random-uuid) :role :user :active true}))))))
+
+(deftest ^:integration ^:security json-data-is-escaped-in-every-widget
+  (let [html (str (h/html (admin-ui/render-field-widget :settings ["script" "x"] {:type :json :widget :markdown} nil)))]
+    (is (not (str/includes? html "<script>")))
+    (is (str/includes? html "&quot;script&quot;"))))

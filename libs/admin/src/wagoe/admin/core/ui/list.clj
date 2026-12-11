@@ -4,7 +4,8 @@
 
    Pure Hiccup generators. Depends on `base` for URL helpers, field-value
    rendering, and column sizing, and on `filters` for the filter builder."
-  (:require [wagoe.admin.core.schema-introspection :as introspection]
+  (:require [wagoe.admin.core.forms :as forms]
+            [wagoe.admin.core.schema-introspection :as introspection]
             [wagoe.admin.core.ui.base :as base]
             [wagoe.admin.core.ui.cells :as cells]
             [wagoe.admin.core.ui.drawer :as drawer]
@@ -85,7 +86,9 @@
         editable? (and (:can-edit permissions)
                        data?
                        (not (some #{field} (:readonly-fields entity-config)))
-                       (not= field primary-key))]
+                       (not= field primary-key)
+                       ;; A JSON object or records is edited on its form
+                       (not (forms/json-keys (get-in entity-config [:fields field]))))]
     (if editable?
       [:td {:class (str classes " editable")
             :data-label label

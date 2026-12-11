@@ -3,8 +3,7 @@
    to a field, and the child rows a parent is created with (BOU-570)."
   (:require [wagoe.admin.core.schema-introspection :as introspection]
             [cheshire.core :as json]
-            [clojure.string :as str]
-            [clojure.walk :as walk]))
+            [clojure.string :as str]))
 
 (defn shown-fields
   "The fields the entity form renders as a visible input, its many-to-many
@@ -205,7 +204,7 @@
           :let  [rest-name (subs n (count prefix))
                  path      (if (:object cfg)
                              [rest-name]
-                             (next (re-matches #"(\d{1,9})\.(.+)" rest-name)))]
+                             (next (re-matches #"(\d{1,18})\.(.+)" rest-name)))]
           :when (known (last path))]
       [k path v])))
 
@@ -251,9 +250,9 @@
 
 (defn- typed-object
   "[object error] for the object `m` sent: its declared keys, typed; nil
-   when nothing but a checkbox was filled in."
+   when nothing was filled in and no box ticked."
   [ks m]
-  (let [m     (walk/stringify-keys m)
+  (let [m     (update-keys m name)
         typed (into {} (map (fn [sub] [(name (:name sub)) (sub-value sub (get m (name (:name sub))))])) ks)
         value #(get typed (name (:name %)))
         bad   (some #(when (= ::invalid (value %)) %) ks)]
@@ -262,7 +261,7 @@
       [nil [:t (if (= :int (:type bad)) :admin/json-key-not-int :admin/json-key-not-decimal)
             {:key (name (:name bad))}]]
 
-      (some #(and (not= :boolean (:type %)) (some? (value %))) ks) [typed]
+      (some #(if (= :boolean (:type %)) (true? (value %)) (some? (value %))) ks) [typed]
       :else [nil])))
 
 (defn json-value
@@ -293,4 +292,4 @@
         [v]
         [nil [:t :admin/json-invalid]])
 
-      :else [(walk/stringify-keys v)])))
+      :else [v])))

@@ -7,6 +7,7 @@
             [wagoe.admin.core.ui.list :as list]
             [wagoe.shared.ui.core.components :as ui]
             [wagoe.shared.ui.core.icons :as icons]
+            [cheshire.core :as json]
             [clojure.string :as str]))
 
 (defn ^{:deprecated "1.1.0-rc-1"} render-inline-edit-cell
@@ -143,7 +144,7 @@
          :required required?
          :autofocus true
          :rows 2}
-        (str value)]
+        (if (coll? value) (json/generate-string value) (str value))]
 
        (= widget-type :select)
        (inline-select field field-config value "inline-input" required?)
@@ -216,7 +217,7 @@
           :required required?
           :autofocus true
           :rows 2}
-         (str value)]
+         (if (coll? value) (json/generate-string value) (str value))]
 
         (= widget-type :select)
         (inline-select field field-config value "inline-input error" required?)

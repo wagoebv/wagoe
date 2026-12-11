@@ -90,7 +90,8 @@
     (testing "JSON/CLOB types"
       (is (= :json (introspection/infer-field-type "JSON")))
       (is (= :json (introspection/infer-field-type "JSONB")))
-      (is (= :json (introspection/infer-field-type "CLOB"))))
+      ;; Character data, not JSON: a :json field refuses free text (BOU-1169)
+      (is (= :text (introspection/infer-field-type "CLOB"))))
 
     (testing "Double precision types"
       (is (= :decimal (introspection/infer-field-type "DOUBLE PRECISION")))

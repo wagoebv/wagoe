@@ -63,7 +63,7 @@
    "time" :time
    "json" :json
    "jsonb" :json
-   "clob" :json
+   "clob" :text
    "blob" :binary
    "tinyblob" :binary
    "mediumblob" :binary

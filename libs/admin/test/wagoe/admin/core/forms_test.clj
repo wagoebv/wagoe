@@ -130,3 +130,16 @@
       (is (= ["{\"a\": 1}"] (forms/json-value {:type :json} "{\"a\": 1}")))
       (is (= [nil [:t :admin/json-invalid]] (forms/json-value {:type :json} "{a")))
       (is (= [nil] (forms/json-value {:type :json} "  "))))))
+
+(deftest ^:unit json-value-of-checkboxes-only-test
+  (let [flags {:type :json :object [{:name :on :type :boolean}]}]
+    (is (= [{"on" true}] (forms/json-value flags {"on" ["false" "true"]})) "a ticked box is content")
+    (is (= [nil] (forms/json-value flags {"on" "false"})))))
+
+(deftest ^:unit rows-added-later-sort-last-test
+  (is (= ["a" "b" "c"]
+         (map #(get % "type")
+              (get (forms/gather-json-params account {"ids.0.type" "a"
+                                                      "ids.1765440000000123.type" "b"
+                                                      "ids.1765440000001007.type" "c"})
+                   "ids")))))

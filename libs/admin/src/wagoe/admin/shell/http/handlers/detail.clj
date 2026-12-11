@@ -188,4 +188,7 @@
       (when-not (:records field-config)
         (throw (ex-info "Not a records field"
                         {:type :not-found :entity-name entity-name :field field})))
-      (support/html-response request (admin-ui/json-record-row field field-config (row-index) {})))))
+      ;; Grows with time, so rows added later sort after earlier ones
+      (support/html-response request (admin-ui/json-record-row field field-config
+                                                               (+ (* 1000 (System/currentTimeMillis)) (rand-int 1000))
+                                                               {})))))
