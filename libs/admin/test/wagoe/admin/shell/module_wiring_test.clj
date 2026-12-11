@@ -231,3 +231,27 @@
     (is (= {:db-ctx ::admin-db :user-db-ctx ::user-db}
            (built {:audit-repository {:ctx ::user-db}})))
     (is (= {:db-ctx ::admin-db} (built nil)) "unknown: the dashboard falls back to admin's")))
+
+(deftest ^:unit an-apps-writers-reach-the-admin-service
+  ;; BOU-1170: the writers map was fixed inside the init-key
+  (let [config (get-in (wiring/ig-config {:writers {:accounts :wagoe/accounts-writer}} {}) [:components :wagoe/admin-service])]
+    (is (= {:accounts (ig/ref :wagoe/accounts-writer)} (:writers config))
+        "a component key in config, a ref in the graph, so Integrant builds the writer first"))
+  (let [writer #_{:clj-kondo/ignore [:missing-protocol-method]} (reify ports/IEntityWriter)
+        svc    (ig/init-key :wagoe/admin-service {:writers {:accounts writer}})]
+    (is (identical? writer (get-in svc [:writers :accounts])))))
+
+(defmethod ig/init-key ::stub-writer [_ _]
+  #_{:clj-kondo/ignore [:missing-protocol-method]} (reify ports/IEntityWriter))
+
+(deftest ^:unit an-apps-writer-ref-is-built-and-handed-to-the-admin-service
+  ;; Booted, not only as data: the ref resolves to the app's component
+  (let [system (ig/init {::stub-writer {}
+                         ;; Its other refs are the platform's, not what this tests
+                         :wagoe/admin-service (-> (wiring/ig-config {:writers {:accounts ::stub-writer}} {})
+                                                  (get-in [:components :wagoe/admin-service])
+                                                  (select-keys [:writers]))}
+                        [:wagoe/admin-service])]
+    (try
+      (is (identical? (::stub-writer system) (get-in system [:wagoe/admin-service :writers :accounts])))
+      (finally (ig/halt! system)))))

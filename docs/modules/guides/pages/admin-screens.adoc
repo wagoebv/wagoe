@@ -166,6 +166,58 @@ Most of these keys describe the user module's storage rather than the screen. A
 later release lets the module own the entity, so the file shrinks to what the
 screen looks like.
 
+== Writes through your own service
+
+When an entity's writes must run your rules, such as an audit entry, a check
+on another table or a call to another system, give it a writer of your own.
+An `IEntityWriter` takes updates and deletes. When it is also an
+`IEntityCreator`, the admin calls it for a create too; otherwise create stays
+the admin's own INSERT.
+
+[source,clojure]
+----
+(ns myapp.accounts.shell.admin-writer
+  (:require [integrant.core :as ig]
+            [wagoe.admin.ports :as admin]
+            [myapp.accounts.ports :as accounts]))
+
+(defrecord AccountWriter [service]
+  admin/IEntityWriter
+  (update-record! [_ id changes] (accounts/update-account service id changes))
+  (delete-records! [_ ids opts] (accounts/delete-accounts service ids opts))
+  admin/IEntityCreator
+  (create-record! [_ data] (:id (accounts/create-account service data))))
+
+(defmethod ig/init-key :wagoe/accounts-writer [_ {:keys [service]}]
+  (->AccountWriter service))
+----
+
+Make the writer a component of your module, in its `ig-config`:
+
+[source,clojure]
+----
+{:components {:wagoe/accounts-writer {:service (ig/ref :wagoe/accounts-service)}
+              ...}}
+----
+
+Then name the component in the admin's config, and let the entity say which
+writer it uses:
+
+[source,clojure]
+----
+:wagoe/admin
+{:writers  {:accounts :wagoe/accounts-writer}
+ :entities {:accounts {:writer :accounts}}}
+----
+
+Each method gets the fields the admin may write: no primary key, no read-only
+or hidden field, and on create no empty field the database has a default for.
+`create-record!` returns the new id. A refusal is a typed `ex-info`, shown on
+the form as the admin's own are. The admin calls `create-record!` inside its
+own transaction, which the record's links and child rows join, and an update
+there when the record has links. Write through `wagoe.platform.database` on
+the admin's database to join it.
+
 == A JSON column
 
 A `json` or `jsonb` column is a textarea of JSON text by default. Declare its

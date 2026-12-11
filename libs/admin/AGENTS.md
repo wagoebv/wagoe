@@ -32,7 +32,7 @@ add it to `schema/EntityOverrides` when the admin starts reading it.
 shell/http.clj               routes → handlers
 shell/http/handlers/*        parse the request, call the ports, render core/ui
   ↓ only through
-ports.clj                    ISchemaProvider, IAdminService, IListOverview, ILinks, IActionExecutor, IEntityWriter
+ports.clj                    ISchemaProvider, IAdminService, IListOverview, ILinks, IActionExecutor, IEntityWriter, IEntityCreator
   ↓ implemented by
 shell/service.clj            SQL via the platform adapter; wrapped by
 shell/scoped_service.clj     rights and tenant scoping, and by

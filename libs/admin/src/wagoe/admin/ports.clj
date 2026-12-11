@@ -485,6 +485,17 @@
     "Delete records `ids`, all or none; opts {:soft? bool}. Returns the ids
      deleted, as strings."))
 
+(defprotocol IEntityCreator
+  "Creates for an entity whose :writer implements it, so another module's
+   rules apply to a new record too (BOU-1170). A writer without it leaves
+   create to the admin's own INSERT. Separate from IEntityWriter, which is
+   stable and so gains no method."
+
+  (create-record! [this data]
+    "Create a record from `data`, read-only and hidden fields removed. Returns
+     the new record's id. Refusals are typed ex-infos. Always called inside
+     the admin's transaction, which its links and children join."))
+
 ;; =============================================================================
 ;; List Overview Port (ADR-040)
 ;; =============================================================================
