@@ -10,6 +10,8 @@
             [wagoe.workflow.ports :as ports]
             [wagoe.workflow.shell.persistence :as persistence]
             [wagoe.workflow.shell.admin-adapter :as admin-adapter]
+            [wagoe.workflow.shell.registry :as registry]
+            [wagoe.workflow.shell.service :as service]
             [wagoe.platform.ports.admin :as admin-ports]
             [wagoe.platform.shell.database.migrations :as mig]
             [clojure.string :as str]
@@ -279,3 +281,86 @@
     (testing "every instance of the entity is removed"
       (is (= 2 (admin-ports/remove-entity-workflows! port nil :invoice entity-id)))
       (is (nil? (ports/find-instance-by-entity @test-store :invoice entity-id))))))
+
+;; =============================================================================
+;; A namespaced workflow id (BOU-1156)
+;; =============================================================================
+
+(def ^:private invoice-def
+  {:id            :app/invoice-workflow
+   :initial-state :queued
+   :states        #{:queued :charged}
+   :transitions   [{:from :queued :to :charged}]})
+
+(def ^:private shipping-def
+  {:id            :app/shipping
+   :initial-state :ship/ready
+   :states        #{:ship/ready :ship/sent}
+   :transitions   [{:from :ship/ready :to :ship/sent}]})
+
+(defn- with-definitions [f]
+  (registry/clear-registry!)
+  (run! registry/register-workflow! [invoice-def shipping-def])
+  (try (f (service/create-workflow-service @test-store (registry/create-workflow-registry)))
+       (finally (registry/clear-registry!))))
+
+(deftest ^:integration a-namespaced-workflow-id-survives-the-store
+  (with-definitions
+    (fn [svc]
+      (let [entity (UUID/randomUUID)
+            {:keys [id]} (ports/start-workflow! svc {:workflow-id :app/invoice-workflow
+                                                     :entity-type :app/invoice
+                                                     :entity-id   entity})]
+        (testing "start, load and transition"
+          (is (= [:app/invoice-workflow :app/invoice]
+                 ((juxt :workflow-id :entity-type) (ports/find-instance @test-store id))))
+          (is (:success? (ports/transition! svc {:instance-id id :transition :charged :actor-roles []})))
+          (is (= :charged (:current-state (ports/find-instance @test-store id)))))
+        (testing "the audit log keeps the namespace"
+          (is (= [[:app/invoice-workflow :app/invoice]]
+                 (map (juxt :workflow-id :entity-type) (ports/find-audit-log @test-store id)))))
+        (testing "lists and finds by the namespaced values"
+          (is (= [id] (map :id (ports/list-instances @test-store {:workflow-id :app/invoice-workflow
+                                                                  :entity-type :app/invoice}))))
+          (is (= id (:id (ports/find-instance-by-entity @test-store :app/invoice entity)))))))))
+
+(deftest ^:integration namespaced-states-survive-the-store
+  (with-definitions
+    (fn [svc]
+      (let [{:keys [id]} (ports/start-workflow! svc {:workflow-id :app/shipping :entity-type :parcel
+                                                     :entity-id (UUID/randomUUID)})]
+        (is (:success? (ports/transition! svc {:instance-id id :transition :ship/sent :actor-roles []})))
+        (is (= [id] (map :id (ports/list-instances @test-store {:current-state :ship/sent}))))
+        (is (= [[:ship/ready :ship/sent]] (map (juxt :from-state :to-state) (ports/find-audit-log @test-store id))))))))
+
+(deftest ^:integration a-row-stored-with-the-bare-name-still-resolves
+  (with-definitions
+    (fn [svc]
+      (let [entity (UUID/randomUUID)
+            old    (make-instance {:workflow-id :invoice-workflow :entity-type :invoice
+                                   :entity-id entity :current-state :queued})]
+        (ports/save-instance! @test-store old)
+        (ports/save-audit-entry! @test-store (make-audit-entry old))
+        (testing "listed, found and started again without a second instance"
+          (is (= [(:id old)] (map :id (ports/list-instances @test-store {:workflow-id :app/invoice-workflow}))))
+          (is (= (:id old) (:id (ports/find-instance-by-entity @test-store :app/invoice entity))))
+          (is (= (:id old) (:id (ports/start-workflow! svc {:workflow-id :app/invoice-workflow
+                                                            :entity-type :app/invoice
+                                                            :entity-id   entity}))))
+          (is (= 1 (count (ports/list-instances @test-store {:entity-id entity})))))
+        (testing "transitioned"
+          (is (:success? (ports/transition! svc {:instance-id (:id old) :transition :charged :actor-roles []})))
+          (is (= :charged (:current-state (ports/find-instance @test-store (:id old))))))
+        (testing "removed with its audit log by the namespaced entity type"
+          (is (= 1 (persistence/delete-entity-instances! (:datasource @test-store) :app/invoice entity)))
+          (is (nil? (ports/find-instance @test-store (:id old))))
+          (is (empty? (ports/find-audit-log @test-store (:id old)))))))))
+
+(deftest ^:unit a-bare-name-finds-only-a-single-namespaced-definition
+  (registry/clear-registry!)
+  (try
+    (registry/register-workflow! invoice-def)
+    (is (= invoice-def (registry/get-workflow :invoice-workflow)))
+    (registry/register-workflow! (assoc invoice-def :id :other/invoice-workflow))
+    (is (nil? (registry/get-workflow :invoice-workflow)) "two of that name: neither is guessed")
+    (finally (registry/clear-registry!))))

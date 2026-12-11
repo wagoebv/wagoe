@@ -708,3 +708,13 @@
           (let [response (get-as uri nil {})]
             (is (= 302 (:status response)))
             (is (str/starts-with? (get-in response [:headers "Location"]) "/web/login"))))))))
+
+(deftest ^:unit the-api-gives-a-namespaced-id-whole
+  ;; BOU-1156: the API gave the name only, which no filter then matched
+  (let [resp (#'sut/instance->response {:id (UUID/randomUUID) :workflow-id :app/order :entity-type :app/order
+                                        :entity-id (UUID/randomUUID) :current-state :app/paid} nil)]
+    (is (= ["app/order" "app/order" "app/paid"] ((juxt :workflow-id :entity-type :current-state) resp)))))
+
+(deftest ^:unit an-available-transition-is-named-whole
+  (is (= {:id "ship/sent" :to "ship/sent" :enabled true}
+         (transitions/transition-view {:id :ship/sent :to :ship/sent :enabled? true}))))

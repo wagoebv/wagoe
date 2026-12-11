@@ -40,8 +40,20 @@
                      (Instant/ofEpochMilli ms)
                      (Instant/parse v))
     nil))
-(defn- kw->str [k] (when k (name k)))
+(defn- kw->str
+  "The whole keyword, namespace included: `name` dropped it, and a stored
+   `:app/flow` came back as `:flow`, which no registered definition has (BOU-1156)."
+  [k]
+  (when k (if (keyword? k) (subs (str k) 1) (str k))))
+
 (defn- str->kw [s] (when s (keyword s)))
+
+(defn- stored-as
+  "Matches `k` in `col`: written whole now, but a row written before BOU-1156
+   holds only the name."
+  [col k]
+  (let [whole (kw->str k) bare (name k)]
+    (if (= whole bare) [:= col whole] [:in col [whole bare]])))
 
 ;; =============================================================================
 ;; workflow_instances  — row <-> entity mapping
@@ -121,7 +133,7 @@
    decides (BOU-563). Returns the number of instances deleted."
   [connectable entity-type entity-id]
   (let [by-entity [:and
-                   [:= :entity_type (kw->str entity-type)]
+                   (stored-as :entity_type entity-type)
                    [:= :entity_id (uuid->str entity-id)]]]
     (jdbc/execute! connectable (sql/format {:delete-from :workflow_audit :where by-entity}))
     (:next.jdbc/update-count
@@ -201,7 +213,7 @@
                                  (sql/format {:select   [:*]
                                               :from     [:workflow_instances]
                                               :where    [:and
-                                                         [:= :entity_type (kw->str entity-type)]
+                                                         (stored-as :entity_type entity-type)
                                                          [:= :entity_id   (uuid->str entity-id)]]
                                               :order-by [[:created_at :desc]]
                                               :limit    1})
@@ -251,10 +263,10 @@
            :or {limit 50 offset 0}} opts
           sort-column (get sort-columns sort)
           conditions (cond-> []
-                       workflow-id   (conj [:= :workflow_id (kw->str workflow-id)])
-                       entity-type   (conj [:= :entity_type (kw->str entity-type)])
+                       workflow-id   (conj (stored-as :workflow_id workflow-id))
+                       entity-type   (conj (stored-as :entity_type entity-type))
                        entity-id     (conj [:= :entity_id (uuid->str entity-id)])
-                       current-state (conj [:= :current_state (kw->str current-state)]))
+                       current-state (conj (stored-as :current_state current-state)))
           query (cond-> {:select   [:*]
                          :from     [:workflow_instances]
                          :order-by (if sort-column

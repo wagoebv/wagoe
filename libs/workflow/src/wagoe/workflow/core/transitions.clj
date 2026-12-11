@@ -246,8 +246,9 @@
    keywords, and `:enabled` for `:enabled?`. The workflow API and a scaffolded
    module's transition route share it, so both answer the same shape."
   [t]
-  (cond-> {:id      (name (:id t))
-           :to      (name (:to t))
+  ;; Whole, so a namespaced id posted back finds its transition (BOU-1156)
+  (cond-> {:id      (let [k (:id t)] (if (keyword? k) (subs (str k) 1) (str k)))
+           :to      (let [k (:to t)] (if (keyword? k) (subs (str k) 1) (str k)))
            :enabled (boolean (:enabled? t))}
     (:label t)  (assoc :label (:label t))
     (:reason t) (assoc :reason (name (:reason t)))))

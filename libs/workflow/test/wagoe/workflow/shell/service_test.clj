@@ -748,3 +748,12 @@
                (some-> (first-block-under path heading re)
                        read-string
                        :wagoe/workflow)))))))
+
+(deftest ^:unit a-namespaced-entity-type-is-measured-whole
+  ;; BOU-1156: the column holds ns/name, so the check counts both
+  (let [e (try (ports/start-workflow! *service* {:workflow-id :order-workflow
+                                                 :entity-type (keyword (apply str (repeat 200 "n"))
+                                                                       (apply str (repeat 100 "e")))
+                                                 :entity-id   (UUID/randomUUID)})
+               (catch clojure.lang.ExceptionInfo e e))]
+    (is (= :validation-error (:type (ex-data e))))))

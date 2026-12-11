@@ -90,3 +90,13 @@
     (is (= {"Pending" "tone-neutral" "Paid" "tone-success"
             "On hold" "tone-info" "Shipped" "tone-info"}
            tones))))
+
+(deftest ^:unit a-namespaced-id-is-shown-whole
+  ;; BOU-1156: shown by its name only, typing it into a filter found nothing
+  (let [inst  (assoc instance :workflow-id :app/order :entity-type :app/order)
+        text  (pr-str (ui/instances-table [inst]))
+        page  (pr-str (ui/instance-detail-page inst nil
+                                               [{:transition :app/pay :from-state :pending :to-state :paid}] {}))]
+    (is (str/includes? text "app/order"))
+    (is (str/includes? page "app/order"))
+    (is (str/includes? page "app/pay"))))

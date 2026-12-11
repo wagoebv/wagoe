@@ -24,6 +24,11 @@
 ;; State Badge
 ;; =============================================================================
 
+(defn- whole
+  "A keyword as text, namespace included: what the store holds (BOU-1156)."
+  [k]
+  (when k (if (keyword? k) (subs (str k) 1) (str k))))
+
 (defn state-badge
   "Render a state keyword as a tone badge, the look the admin entity pages give
    an enum value (`c-badge tone-*` in wagoe-admin.css).
@@ -144,7 +149,7 @@
          [:tr
           [:td {:style "white-space: nowrap; font-size: 0.85em;"}
            (str (:occurred-at entry))]
-          [:td [:code (name (:transition entry))]]
+          [:td [:code (whole (:transition entry))]]
           [:td (state-badge (:from-state entry) :visited)]
           [:td (state-badge (:to-state entry) (if now? :current :visited))]
           [:td
@@ -198,8 +203,8 @@
       :columns    instance-columns
       :open-label [:t :workflow/button-open-instance]
       :cells      [[:a {:href href} (short-id (:id inst))]
-                   [:code (name (:workflow-id inst))]
-                   [:code (name (:entity-type inst))]
+                   [:code (whole (:workflow-id inst))]
+                   [:code (whole (:entity-type inst))]
                    (short-id (:entity-id inst))
                    (state-badge (:current-state inst) :current)
                    [:span.c-datetime (str (:updated-at inst))]]})))
@@ -332,7 +337,7 @@
      Complete HTML page structure"
   [instance definition audit-entries opts]
   (let [current-state (:current-state instance)
-        wf-name       (name (:workflow-id instance))
+        wf-name       (whole (:workflow-id instance))
         n             (count audit-entries)]
     (admin-page
      [:t :workflow/page-detail-title {:name wf-name}]
@@ -348,7 +353,7 @@
              [:dt [:t :workflow/detail-workflow]]
              [:dd [:code wf-name]]
              [:dt [:t :workflow/detail-entity-type]]
-             [:dd [:code (name (:entity-type instance))]]
+             [:dd [:code (whole (:entity-type instance))]]
              [:dt [:t :workflow/detail-entity-id]]
              [:dd [:code (str (:entity-id instance))]]
              [:dt [:t :workflow/detail-state]]
