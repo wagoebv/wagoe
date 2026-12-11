@@ -31,7 +31,11 @@
     (let [data    (catalogue/load-catalogue resolved-paths)
           cat     (catalogue/create-map-catalogue data)
           locales (set (keys data))]
-      (log/info "i18n service initialized" {:locales locales})
+      (if (seq locales)
+        (log/info "i18n service initialized" {:locales locales})
+        ;; Every marker would then render as its key (BOU-1163)
+        (log/warn "i18n loaded no catalogue: pages will show key names"
+                  {:catalogue-paths resolved-paths}))
       {:catalogue       cat
        :default-locale  default-locale
        :catalogue-paths resolved-paths

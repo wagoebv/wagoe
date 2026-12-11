@@ -642,3 +642,18 @@
     (is (nil? (doctor/check-csrf-secret {:wagoe/http {:security {:csrf {:enabled? true :secret "#env X"}}}}
                                         {"CSRF_SECRET" "short"} "prod"))
         "a secret in the config is check-secret-refs' to judge")))
+
+(deftest ^:unit i18n-catalogue-check
+  ;; BOU-1163: markers rendered as key names in production, and nobody heard
+  (let [level #(:level (first (doctor/check-i18n-catalogue %1 %2 %3)))]
+    (testing "no translated UI, nothing to say"
+      (is (= :pass (level {} #{} "(defn page [] [:p \"hi\"])"))))
+    (testing "the admin or [:t] markers without i18n"
+      (is (= :warn (level {:wagoe/admin {}} #{} "")))
+      (is (= :warn (level {} #{} "[:t :app/title]"))))
+    (testing "i18n configured without a catalogue path"
+      (is (= :warn (level {:wagoe/admin {} :wagoe/i18n {:default-locale :en}} #{} ""))))
+    (testing "a catalogue path, or i18n enabled in code with its default"
+      (is (= :pass (level {:wagoe/admin {} :wagoe/i18n {:catalogue-path "wagoe/i18n/translations"}} #{} "")))
+      (is (= :pass (level {:wagoe/admin {} :wagoe/i18n {:catalogue-paths ["a" "b"]}} #{} "")))
+      (is (= :pass (level {:wagoe/admin {}} #{:wagoe/i18n} ""))))))

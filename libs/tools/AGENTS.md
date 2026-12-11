@@ -75,6 +75,7 @@ bb doctor --all              # Config checks plus the environment checks of bb d
 | `plaintext-secrets` | error | A literal string under a key naming a secret (`:password`, `:api-key`, `:token`, …), outside the test profile; in prod and acc an `#or` literal fallback too |
 | `reset-endpoint-flag` | error | `:test/reset-endpoint-enabled?` true outside test/dev |
 | `rate-limit-cache` | error | Rate limiting on without `:wagoe/cache` active (prod refuses to boot) |
+| `i18n-catalogue` | warn | The admin or `[:t]` markers in use while `:wagoe/i18n` loads no catalogue, so pages show key names |
 
 A module whose library is genuinely missing is not checked here: it throws
 `:wagoe/module-library-missing` at boot, naming the library and both ways out

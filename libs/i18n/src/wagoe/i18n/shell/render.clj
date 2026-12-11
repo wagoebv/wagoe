@@ -11,7 +11,8 @@
 
    Dev mode wraps each resolved marker in:
      [:span {:data-i18n (str key)} translated-string]"
-  (:require [hiccup2.core :as h]))
+  (:require [clojure.tools.logging :as log]
+            [hiccup2.core :as h]))
 
 ;; =============================================================================
 ;; Marker detection
@@ -27,6 +28,16 @@
 ;; =============================================================================
 ;; Marker resolution
 ;; =============================================================================
+
+(defonce ^:private warned-no-catalogue (atom false))
+
+(defn- warn-no-catalogue!
+  "Log once per process that a marker rendered as its key: the page shows key
+   names, and nothing else said so (BOU-1163)."
+  [key]
+  (when (compare-and-set! warned-no-catalogue false true)
+    (log/warn "An i18n marker rendered without a catalogue, so pages show key names; configure :wagoe/i18n with a catalogue"
+              {:key key})))
 
 (defn- resolve-marker
   "Resolve a single [:t ...] marker to a string using t-fn.
@@ -47,7 +58,8 @@
         ;; and forgetting it was an NPE from inside the walk, at the first
         ;; marker anyone added (BOU-484).
         result (if (nil? t-fn)
-                 (if (keyword? key) (subs (str key) 1) (str key))
+                 (do (warn-no-catalogue! key)
+                     (if (keyword? key) (subs (str key) 1) (str key)))
                  (if n
                    (t-fn key params n)
                    (if (seq params)

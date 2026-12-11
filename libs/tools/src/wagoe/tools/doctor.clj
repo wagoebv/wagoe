@@ -520,6 +520,38 @@
 ;; Shell: file loading
 ;; =============================================================================
 
+(def ^:private i18n-fix
+  (str "Add :wagoe/i18n {:catalogue-paths [\"wagoe/i18n/translations\"] :default-locale :en} "
+       "to the profile's :active section (and your own catalogue path, when you have one)."))
+
+(defn check-i18n-catalogue
+  "Warn when the app's pages use `[:t ...]` markers, through the admin or its
+   own source, while no :wagoe/i18n loads a catalogue: every marker then shows
+   its key name, with nothing logged (BOU-1163). `code-modules` are the
+   modules the app enables in code, which wire i18n with its default catalogue."
+  [active code-modules src-text]
+  (let [uses-markers? (or (contains? active :wagoe/admin)
+                          (str/includes? (or src-text "") "[:t :"))
+        i18n          (get active :wagoe/i18n)
+        paths         (when (map? i18n)
+                        (seq (or (:catalogue-paths i18n) (some-> (:catalogue-path i18n) vector))))]
+    (cond
+      (not uses-markers?)
+      [{:id :i18n-catalogue :level :pass :msg "No translated UI, i18n not required"}]
+
+      (and (nil? i18n) (not (contains? code-modules :wagoe/i18n)))
+      [{:id :i18n-catalogue :level :warn
+        :msg "The UI uses [:t] markers but :wagoe/i18n is not configured: pages show key names"
+        :fix i18n-fix}]
+
+      (and (some? i18n) (not paths))
+      [{:id :i18n-catalogue :level :warn
+        :msg ":wagoe/i18n names no catalogue path: pages show key names"
+        :fix i18n-fix}]
+
+      :else
+      [{:id :i18n-catalogue :level :pass :msg "i18n loads a catalogue"}])))
+
 (defn- root-dir [] (System/getProperty "user.dir"))
 
 (defn- config-path [env]
@@ -712,7 +744,8 @@
          (check-prod-placeholders config-text env)
          (check-reset-endpoint-flag (or parsed {}) env)
          (check-rate-limit-cache resolved env)
-         (check-upgrade-wiring src-text))))))
+         (check-upgrade-wiring src-text)
+         (check-i18n-catalogue active (code-enabled-modules (root-dir)) src-text))))))
 
 ;; =============================================================================
 ;; Output formatting
