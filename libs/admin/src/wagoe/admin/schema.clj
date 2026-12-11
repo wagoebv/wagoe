@@ -310,6 +310,13 @@
 
 (def DisplayRole (into [:enum] (sort display/roles)))
 
+(def SubField
+  "One key of a JSON field's object or record (BOU-1169)."
+  [:map {:closed true}
+   [:name {:description "The JSON key"} :keyword]
+   [:label {:optional true :description "Label of its input; a string or a [:t key] marker"} :any]
+   [:type {:optional true :description "Value type (default :string)"} [:enum :string :int :decimal :boolean]]])
+
 (def FieldOverride
   (closed-map
    [:name "The column this field reads; defaults to the key"]
@@ -343,7 +350,9 @@
       [:until {:optional true :description "Field -> values that end the urgency, such as {:status [:paid]}"}
        [:map-of :keyword [:sequential :any]]]]]]
    [:total "true: the list shows this field's total for the page" :boolean]
-   [:options-source "A combobox over a list the admin knows, rather than a text input" [:enum :timezones]]))
+   [:options-source "A combobox over a list the admin knows, rather than a text input" [:enum :timezones]]
+   [:object "A :json field holding one object: one input per key" [:sequential {:min 1} SubField]]
+   [:records "A :json field holding a list of objects: one row per object, with add and remove" [:sequential {:min 1} SubField]]))
 
 (def SummaryEntry
   (closed-map

@@ -120,7 +120,8 @@
 
             ; Handle array values (e.g., from checkbox + hidden field pattern)
             ; Take the last value when multiple values are submitted
-            normalized-value (if (vector? value)
+            ; A JSON field's list is its value (BOU-1169).
+            normalized-value (if (and (vector? value) (not= :json field-type))
                                (last value)
                                value)
             ;; A file input left empty keeps the stored file
@@ -137,11 +138,24 @@
                           (upload-bytes field-keyword normalized-value)
 
                           ;; A file sent to a field that takes none
-                          (map? normalized-value)
+                          (and (map? normalized-value)
+                               (or (not= :json field-type) (contains? normalized-value :tempfile)))
                           (throw (ex-info "Not a file field"
                                           {:type :validation-error
                                            :field field-keyword
                                            :message (str "Field '" (name field-keyword) "' does not take a file")}))
+
+                          ;; JSON text, or the object or records the form
+                          ;; gathered (BOU-1169)
+                          (= field-type :json)
+                          (let [[v error] (forms/json-value field-config normalized-value)]
+                            (when error
+                              (throw (ex-info "Invalid JSON value"
+                                              {:type :validation-error
+                                               :field field-keyword
+                                               :value normalized-value
+                                               :message error})))
+                            v)
 
                            ; Empty strings become nil
                           (str/blank? normalized-value) nil
@@ -252,10 +266,12 @@
    the form (BOU-521). Parsing field by field reports every bad field at once,
    in the {field [message]} shape the form already renders, and keeps what the
    user typed in `data` so the re-rendered form shows it. A stored file the
-   form removes (`forms/remove-file-param`) is cleared."
+   form removes (`forms/remove-file-param`) is cleared. The inputs of a JSON
+   object or records field are read as one value (BOU-1169)."
   ([params entity-config] (parse-form-params-checked params entity-config nil))
   ([params entity-config zones]
-   (let [[params removed] (forms/split-remove-params entity-config params)]
+   (let [[params removed] (forms/split-remove-params entity-config params)
+         params           (forms/gather-json-params entity-config params)]
      (-> (reduce-kv
           (fn [[data errors] field-name value]
             (try
@@ -266,8 +282,11 @@
               (catch clojure.lang.ExceptionInfo e
                 (let [{:keys [type field message]} (ex-data e)]
                   (if (= :validation-error type)
-                    ;; A file part is not shown again: it would print its temp file
-                    [(assoc data field (let [v (if (vector? value) (last value) value)] (when-not (map? v) v)))
+                    ;; A file part is not shown again: it would print its temp file.
+                    ;; A JSON object or records are, as typed.
+                    [(assoc data field (if (forms/json-keys (get-in entity-config [:fields field]))
+                                         value
+                                         (let [v (if (vector? value) (last value) value)] (when-not (map? v) v))))
                      (assoc errors field [message])]
                     (throw e))))))
           [{} {}]
@@ -763,35 +782,35 @@
    (foreign-key-options admin-service config entity-configs entity-name
                         (get-in entity-configs [entity-name :editable-fields]) values))
   ([admin-service config entity-configs entity-name fields values]
-  (let [entity-config (get entity-configs entity-name)
-        page-size     (get-in config [:pagination :max-page-size] 200)]
-    (into (into {} (for [field fields :when (timezone-field? entity-config field)]
-                     [field (timezone-combobox entity-name field values)]))
-          (for [[field parent] (introspection/declared-parents entity-name entity-configs)
-                :when (some #{field} fields)
-                :let  [parent-cfg (get entity-configs parent)
-                       label      (label-field parent-cfg)
-                       page       (try (ports/list-entities admin-service parent
-                                                            {:limit page-size :sort label :sort-dir :asc})
-                                       (catch Exception e
-                                         (log/warn e "foreign key left as a text input: parent rows unreadable"
-                                                   {:entity entity-name :field field :parent parent})
-                                         ::unreadable))
-                       rows       (:records page)
-                       current    (some-> (get values field) str)
-                       readable?  (not= ::unreadable page)
-                       fits?      (and readable? (<= (:total-count page 0) (count rows)))]
-                :when (and readable? (or fits? (text-label? parent-cfg)))]
-            (if-not fits?
-              [field {:url   (options-url entity-name field)
-                      :label (when current (current-label admin-service parent parent-cfg rows current))}]
-              (let [options (mapv #(row->option parent-cfg %) rows)]
-                [field (cond->> (cond-> options
+   (let [entity-config (get entity-configs entity-name)
+         page-size     (get-in config [:pagination :max-page-size] 200)]
+     (into (into {} (for [field fields :when (timezone-field? entity-config field)]
+                      [field (timezone-combobox entity-name field values)]))
+           (for [[field parent] (introspection/declared-parents entity-name entity-configs)
+                 :when (some #{field} fields)
+                 :let  [parent-cfg (get entity-configs parent)
+                        label      (label-field parent-cfg)
+                        page       (try (ports/list-entities admin-service parent
+                                                             {:limit page-size :sort label :sort-dir :asc})
+                                        (catch Exception e
+                                          (log/warn e "foreign key left as a text input: parent rows unreadable"
+                                                    {:entity entity-name :field field :parent parent})
+                                          ::unreadable))
+                        rows       (:records page)
+                        current    (some-> (get values field) str)
+                        readable?  (not= ::unreadable page)
+                        fits?      (and readable? (<= (:total-count page 0) (count rows)))]
+                 :when (and readable? (or fits? (text-label? parent-cfg)))]
+             (if-not fits?
+               [field {:url   (options-url entity-name field)
+                       :label (when current (current-label admin-service parent parent-cfg rows current))}]
+               (let [options (mapv #(row->option parent-cfg %) rows)]
+                 [field (cond->> (cond-> options
                                   ;; A parent the list does not show (soft-deleted): kept,
                                   ;; so saving the form does not change it.
-                                  (and current (not-any? #(= current (first %)) options))
-                                  (conj [current current]))
-                         (not (get-in entity-config [:fields field :required])) (into [["" "—"]]))])))))))
+                                   (and current (not-any? #(= current (first %)) options))
+                                   (conj [current current]))
+                          (not (get-in entity-config [:fields field :required])) (into [["" "—"]]))])))))))
 
 (defn- all-entity-configs [schema-provider]
   (:configs (entity-configs schema-provider)))

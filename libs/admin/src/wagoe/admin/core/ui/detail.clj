@@ -9,11 +9,13 @@
             [wagoe.admin.core.ui.list :as list]
             [wagoe.admin.core.forms :as forms]
             [wagoe.admin.core.schema-introspection :as introspection]
+            [wagoe.admin.schema :as admin-schema]
             [wagoe.shared.ui.core.combobox :as combobox]
             [wagoe.shared.ui.core.components :as ui]
             [wagoe.shared.ui.core.form :as form]
             [wagoe.shared.ui.core.icons :as icons]
             [wagoe.shared.ui.core.modal :as modal]
+            [cheshire.core :as json]
             [clojure.string :as str]))
 
 ;; =============================================================================
@@ -33,6 +35,61 @@
     "full-width"
     "half-width"))
 
+;; =============================================================================
+;; JSON objects and records (BOU-1169)
+;; =============================================================================
+
+(declare field-widget)
+
+(defn- sub-inputs
+  "An input per key of a JSON object or record, named by `param-of` the key."
+  [ks param-of values readonly?]
+  [:div.form-fields {:class "form-fields json-keys"}
+   (for [{k :name t :type :or {t :string} :as sub} ks]
+     (field-widget (keyword (param-of k))
+                   (when (map? values) (get values (name k)))
+                   {:label    (or (:label sub) (form/label-text k))
+                    :type     t
+                    :widget   (admin-schema/get-default-widget t)
+                    :readonly readonly?}
+                   nil nil))])
+
+(defn json-record-row
+  "Row `index` of the :records field `field-name`: an input per key, and a
+   remove button."
+  [field-name field-config index values]
+  (let [readonly? (:readonly field-config false)]
+    [:div.child-row {:class "child-row json-record"}
+     (sub-inputs (:records field-config) #(forms/sub-param field-name index %) values readonly?)
+     (when-not readonly?
+       [:button.button.secondary {:type "button" :data-remove-closest ".json-record"}
+        (icons/icon :trash {:size 14})
+        [:t :admin/button-remove-row]])]))
+
+(defn- json-records
+  "The rows of a :records field and a button that adds one through HTMX.
+   The hidden input marks the field, so removing every row empties it."
+  [field-name field-config value]
+  (let [list-id (str "json-records-" (name field-name))]
+    (list
+     [:input {:type "hidden" :name (name field-name) :value ""}]
+     [:div.child-rows-list {:id list-id}
+      (map-indexed #(json-record-row field-name field-config %1 %2)
+                   (when (sequential? value) value))]
+     (when-let [url (and (not (:readonly field-config)) (:row-url field-config))]
+       [:button.button.secondary {:type      "button"
+                                  :class     "gap-2"
+                                  :hx-get    url
+                                  :hx-target (str "#" list-id)
+                                  :hx-swap   "beforeend"}
+        (icons/icon :plus {:size 16})
+        [:t :admin/button-add-record]]))))
+
+(defn- json-text
+  "A :json value as text for a textarea."
+  [value]
+  (if (or (nil? value) (string? value)) value (json/generate-string value {:pretty true})))
+
 (defn- field-widget
   [field-name value field-config errors display]
   (let [widget-type (:widget field-config :text-input)
@@ -48,7 +105,7 @@
         min (:min field-config)
         max (:max field-config)
         pattern (:pattern field-config)
-        width-class (field-width-class widget-type)
+        width-class (if (forms/json-keys field-config) "full-width" (field-width-class widget-type))
         has-errors? (seq errors)]
     [:div.form-field {:class (str width-class
                                   (when required? " is-required")
@@ -70,6 +127,12 @@
                        :readonly     readonly?
                        :class        "form-control"
                        :aria-invalid "true"})
+
+       (:object field-config)
+       (sub-inputs (:object field-config) #(forms/sub-param field-name %) value readonly?)
+
+       (:records field-config)
+       (json-records field-name field-config value)
 
        ;; Text input widgets
        (= widget-type :text-input)
@@ -150,7 +213,7 @@
 
        ;; Textarea
        (= widget-type :textarea)
-       (ui/textarea field-name value
+       (ui/textarea field-name (cond-> value (= field-type :json) json-text)
                     {:placeholder placeholder
                      :required required?
                      :readonly readonly?
@@ -271,15 +334,27 @@
 (defn with-live-validation
   "`entity-config` with each field the user can change set to be checked on
    the server when it changes: the form posts to validate-field, which answers
-   with the field again. `record-id` is nil on a create form."
+   with the field again. `record-id` is nil on a create form. A JSON object
+   or records field has no one input to check."
   [entity-config entity-name record-id]
   (let [url  (str "/web/admin/" (name entity-name) "/validate-field")
         vals (when record-id {"__id" (str record-id)})]
     (update entity-config :fields update-vals
             (fn [cfg]
               (cond-> cfg
-                (not (or (:readonly cfg) (#{:hidden :file-input} (:widget cfg))))
+                (not (or (:readonly cfg) (#{:hidden :file-input} (:widget cfg)) (forms/json-keys cfg)))
                 (assoc :validate {:url url :vals vals}))))))
+
+(defn- with-record-row-urls
+  "Each :records field of `entity-config` with the URL of a blank row."
+  [entity-config entity-name]
+  (update entity-config :fields
+          (fn [fields]
+            (into {} (map (fn [[k cfg]]
+                            [k (cond-> cfg
+                                 (:records cfg)
+                                 (assoc :row-url (str "/web/admin/" (name entity-name) "/record-row/" (name k))))]))
+                  fields))))
 
 ;; =============================================================================
 ;; Field Grouping Helpers
@@ -553,7 +628,8 @@
         entity-config (as-> (cond-> entity-config (nil? record) introspection/for-create) c
                         (if read-only?
                           (update c :fields update-vals #(assoc % :readonly true))
-                          (with-live-validation c entity-name record-id)))
+                          (-> (with-live-validation c entity-name record-id)
+                              (with-record-row-urls entity-name))))
         editable-fields (:editable-fields entity-config)
         values (or record prefill)
         field-groups (compute-field-groups entity-config)

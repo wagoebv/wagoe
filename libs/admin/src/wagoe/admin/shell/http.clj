@@ -101,6 +101,11 @@
        :get {:handler (h detail/new-child-row-handler)
              :summary "HTMX child row for a create form"}}]
 
+     ["/:entity/record-row/:field"
+      {:middleware [auth-middleware]
+       :get {:handler (h detail/record-row-handler)
+             :summary "HTMX blank row of a JSON records field"}}]
+
      ["/:entity/table"
       {:middleware [auth-middleware]
        :get {:handler (h list-handlers/entity-table-fragment-handler)
