@@ -2,6 +2,7 @@
   (:require [wagoe.platform.core.http.nav :as nav]
             [wagoe.platform.core.http.pages :as pages]
             [wagoe.shared.ui.core.shell :as shell]
+            [clojure.string :as str]
             [clojure.test :refer [deftest testing is]]))
 
 (defn- nodes [tree]
@@ -90,3 +91,23 @@
       (is (empty? (tagged page :button.sidebar-pin)))
       (is (not-any? #(contains? (second %) (keyword "@mouseleave"))
                     (tagged page :aside.admin-sidebar))))))
+
+(deftest ^:unit a-nav-item-shows-its-badge
+  ;; BOU-1172: License injected counts by href in JS
+  (let [badges #(mapv last (tagged (shell/sidebar [{:items [(merge {:href "/web/x" :label "X"} %)]}]) :span.nav-badge))]
+    (is (= ["3"] (badges {:badge 3})))
+    (is (= ["new"] (badges {:badge "new"})))
+    (testing "a function is asked at render, for the request's count"
+      (is (= ["7"] (badges {:badge (constantly 7)}))))
+    (testing "none, an empty one, or a function that fails shows none"
+      (is (= [] (badges {})))
+      (is (= [] (badges {:badge ""})))
+      (is (= [] (badges {:badge #(throw (ex-info "down" {}))}))))))
+
+(deftest ^:unit a-shell-page-loads-its-own-assets-after-the-shells
+  ;; BOU-1172: License rebuilt the page to add a stylesheet
+  (let [page (str (shell/shell-page "T" [:p "x"] {:css ["/css/license.css"] :js ["/js/license.js"]}))
+        at   #(str/index-of page %)]
+    (is (some? (at "/css/license.css")))
+    (is (some? (at "/js/license.js")))
+    (is (< (at "/css/wagoe-admin.css") (at "/css/license.css")) "after the shell's own")))

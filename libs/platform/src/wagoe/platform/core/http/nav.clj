@@ -9,6 +9,7 @@
              :items    [{:href \"/web/audit\" :label .. :icon :file-text
                          :access :platform-admin
                          :description ..     ; optional, for dashboard cards
+                         :badge ..           ; optional: a count or short label, or a fn of none asked at render
                          :also [\"/web/..\"]}]}}  ; optional, other paths it is active on
 
    An item with `:entity` (the admin contributes one per entity) is placed by

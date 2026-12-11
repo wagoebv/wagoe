@@ -71,6 +71,30 @@ and the boot fails. Then switch it on in each profile's `config.edn`:
 
 A key without `:enabled? true` stops the boot (WGE-106).
 
+== Pages in the shell
+
+`wagoe.shared.ui.core.shell/shell-page` puts a page in the same shell as the
+admin: the sidebar, with your items in it, and the topbar. `:css` and `:js` add
+the page's own stylesheets and scripts after the shell's:
+
+[source,clojure]
+----
+(shell/shell-page "Invoices" (invoices-table rows)
+                  {:user (:user request)
+                   :css  ["/css/billing.css"]
+                   :js   ["/js/billing.js"]})
+----
+
+A nav item may carry a `:badge`: a count or a short label shown after its
+text. A function of no arguments is asked each time the sidebar renders, so a
+count is current. One that fails shows no badge.
+
+[source,clojure]
+----
+{:href "/web/billing/invoices" :label [:t :billing/nav-invoices] :icon :file-text
+ :badge #(billing/open-invoice-count db-ctx)}
+----
+
 == Route-specific interceptors
 
 An API key check or a stricter rate limit for some routes goes in the route

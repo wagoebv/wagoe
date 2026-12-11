@@ -22,10 +22,23 @@
   [label]
   [:span.nav-text {:title label} label])
 
-(defn- nav-link [attrs icon label]
+(defn- badge-text
+  "What a nav item's `:badge` shows: a value, or a function of no arguments
+   asked at render, so a count is the request's. Nil, or a function that
+   fails, shows none: a badge never takes the page down (BOU-1172)."
+  [badge]
+  (some-> (if (fn? badge)
+            (try (badge) (catch Exception _ nil))
+            badge)
+          str
+          not-empty))
+
+(defn- nav-link [attrs icon label & [badge]]
   [:a (merge attrs (alpine/sidebar-nav-link-attrs))
    (icons/icon icon {:size 20})
-   (nav-text label)])
+   (nav-text label)
+   (when-let [b (badge-text badge)]
+     [:span.nav-badge b])])
 
 (defn- nav-items [items & [title]]
   [:ul.entity-list
@@ -34,7 +47,7 @@
    (for [item items]
      [:li {:class (when (:active? item) "active")}
       ;; Always an icon: a closed sidebar hides the label
-      (nav-link {:href (:href item)} (:icon item :file) (:label item))])])
+      (nav-link {:href (:href item)} (:icon item :file) (:label item) (:badge item))])])
 
 (defn- nav-group [{:keys [id label icon items open?]}]
   (if id
@@ -124,11 +137,14 @@
 
 (defn shell-page
   "A complete page titled `title` with `content` in the shell. `opts` as for
-   `admin-shell`, plus :flash."
+   `admin-shell`, plus :flash, and :css and :js: paths of a page's own
+   stylesheets and scripts, loaded after the shell's (BOU-1172)."
   [title content opts]
   (layout/admin-pilot-page-layout
    title
    (admin-shell content opts)
    {:user        (:user opts)
     :flash       (:flash opts)
-    :skip-header true}))
+    :skip-header true
+    :css         (into (vec layout/admin-pilot-css) (:css opts))
+    :js          (into (vec layout/admin-pilot-js) (:js opts))}))
