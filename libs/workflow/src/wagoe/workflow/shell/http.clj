@@ -44,6 +44,11 @@
 ;; Helpers
 ;; =============================================================================
 
+(defn- whole
+  "A keyword as text, namespace included: what the store holds (BOU-1156)."
+  [k]
+  (when k (if (keyword? k) (subs (str k) 1) (str k))))
+
 (defn- parse-uuid-param
   "Parse a UUID string, throwing :validation-error on failure."
   [s param-name]
@@ -77,10 +82,10 @@
    or nil when not computed (start responses)."
   [instance available-ts]
   {:id             (str (:id instance))
-   :workflow-id    (name (:workflow-id instance))
-   :entity-type    (name (:entity-type instance))
+   :workflow-id    (whole (:workflow-id instance))
+   :entity-type    (whole (:entity-type instance))
    :entity-id      (str (:entity-id instance))
-   :current-state  (name (:current-state instance))
+   :current-state  (whole (:current-state instance))
    :available-transitions
    (some->> available-ts (mapv transitions/transition-view))
    :created-at (str (:created-at instance))
@@ -91,9 +96,9 @@
   [entry]
   {:id          (str (:id entry))
    :instance-id (str (:instance-id entry))
-   :transition  (name (:transition entry))
-   :from-state  (name (:from-state entry))
-   :to-state    (name (:to-state entry))
+   :transition  (whole (:transition entry))
+   :from-state  (whole (:from-state entry))
+   :to-state    (whole (:to-state entry))
    :actor-id    (some-> (:actor-id entry) str)
    :actor-roles (mapv name (or (:actor-roles entry) []))
    :occurred-at (str (:occurred-at entry))})
@@ -387,7 +392,7 @@
           opts      (parse-list-opts qp states)
           instances (ports/list-instances store opts)
           ;; The filter shows the state the list is filtered by, not what was typed
-          params    (cond-> qp (:current-state opts) (assoc "state" (name (:current-state opts))))
+          params    (cond-> qp (:current-state opts) (assoc "state" (whole (:current-state opts))))
           tq        (select-keys opts [:sort :dir])]
       ;; One URL, two bodies: a cache must not answer one with the other
       (-> (html-response request

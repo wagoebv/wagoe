@@ -184,7 +184,7 @@
    rather than failing in the database (BOU-544)."
   [{:keys [entity-type entity-id]}]
   (doseq [[field v] [[:entity-type entity-type] [:entity-id entity-id]]
-          :let [stored (if (keyword? v) (name v) (str v))]
+          :let [stored (if (keyword? v) (subs (str v) 1) (str v))]
           :when (< schema/max-identifier-length (count stored))]
     (throw (ex-info (str (name field) " must be at most " schema/max-identifier-length " characters")
                     {:type    :validation-error
@@ -208,6 +208,12 @@
                        :message     (str "No workflow registered with id: " (name workflow-id))})))
     (refuse-long-entity-keys! input)
     (let [now      (Instant/now)
+          ;; The definition's own id: a bare one finds `:ns/id` too (BOU-1156)
+          workflow-id (:id definition)
+          existing #(first (ports/list-instances store {:workflow-id workflow-id
+                                                        :entity-type (:entity-type input)
+                                                        :entity-id   (:entity-id input)
+                                                        :limit       1}))
           instance {:id            (UUID/randomUUID)
                     :workflow-id   workflow-id
                     :entity-type   (:entity-type input)
@@ -220,17 +226,16 @@
                 {:workflow-id workflow-id
                  :entity-type (:entity-type input)
                  :entity-id   (:entity-id input)})
-      (try
-        (ports/save-instance! store instance)
-        (catch clojure.lang.ExceptionInfo e
-          ;; Another start won the race: the entity has its one instance of
-          ;; this workflow (BOU-581).
-          (or (when (= :conflict (:type (ex-data e)))
-                (first (ports/list-instances store {:workflow-id workflow-id
-                                                    :entity-type (:entity-type input)
-                                                    :entity-id   (:entity-id input)
-                                                    :limit       1})))
-              (throw e)))))))
+      ;; Looked for first: a row stored before BOU-1156 holds the bare name,
+      ;; which the unique index does not see as the same.
+      (or (existing)
+          (try
+            (ports/save-instance! store instance)
+            (catch clojure.lang.ExceptionInfo e
+              ;; Another start won the race: the entity has its one instance of
+              ;; this workflow (BOU-581).
+              (or (when (= :conflict (:type (ex-data e))) (existing))
+                  (throw e))))))))
 
 (defn- transition-on
   "Execute a transition, written through `store`; `conn` is the caller's
