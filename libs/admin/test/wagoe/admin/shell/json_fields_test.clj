@@ -20,14 +20,17 @@
             [wagoe.platform.database :as db]))
 
 (def ^:private accounts-ddl
-  {:h2    "CREATE TABLE accounts (id VARCHAR(36) PRIMARY KEY, name VARCHAR(50), billing_address JSON, legal_ids JSON, settings JSON)"
-   :pg    "CREATE TABLE accounts (id VARCHAR(36) PRIMARY KEY, name VARCHAR(50), billing_address JSONB, legal_ids JSONB, settings JSON)"
-   :mysql "CREATE TABLE accounts (id VARCHAR(36) PRIMARY KEY, name VARCHAR(50), billing_address JSON, legal_ids JSON, settings JSON)"})
+  {:h2    "CREATE TABLE accounts (id VARCHAR(36) PRIMARY KEY, name VARCHAR(50), billing_address JSON, legal_ids JSON, settings JSON, contact VARCHAR(500), notes CLOB)"
+   :pg    "CREATE TABLE accounts (id VARCHAR(36) PRIMARY KEY, name VARCHAR(50), billing_address JSONB, legal_ids JSONB, settings JSON, contact VARCHAR(500), notes TEXT)"
+   :mysql "CREATE TABLE accounts (id VARCHAR(36) PRIMARY KEY, name VARCHAR(50), billing_address JSON, legal_ids JSON, settings JSON, contact VARCHAR(500), notes LONGTEXT)"})
 
 (def ^:private config
   {:entity-discovery {:mode :allowlist :allowlist #{:accounts}}
    :entities         {:accounts {:fields {:billing-address {:object [{:name :street} {:name :number :type :int}]}
-                                          :legal-ids       {:records [{:name :type} {:name :value}]}}}}
+                                          :legal-ids       {:records [{:name :type} {:name :value}]}
+                                          ;; JSON in text columns
+                                          :contact         {:object [{:name :phone}]}
+                                          :notes           {:type :json}}}}
    :pagination       {:default-page-size 20 :max-page-size 200}})
 
 (def ^:dynamic ^:private *ctx* nil)
@@ -73,6 +76,13 @@
         (let [[data _] (support/parse-form-params-checked {"legal-ids" ""} cfg)
               updated  (ports/update-entity svc :accounts (:id created) data)]
           (is (= [] (:legal-ids updated)))))
+
+      (testing "an object in a text column, and JSON in a CLOB"
+        (let [[data errors] (support/parse-form-params-checked {"contact.phone" "555" "notes" "[1, 2]"} cfg)
+              updated       (ports/update-entity svc :accounts (:id created) data)]
+          (is (= {} errors))
+          (is (= {"phone" "555"} (:contact updated)))
+          (is (= [1 2] (:notes updated)))))
 
       (testing "one field edited alone is written as JSON too"
         (let [updated (ports/update-entity-field svc :accounts (:id created) :settings {"theme" "light"})]

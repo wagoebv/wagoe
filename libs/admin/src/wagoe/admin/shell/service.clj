@@ -62,10 +62,11 @@
 
 (defn- json-data
   "A :json column's value as data, whatever the driver returned: text,
-   PostgreSQL's PGobject or H2's bytes. Text that is not JSON is left as read."
+   PostgreSQL's PGobject, H2's bytes or a CLOB. Text that is not JSON is left as read."
   [v]
   (let [text (cond (string? v) v
                    (bytes? v)  (String. ^bytes v "UTF-8")
+                   (instance? java.sql.Clob v) (.getSubString ^java.sql.Clob v 1 (int (.length ^java.sql.Clob v)))
                    (= "org.postgresql.util.PGobject" (.getName (class v))) (str v))]
     (if text
       (try (json/parse-string text) (catch Exception _ v))
