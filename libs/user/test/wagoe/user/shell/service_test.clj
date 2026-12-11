@@ -408,13 +408,23 @@
 
 (deftest ^:unit ^:security a-refused-write-holds-no-password-in-its-error
   ;; An ex-info prints its data, so a logged refusal wrote the password (BOU-1158).
-  (let [service (sut/->UserService (->UserRepoStub (atom {})) nil (->AuditRepoStub) {} nil)
+  (let [user-id (UUID/randomUUID)
+        service (sut/->UserService (->UserRepoStub (atom {user-id {:id user-id :email "u@b.c" :name "U"
+                                                                   :role :user :active true
+                                                                   :created-at (Instant/now)}}))
+                                   nil (->AuditRepoStub) {} nil)
         refused (fn [f] (try (f) nil (catch clojure.lang.ExceptionInfo e e)))
-        e       (refused #(ports/register-user service {:email "a@b.c" :name "Name 1" :role :admin
-                                                         :password "Secret123!"}))]
-    (is (= :validation-error (:type (ex-data e))))
-    (is (not (re-find #"Secret123!" (str e))))
-    (is (contains? (:original-data (ex-data e)) :password) "the HTTP error still lists it as provided")))
+        secrets {:password "Secret123!" :password-hash "$2a$hashvalue"
+                 :password-confirmation "Confirm123!"}]
+    (doseq [[op e] {"register" (refused #(ports/register-user service (merge {:email "a@b.c" :name "Name 1"
+                                                                              :role :admin} secrets)))
+                    "update"   (refused #(ports/update-user-profile service (merge {:id user-id :name "Name 1"}
+                                                                                   secrets)))}]
+      (testing op
+        (is (= :validation-error (:type (ex-data e))))
+        (is (not-any? #(re-find (re-pattern (java.util.regex.Pattern/quote %)) (str e)) (vals secrets)))
+        (is (= "[REDACTED]" (:password (:original-data (ex-data e)))) "the key stays: the HTTP error lists it")
+        (is (some? (:name (:original-data (ex-data e)))) "what is no secret stays")))))
 
 (deftest ^:unit user-mutation-operations-test
   (testing "logout writes an audit entry for an existing session"

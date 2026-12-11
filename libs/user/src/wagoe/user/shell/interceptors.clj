@@ -1022,7 +1022,7 @@
                         (ctx/fail-with-exception (ex-info "Session not found or expired"
                                                           {:type :session-not-found
                                                            :valid false
-                                                           :token session-token})))))
+                                                           :token masked-token})))))
 
                 (catch Exception ex
                   (-> updated-context

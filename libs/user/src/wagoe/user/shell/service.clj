@@ -31,6 +31,7 @@
             [wagoe.platform.core.http.client-ip :as client-ip]
             [wagoe.platform.shell.service-interceptors :as service-interceptors]
             [wagoe.observability.core.sql-redaction :as redaction]
+            [wagoe.core.utils.pii-redaction :as pii]
             [clojure.string :as str]
             [clojure.tools.logging :as log])
   (:import (java.security SecureRandom)
@@ -58,14 +59,6 @@
   "Generate UUID for new users. Shell layer responsibility."
   []
   (UUID/randomUUID))
-
-(defn- masked
-  "`m` with any password masked. An ex-info prints its data, so a logged
-   validation error wrote the password in plain text (BOU-1158). The keys stay:
-   the HTTP error lists them as the fields provided."
-  [m]
-  (reduce (fn [m k] (cond-> m (contains? m k) (assoc k "[REDACTED]")))
-          m [:password :password-hash]))
 
 (defn- current-timestamp
   "Get current timestamp. Shell layer responsibility for time dependency.
@@ -389,7 +382,9 @@
                                                             (= :password-policy-violation (:code %))
                                                             (assoc :violations (:violations password-validation)))
                                                          (:errors validation-result))
-                                           :original-data (masked user-data)
+                                           ;; An ex-info prints its data: keep the keys, mask the
+                                           ;; secrets (BOU-1158)
+                                           :original-data (pii/redact-for-log user-data)
                                            :interface-type :cli}))))
 
                       ;; 2. Validate password policy using pure authentication core
@@ -722,7 +717,7 @@
              (throw (ex-info "Invalid user data"
                              {:type :validation-error
                               :errors (:errors validation-result)
-                              :original-data (masked merged)
+                              :original-data (pii/redact-for-log merged) ; BOU-1158
                               :interface-type :cli}))))
 
          ;; The database's refusal names no column on MySQL, so the email is
