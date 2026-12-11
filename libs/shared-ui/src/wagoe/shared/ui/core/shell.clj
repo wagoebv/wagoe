@@ -33,11 +33,11 @@
         (some? badge)                      (not-empty (str badge))))
 
 (defn- nav-link [attrs icon label & [badge]]
-  [:a (merge attrs (alpine/sidebar-nav-link-attrs))
-   (icons/icon icon {:size 20})
-   (nav-text label)
-   (when-let [b (badge-text badge)]
-     [:span.nav-badge b])])
+  (let [b (badge-text badge)]
+    (cond-> [:a (merge attrs (alpine/sidebar-nav-link-attrs))
+             (icons/icon icon {:size 20})
+             (nav-text label)]
+      b (conj [:span.nav-badge b]))))
 
 (defn- nav-items [items & [title]]
   [:ul.entity-list
