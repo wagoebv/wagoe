@@ -158,3 +158,8 @@
       (is (not (str/includes? (title :client-id {:client-id "c1"}) "<a"))))
     (testing "no title: the id"
       (is (= "r1" (title :name {}))))))
+
+(deftest ^:unit an-enum-value-without-a-label-reads-as-words
+  ;; BOU-1162: as shared-ui's fmt/code shows it on an app page
+  (is (= "Net 30" (cells/enum-label {:type :enum} "net30")))
+  (is (= "Paid" (cells/enum-label {:type :enum :options [[:paid "Paid"]]} :paid)) "a label still wins"))
