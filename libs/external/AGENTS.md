@@ -128,9 +128,10 @@ one that did may have sent the message. They set no connect timeout, so retries
 are off by default:
 
 ```clojure
+;; under a :wagoe.external/* key in config.edn; a constructor takes the cache itself
 {:retries         2       ; extra attempts (default 0)
  :retry-delay-ms  100     ; ×1, ×2, … between attempts
- :cache           #ig/ref :wagoe/cache                    ; enables the breaker
+ :cache           :wagoe/cache   ; the cache component's key; enables the breaker
  :circuit-breaker {:failure-threshold 5 :open-ms 30000}}
 ```
 

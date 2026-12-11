@@ -557,8 +557,9 @@ Starting a workflow when an invoice is created in the admin:
                                       :entity-type :invoice
                                       :entity-id   (:id payload)})))
 
-;; config: :myapp/invoice-workflow {:bus      #ig/ref :wagoe/events
-;;                                  :workflow #ig/ref :wagoe/workflow}
+;; In your module's ig-config:
+;; {:components {:myapp/invoice-workflow {:bus      (ig/ref :wagoe/events)
+;;                                        :workflow (ig/ref :wagoe/workflow)}}}
 (defmethod ig/init-key :myapp/invoice-workflow [_ {:keys [bus workflow]}]
   {:bus bus :sub (events/subscribe! bus :admin (partial on-admin-event workflow))})
 

@@ -692,7 +692,7 @@ a stream closes after logout; see the realtime guide.
 {:provider     :memory                    ; or :redis across replicas
  :max-streams  32                         ; concurrent SSE streams per node
  :max-websockets 10000                    ; concurrent WebSocket connections per node
- :jwt-verifier #ig/ref :my-app/jwt-verifier}
+ :jwt-verifier :my-app/jwt-verifier}     ; your IJWTVerifier component's key
 ```
 
 `:wagoe/realtime` builds the registry, pub/sub manager and bus itself. The Redis
