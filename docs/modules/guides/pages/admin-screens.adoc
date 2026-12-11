@@ -192,18 +192,28 @@ the admin's own INSERT.
   (->AccountWriter service))
 ----
 
-Wire the writer as a component of your module, then name it in the admin's
-config. The entity says which writer it uses:
+Make the writer a component of your module, in its `ig-config`:
+
+[source,clojure]
+----
+{:components {:wagoe/accounts-writer {:service (ig/ref :wagoe/accounts-service)}
+              ...}}
+----
+
+Then name the component in the admin's config, and let the entity say which
+writer it uses:
 
 [source,clojure]
 ----
 :wagoe/admin
-{:writers  {:accounts #ig/ref :wagoe/accounts-writer}
+{:writers  {:accounts :wagoe/accounts-writer}
  :entities {:accounts {:writer :accounts}}}
 ----
 
-Each method gets the fields the admin may write, read-only and hidden ones
-removed. A refusal is a typed `ex-info`, shown on the form as the admin's own
+Each method gets the fields the admin may write: no primary key, no read-only
+or hidden field, and on create no empty field the database has a default for.
+`create-record!` returns the new id. A create with child rows writes them in
+the same transaction. A refusal is a typed `ex-info`, shown on the form as the admin's own
 are. When the record has links, the admin calls the writer inside its own
 transaction. Write through `wagoe.platform.database` on the admin's database
 to join it.

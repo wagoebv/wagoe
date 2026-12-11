@@ -258,7 +258,11 @@
                                             :error-reporter  (ig/ref :wagoe/error-reporting)
                                             :user-service    (ig/ref :wagoe/user-service)
                                             :config          settings}
-                                     (seq (:writers settings)) (assoc :writers (:writers settings))
+                                     ;; Component keys in config, refs here: config.edn
+                                     ;; holds settings, and reads no #ig/ref (BOU-1170).
+                                     (seq (:writers settings))
+                                     (assoc :writers (update-vals (:writers settings)
+                                                                  #(if (keyword? %) (ig/ref %) %)))
                                      ;; Only when configured: a ref to an absent
                                      ;; component fails the boot (BOU-492).
                                      (contains? (:enabled ctx) :wagoe/events)

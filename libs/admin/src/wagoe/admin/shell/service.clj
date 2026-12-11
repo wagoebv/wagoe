@@ -904,21 +904,30 @@
     (ports/get-entity svc entity-name id)))
 
 (defn- written-create!
-  "Create through `writer`, with the record's `links` in one transaction when
-   there are any. Returns the record read back (BOU-1170)."
-  [{:keys [db-ctx schema-provider] :as svc} writer entity-config entity-name data links]
-  (let [create! #(try
-                   (ports/create-record! writer (apply dissoc data (unwritten-keys entity-config)))
-                   (catch clojure.lang.ExceptionInfo e
-                     (throw (or (unique-violation e) (check-violation entity-config e) e))))
-        id      (if (seq links)
-                  (db/with-transaction* db-ctx
-                    (fn [tx]
-                      (let [id (create!)]
-                        (sync-links! tx schema-provider entity-config id links)
-                        id)))
-                  (create!))]
-    (ports/get-entity svc entity-name (str id))))
+  "Create through `writer` in one transaction with the record's `links` and
+   whatever `then!` writes, called with the transaction and the new id: the
+   writer's own transactions join it. The writer gets what the SQL path would
+   write: no primary key, no unwritten field, and no empty field the database
+   has a default for (BOU-570). Returns [record (then! result)], the record
+   read back once committed (BOU-1170)."
+  [{:keys [db-ctx schema-provider] :as svc} writer entity-config entity-name data links then!]
+  (let [fields  (:fields entity-config)
+        data    (into {} (remove (fn [[k v]] (and (nil? v) (some? (get-in fields [k :default-value])))))
+                      (writable-data entity-config data))
+        create! #(let [id (try
+                            (ports/create-record! writer data)
+                            (catch clojure.lang.ExceptionInfo e
+                              (throw (or (unique-violation e) (check-violation entity-config e) e))))]
+                   (when-not (or (string? id) (uuid? id) (integer? id))
+                     (throw (ex-info (str "The " (:writer entity-config) " writer's create-record! returned no id")
+                                     {:type :configuration-error :writer (:writer entity-config) :returned id})))
+                   (str id))
+        [id extra] (db/with-transaction* db-ctx
+                     (fn [tx]
+                       (let [id (create!)]
+                         (sync-links! tx schema-provider entity-config id links)
+                         [id (then! tx id)])))]
+    [(ports/get-entity svc entity-name id) extra]))
 
 (defn- written-delete!
   "Delete `ids` through `writer`, all or none (BOU-673). Returns
@@ -1452,7 +1461,7 @@
           writer        (entity-writer writers entity-config)]
       (assert-links! db-ctx schema-provider entity-config links)
       (if (satisfies? ports/IEntityCreator writer)
-        (written-create! this writer entity-config entity-name data links)
+        (first (written-create! this writer entity-config entity-name data links (constantly nil)))
         (persist-interceptors/execute-persistence-operation
          :admin-create-entity
          {:entity (name entity-name)}
@@ -1465,8 +1474,9 @@
                  record))))
          db-ctx))))
 
-  (create-entity-with-children [_ entity-name data children]
+  (create-entity-with-children [this entity-name data children]
     (let [entity-config (ports/get-entity-config schema-provider entity-name)
+          writer        (entity-writer writers entity-config)
           [data links]  (links-of data)
           _             (known-fields! entity-config data)
           _             (assert-links! db-ctx schema-provider entity-config links)
@@ -1476,19 +1486,24 @@
       (doseq [[entity rows] children
               [index row]   (map-indexed vector rows)]
         (with-child-index entity index #(known-fields! (:entity-config (by-entity entity)) row)))
-      (persist-interceptors/execute-persistence-operation
-       :admin-create-entity-with-children
-       {:entity (name entity-name)}
-       (fn [{:keys [_params]}]
-         (db/with-transaction* db-ctx
-           (fn [tx]
-             (let [parent (insert-record! tx entity-config data)]
-               (sync-links! tx schema-provider entity-config (get parent (:primary-key entity-config :id)) links)
-               {:record   parent
-                :children (insert-children! tx by-entity
-                                            (get parent (:primary-key entity-config :id))
-                                            children)}))))
-       db-ctx)))
+      (if (satisfies? ports/IEntityCreator writer)
+        ;; The parent through its writer, its children in the same transaction
+        (let [[parent kids] (written-create! this writer entity-config entity-name data links
+                                             #(insert-children! %1 by-entity %2 children))]
+          {:record parent :children kids})
+        (persist-interceptors/execute-persistence-operation
+         :admin-create-entity-with-children
+         {:entity (name entity-name)}
+         (fn [{:keys [_params]}]
+           (db/with-transaction* db-ctx
+             (fn [tx]
+               (let [parent (insert-record! tx entity-config data)]
+                 (sync-links! tx schema-provider entity-config (get parent (:primary-key entity-config :id)) links)
+                 {:record   parent
+                  :children (insert-children! tx by-entity
+                                              (get parent (:primary-key entity-config :id))
+                                              children)}))))
+         db-ctx))))
 
   (update-entity [this entity-name id data]
     (let [entity-config (ports/get-entity-config schema-provider entity-name)

@@ -257,6 +257,56 @@
           (is (= ["Red"] (links-of svc :products k (:id created))))))
       (testing "a refused link rolls the writer's create back"
         (let [before (:n (db/execute-one! db-ctx {:select [[:%count.* :n]] :from [:products]}))]
-          (is (thrown? Exception (ports/create-entity svc :products
-                                                      {:name "Hat" :admin/links {:locked-tags-by-tag-id [red]}})))
+          (is (some? (ex-data (try (ports/create-entity svc :products
+                                                        {:name "Hat" :admin/links {:locked-tags-by-tag-id [red]}})
+                                   (catch clojure.lang.ExceptionInfo e e))))
+              "refused by the join table's CHECK, after the writer inserted")
           (is (= before (:n (db/execute-one! db-ctx {:select [[:%count.* :n]] :from [:products]})))))))))
+
+(defn- recording-writer
+  "A creating writer that records the data it is handed, or throws `refusal`."
+  [db-ctx seen & [refusal]]
+  (let [base (creating-products-writer db-ctx)]
+    (reify
+      ports/IEntityWriter
+      (update-record! [_ id changes] (ports/update-record! base id changes))
+      (delete-records! [_ ids opts] (ports/delete-records! base ids opts))
+      ports/IEntityCreator
+      (create-record! [_ data]
+        (reset! seen data)
+        (if refusal (throw refusal) (ports/create-record! base data))))))
+
+(deftest ^:integration a-writers-create-gets-only-writable-fields-and-its-refusals-become-field-errors
+  (doseq [[backend db-ctx] (take 1 @backends)]
+    (testing (str backend)
+      (testing "read-only and hidden fields are left out, as on the SQL path (BOU-1151)"
+        (let [seen (atom nil)
+              {:keys [svc]} (system db-ctx (assoc-in writer-config [:entities :products :readonly-fields] [:name])
+                                    {:products (recording-writer db-ctx seen)})]
+          (try (ports/create-entity svc :products {:name "Shirt"}) (catch Exception _))
+          (is (some? @seen) "the writer was called")
+          (is (not (contains? @seen :name)))))
+      (testing "a duplicate is shown on its field"
+        (let [{:keys [svc]} (system db-ctx writer-config
+                                    {:products (recording-writer db-ctx (atom nil)
+                                                                 (ex-info "dup" {:type :conflict :constraint :unique :field :name}))})
+              e (try (ports/create-entity svc :products {:name "Shirt"}) (catch clojure.lang.ExceptionInfo e e))]
+          (is (= {:type :validation-error :errors {:name ["Another record already has this value"]}}
+                 (select-keys (ex-data e) [:type :errors])))))
+      (testing "any other refusal passes through unchanged"
+        (let [{:keys [svc]} (system db-ctx writer-config
+                                    {:products (recording-writer db-ctx (atom nil) (ex-info "no" {:type :forbidden}))})]
+          (is (= :forbidden (:type (ex-data (try (ports/create-entity svc :products {:name "Shirt"})
+                                                 (catch clojure.lang.ExceptionInfo e e)))))))))))
+
+(deftest ^:integration a-writer-without-create-leaves-create-to-the-insert
+  (doseq [[backend db-ctx] @backends
+          :let [{:keys [svc]} (system db-ctx writer-config {:products (products-writer db-ctx)})]]
+    (testing (str backend)
+      (is (= "Shirt" (:name (ports/create-entity svc :products {:name "Shirt"})))))))
+
+(deftest ^:integration a-create-with-children-goes-through-the-writer
+  (doseq [[backend db-ctx] (take 1 @backends)
+          :let [{:keys [svc]} (system db-ctx writer-config {:products (creating-products-writer db-ctx)})]]
+    (testing (str backend)
+      (is (= "via writer: Kit" (:name (:record (ports/create-entity-with-children svc :products {:name "Kit"} {}))))))))

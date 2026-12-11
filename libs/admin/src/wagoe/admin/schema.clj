@@ -271,7 +271,7 @@
                :description "Entity-specific configuration overrides"}
     [:map-of :keyword EntityConfig]]
    [:writers {:optional true
-              :description "An app's IEntityWriters by the name an entity's :writer gives, e.g. {:accounts #ig/ref :wagoe/accounts-writer}"}
+              :description "An app's IEntityWriter components by the name an entity's :writer gives, e.g. {:accounts :wagoe/accounts-writer}"}
     [:map-of :keyword :any]]
    [:pagination {:description "Pagination settings"}
     PaginationConfig]
