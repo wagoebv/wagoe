@@ -520,6 +520,29 @@
 ;; Shell: file loading
 ;; =============================================================================
 
+(defn check-i18n-catalogue
+  "Warn when :wagoe/i18n names an app catalogue path with nothing under the
+   app's resources/: its markers then render as key names, the mistake
+   BOU-1163 found. Without a path i18n loads the framework's catalogue; a
+   framework path (wagoe/...) comes from a library jar."
+  [active dir]
+  (let [i18n    (get active :wagoe/i18n)
+        paths   (when (map? i18n)
+                  (let [ps (:catalogue-paths i18n)]
+                    (or (if (string? ps) [ps] (seq ps)) (some-> (:catalogue-path i18n) vector))))
+        missing (remove #(or (str/starts-with? (str %) "wagoe/")
+                             (some (fn [locale] (.isFile (io/file dir "resources" (str %) locale)))
+                                   ["en.edn" "nl.edn"]))
+                        paths)]
+    (if (seq missing)
+      [{:id    :i18n-catalogue
+        :level :warn
+        :msg   (str ":wagoe/i18n names a catalogue that is not in resources/: "
+                    (str/join ", " missing) " (its markers show key names)")
+        :fix   (str "Add en.edn and nl.edn under resources/" (first missing)
+                    ", or fix the path in :catalogue-paths.")}]
+      [{:id :i18n-catalogue :level :pass :msg "i18n catalogue paths resolve"}])))
+
 (defn- root-dir [] (System/getProperty "user.dir"))
 
 (defn- config-path [env]
@@ -712,7 +735,8 @@
          (check-prod-placeholders config-text env)
          (check-reset-endpoint-flag (or parsed {}) env)
          (check-rate-limit-cache resolved env)
-         (check-upgrade-wiring src-text))))))
+         (check-upgrade-wiring src-text)
+         (check-i18n-catalogue active (root-dir)))))))
 
 ;; =============================================================================
 ;; Output formatting

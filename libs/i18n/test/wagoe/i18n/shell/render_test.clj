@@ -1,6 +1,7 @@
 (ns wagoe.i18n.shell.render-test
   "Unit tests for Hiccup marker resolution and rendering."
   (:require [wagoe.i18n.shell.render :as sut]
+            [clojure.tools.logging.test :as log-test]
             [clojure.test :refer [deftest is testing]]))
 
 (def ^:private t-fn
@@ -112,3 +113,22 @@
 
   (testing "a tree with no markers is unaffected"
     (is (= [:div [:p "Static text"]] (sut/resolve-markers [:div [:p "Static text"]] nil)))))
+
+(deftest ^:unit a-marker-without-a-catalogue-is-logged-once
+  ;; BOU-1163: key names on every page, and nothing said so
+  (let [warned @#'sut/warned-no-catalogue
+        before @warned]
+    (try
+      (reset! warned false)
+      (log-test/with-log
+        (sut/resolve-markers [:p [:t :a/one] [:t :a/two]] nil)
+        (sut/resolve-markers [:p [:t :a/three]] nil)
+        (let [warns (filter #(= :warn (:level %)) (log-test/the-log))]
+          (is (= 1 (count warns)))
+          (is (re-find #"without a catalogue" (str (:message (first warns)))))))
+      (testing "a catalogue, nothing logged"
+        (reset! warned false)
+        (log-test/with-log
+          (sut/resolve-markers [:p [:t :a/one]] (fn [k & _] (name k)))
+          (is (empty? (log-test/the-log)))))
+      (finally (reset! warned before)))))

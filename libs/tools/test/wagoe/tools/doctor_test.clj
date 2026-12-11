@@ -642,3 +642,29 @@
     (is (nil? (doctor/check-csrf-secret {:wagoe/http {:security {:csrf {:enabled? true :secret "#env X"}}}}
                                         {"CSRF_SECRET" "short"} "prod"))
         "a secret in the config is check-secret-refs' to judge")))
+
+(deftest ^:unit i18n-catalogue-check
+  ;; BOU-1163: a catalogue path with nothing behind it shows key names
+  (let [dir   (doto (io/file (System/getProperty "java.io.tmpdir") (str "doctor-i18n-" (random-uuid)))
+                (-> (io/file "resources/my_app/i18n/translations") .mkdirs)
+                (-> (io/file "resources/empty_app/i18n") .mkdirs))
+        _     (spit (io/file dir "resources/my_app/i18n/translations/en.edn") "{}")
+        level #(:level (first (doctor/check-i18n-catalogue % dir)))]
+    (testing "no path: the framework's catalogue"
+      (is (= :pass (level {})))
+      (is (= :pass (level {:wagoe/i18n {:default-locale :en}}))))
+    (testing "a framework path, or an app path that exists"
+      (is (= :pass (level {:wagoe/i18n {:catalogue-paths ["wagoe/i18n/translations" "my_app/i18n/translations"]}}))))
+    (testing "an app path with nothing behind it"
+      (let [[r] (doctor/check-i18n-catalogue {:wagoe/i18n {:catalogue-path "my_app/i18n/translationz"}} dir)]
+        (is (= :warn (:level r)))
+        (is (str/includes? (:msg r) "my_app/i18n/translationz"))))
+    (testing "in :catalogue-paths, as a string too, and a folder with no locale file"
+      (is (= :warn (level {:wagoe/i18n {:catalogue-paths ["wagoe/i18n/translations" "typo/x"]}})))
+      (is (= :pass (level {:wagoe/i18n {:catalogue-paths "my_app/i18n/translations"}})))
+      (is (= :warn (level {:wagoe/i18n {:catalogue-path "empty_app/i18n"}}))))))
+
+(deftest ^:unit run-checks-runs-the-i18n-check-on-the-active-section
+  (with-redefs [doctor/load-raw-config      (constantly "{:active {:wagoe/i18n {:catalogue-path \"no_app/i18n/x\"}}}")
+                doctor/load-app-source-text (constantly "")]
+    (is (= [:warn] (map :level (filter #(= :i18n-catalogue (:id %)) (doctor/run-checks "dev" {})))))))
