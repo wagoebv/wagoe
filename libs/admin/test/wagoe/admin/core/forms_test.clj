@@ -143,3 +143,20 @@
                                                       "ids.1765440000000123.type" "b"
                                                       "ids.1765440000001007.type" "c"})
                    "ids")))))
+
+(deftest ^:unit a-write-is-checked-against-the-apps-schema
+  ;; BOU-1171: only "required" was checked; an invalid email reached the database
+  (let [schema [:map
+                [:email [:re {:error/message "must be an email address"} #".+@.+\..+"]]
+                [:country [:enum "NL" "BE"]]
+                [:age :int]
+                [:note {:optional true} :string]]]
+    (testing "one message per field, in plain words"
+      (let [errors (forms/schema-errors schema {:email "nope" :country "XX" :age "12" :other "x"})]
+        (is (= #{:email :country} (set (keys errors))) "age is read from its form string; other is not the schema's")
+        (is (= ["Must be an email address"] (:email errors)) "the schema's own message")
+        (is (every? #(and (vector? %) (= 1 (count %)) (string? (first %))) (vals errors)))))
+    (testing "a blank or absent value is left to the required check"
+      (is (= {} (forms/schema-errors schema {:email "" :country nil}))))
+    (testing "no schema, nothing to check"
+      (is (= {} (forms/schema-errors nil {:email "nope"}))))))

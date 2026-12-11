@@ -120,7 +120,10 @@
 
               ; Get permissions
                permissions (permissions/get-entity-permissions user entity-name entity-config)
-               prefill     (support/foreign-key-prefill entity-name entity-configs (:query-params request))
+               ;; A field's configured :default-value starts the form (BOU-1171); a
+               ;; parent's "New" link wins for its foreign key.
+               prefill     (merge (support/configured-defaults config entity-name)
+                                  (support/foreign-key-prefill entity-name entity-configs (:query-params request)))
                ;; :min blank rows of each has-many created with it (BOU-570).
                nested      (mapv (fn [rel] {:rel rel :rows (mapv (fn [i] [(str i) {}]) (range (:min rel)))})
                                  (support/nested-relationships schema-provider entity-config))]

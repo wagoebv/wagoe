@@ -3,7 +3,28 @@
    to a field, and the child rows a parent is created with (BOU-570)."
   (:require [wagoe.admin.core.schema-introspection :as introspection]
             [cheshire.core :as json]
-            [clojure.string :as str]))
+            [clojure.string :as str]
+            [wagoe.core.utils.text :as text]
+            [malli.core :as m]
+            [malli.error :as me]
+            [malli.transform :as mt]))
+
+(defn schema-errors
+  "One message per field of `data` that its entry in the malli map `schema`
+   refuses, as {field [message]} (BOU-1171). A value is read as a form sends
+   it, a string, before it is checked. An absent or blank value is left to the
+   required check, and a field the schema does not name is not checked."
+  [schema data]
+  (if-not (and (some? schema) (= :map (m/type schema)))
+    {}
+    (into {}
+          (keep (fn [[k _props child]]
+                  (let [v (get data k)]
+                    (when (and (some? v) (not (and (string? v) (str/blank? v))))
+                      (let [decoded (m/decode child v mt/string-transformer)]
+                        (when-not (m/validate child decoded)
+                          [k [(text/capitalize (str (first (flatten [(me/humanize (m/explain child decoded))]))))]]))))))
+          (m/children (m/schema schema)))))
 
 (defn shown-fields
   "The fields the entity form renders as a visible input, its many-to-many

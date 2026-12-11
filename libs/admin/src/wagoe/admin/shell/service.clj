@@ -1711,7 +1711,13 @@
                       (not-an-option? field-config (get data field-name))
                       (assoc field-name [[:t :admin/enum-not-an-option]])))
                   errors
-                  fields)]
+                  fields)
+          ;; The app's schema checks the rest: an email, a country code
+          ;; (BOU-1171). A field already refused keeps its first message.
+          errors (merge (when (satisfies? ports/IEntitySchemas schema-provider)
+                          (forms/schema-errors (ports/entity-schema schema-provider entity-name)
+                                               (apply dissoc data (unwritten-keys entity-config))))
+                        errors)]
       (if (empty? errors)
         {:valid? true :data data}
         {:valid? false :errors errors})))

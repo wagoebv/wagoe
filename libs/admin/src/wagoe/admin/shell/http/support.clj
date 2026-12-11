@@ -676,6 +676,17 @@
                (str/starts-with? return-to "/web/admin/"))
       return-to)))
 
+(defn configured-defaults
+  "The :default-value each field of `entity-name` is given in the admin's
+   config, as a create form's starting values (BOU-1171). Not the one the
+   database reports: that is a SQL expression such as nextval(...)."
+  [config entity-name]
+  (into {}
+        (keep (fn [[field field-config]]
+                (when (contains? field-config :default-value)
+                  [field (:default-value field-config)])))
+        (get-in config [:entities entity-name :fields])))
+
 (defn foreign-key-prefill
   "Starting values for a create form of `entity-name`, from the query string
    a parent's \"New\" link builds. Only a field some entity names as the

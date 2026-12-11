@@ -590,14 +590,21 @@
       (is (= valid-data (:data result)))))
 
   (testing "Validation with missing required fields"
-    ;; Week 1: Simple required field checking
-    ;; Week 2+: Full Malli schema validation
     (let [invalid-data {:email "missing-name@example.com"}
           result (ports/validate-entity-data *admin-service* :test-users invalid-data)]
 
-      ;; Week 1 may pass simple validation, Week 2+ will fail with Malli
       (is (map? result))
       (is (contains? result :valid?))))
+
+  (testing "the app's schema refuses a malformed field (BOU-1171)"
+    (let [provider (schema-repo/create-schema-repository *db-ctx* admin-config
+                                                         {:test-users [:map [:email [:re #".+@.+\..+"]]]})
+          svc      (service/create-admin-service *db-ctx* provider nil nil admin-config)
+          result   (ports/validate-entity-data svc :test-users {:email "nope" :name "N" :password-hash "h"})]
+      (is (false? (:valid? result)))
+      (is (= [:email] (keys (:errors result))))
+      (is (true? (:valid? (ports/validate-entity-data svc :test-users
+                                                      {:email "a@b.nl" :name "N" :password-hash "h"}))))))
 
   (testing "Boolean fields pass validation when absent"
     ;; Unchecked checkbox submits no value — boolean fields default to false
