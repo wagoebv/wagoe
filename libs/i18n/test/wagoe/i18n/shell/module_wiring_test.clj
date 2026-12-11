@@ -19,6 +19,10 @@
     (ig/init-key :wagoe/i18n {:catalogue-paths ["wagoe/i18n/translations" "no/such/catalogue"]})
     (is (= 1 (count (warns))))
     (is (re-find #"no/such/catalogue" (str (:message (first (warns)))))))
+  (testing "a string for :catalogue-paths is one path"
+    (log-test/with-log
+      (ig/init-key :wagoe/i18n {:catalogue-paths "wagoe/i18n/translations"})
+      (is (empty? (warns)))))
   (testing "the framework's catalogue alone, nothing to say"
     (log-test/with-log
       (ig/init-key :wagoe/i18n {:catalogue-path "wagoe/i18n/translations"})

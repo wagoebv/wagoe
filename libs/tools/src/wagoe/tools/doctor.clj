@@ -528,9 +528,11 @@
   [active dir]
   (let [i18n    (get active :wagoe/i18n)
         paths   (when (map? i18n)
-                  (or (seq (:catalogue-paths i18n)) (some-> (:catalogue-path i18n) vector)))
+                  (let [ps (:catalogue-paths i18n)]
+                    (or (if (string? ps) [ps] (seq ps)) (some-> (:catalogue-path i18n) vector))))
         missing (remove #(or (str/starts-with? (str %) "wagoe/")
-                             (.isDirectory (io/file dir "resources" (str %))))
+                             (some (fn [locale] (.isFile (io/file dir "resources" (str %) locale)))
+                                   ["en.edn" "nl.edn"]))
                         paths)]
     (if (seq missing)
       [{:id    :i18n-catalogue

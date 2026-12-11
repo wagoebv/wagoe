@@ -30,7 +30,7 @@
       :or   {default-locale :en}}]
   ;; No path at all is the framework's catalogue: `wagoe add i18n` writes
   ;; {:default-locale :en}, which loaded nothing and showed key names (BOU-1163).
-  (let [resolved-paths (or (seq catalogue-paths)
+  (let [resolved-paths (or (if (string? catalogue-paths) [catalogue-paths] (seq catalogue-paths))
                            (when catalogue-path [catalogue-path])
                            [default-catalogue-path])]
     (log/info "Initializing i18n service" {:catalogue-paths resolved-paths
