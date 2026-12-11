@@ -46,7 +46,7 @@
     blank
     (let [words (-> (if (keyword? value) (name value) (str value))
                     (str/replace #"[-_\s]+" " ")
-                    ;; Only a trailing number: b2b and x509 stay whole (BOU-1162)
+                    ;; Only a trailing number: net30 splits, b2b and 3ds stay whole (BOU-1162)
                     (str/replace #"(?<=\p{L})(?=\d+$)" " ")
                     str/trim
                     text/lower-case)]
