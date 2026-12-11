@@ -1,0 +1,78 @@
+= Serving Your Own Pages and API
+:description: Mount an application's own /web pages and API routes through the platform, so they get its middleware, its error handling and a place in the sidebar.
+
+An application's own pages and API routes belong in a module's route
+contribution. Mounted that way they run through the same pipeline as the
+framework's own:
+
+* the i18n catalogue on the request, so shared components show text rather
+  than key names;
+* the session, the signed-in user and CSRF protection;
+* `nav/*nav*` and the home path, so the shared shell has its sidebar and its
+  home link;
+* the client IP behind your trusted proxies;
+* the error pages for `/web`, and one `:type` to status table for both
+  (`wagoe.core.http.error-status/type-status`);
+* security headers, metrics, tracing and error reporting.
+
+Do not put a handler of your own in front of `:wagoe/http-handler`. Requests it
+answers skip all of the above, so each piece has to be copied by hand. Every
+release that adds request handling then needs another copy, and a missed one
+fails quietly: pages show key names, the sidebar is empty, `:client-ip` is nil.
+The sidebar also lists only pages the platform router mounted, so such pages
+cannot appear in it at all.
+
+== A module of your own
+
+A module is a config key and a `module_wiring.clj`. `bb scaffold` writes both
+for an entity module. For hand-written pages, add the namespace yourself:
+`:myapp/billing` is looked up as `myapp.billing.shell.module-wiring`, `myapp`
+being your project's namespace.
+
+[source,clojure]
+----
+(ns myapp.billing.shell.module-wiring
+  (:require [integrant.core :as ig]
+            [myapp.billing.shell.web :as web]
+            [myapp.billing.shell.api :as api]))
+
+(defmethod ig/init-key :myapp/billing-routes
+  [_ {:keys [db-ctx]}]
+  {;; Under the prefix, `/web` when there is none
+   :web-prefix "/web/billing"
+   :web        (web/routes db-ctx)        ; e.g. [["/invoices" {:get ...}]]
+   ;; Versioned by the platform: ["/billing/invoices" ...] answers /api/v1/billing/invoices
+   :api        (api/routes db-ctx)
+   ;; A group in the sidebar; an item shows when its page is mounted and the user may open it
+   :nav        {:billing {:label [:t :billing/nav-title]
+                          :icon  :file-text
+                          :items [{:href "/web/billing/invoices" :icon :file-text
+                                   :label [:t :billing/nav-invoices] :access :admin}]}}})
+
+(defn ig-config
+  [_settings _ctx]
+  {:components {:myapp/billing-routes {:db-ctx (ig/ref :wagoe/db-context)}}
+   :routes     [(ig/ref :myapp/billing-routes)]})
+----
+
+Then switch it on in each profile's `config.edn`:
+
+[source,clojure]
+----
+:myapp/billing {}
+----
+
+== Route-specific interceptors
+
+An API key check or a stricter rate limit for some routes goes in the route
+data, as `:interceptors`. They run after the platform's default stack, on the
+method, the path or a parent route, parent first:
+
+[source,clojure]
+----
+["/billing/webhook" {:interceptors [require-api-key]
+                     :post {:handler receive-webhook}}]
+----
+
+`:skip-interceptors? true` leaves out the default stack. Health checks use it,
+and a page should not.

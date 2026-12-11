@@ -79,6 +79,9 @@ clojure -M:migrate up
 The config key is the whole registration: the module's routes come from its
 `module_wiring.clj`.
 
+Pages and API routes of your own that no entity backs go the same way: see
+xref:guides:own-routes.adoc[Serving Your Own Pages and API].
+
 == Adding fields after the fact
 
 [source,bash]

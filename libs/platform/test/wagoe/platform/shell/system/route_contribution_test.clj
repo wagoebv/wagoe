@@ -231,3 +231,29 @@
       (is (= [["/ping" {:handler h :wagoe/module :wagoe/orders}]]
              (:api (#'wiring/module-route-contributions
                     [{:wagoe/module :wagoe/orders :contribution {:api [["/ping" h]]}}])))))))
+
+(deftest ^:integration an-apps-own-page-gets-the-platforms-request-setup
+  ;; BOU-1161: pages mounted in front of the platform handler had no catalogue,
+  ;; no sidebar and no client IP. Through a route contribution they have all three.
+  (let [port   (with-open [s (java.net.ServerSocket. 0)] (.getLocalPort s))
+        system (integrant.core/init
+                ((requiring-resolve (quote wagoe.system-config/ig-config))
+                 {:active {:wagoe/settings       {:name "t" :version "0"}
+                           :wagoe/http           {:port port :host "127.0.0.1" :join? false}
+                           :wagoe/sqlite         {:db ":memory:" :pool {:minimum-idle 1 :maximum-pool-size 2}}
+                           :wagoe/logging        {:provider :no-op}
+                           :wagoe/metrics        {:provider :no-op}
+                           :wagoe/error-reporting {:provider :no-op}
+                           :wagoe/widgets        {:enabled? true}}}))]
+    (try
+      (reset! @(requiring-resolve 'wagoe.widgets.shell.module-wiring/seen) nil)
+      (let [resp ((:wagoe/http-handler system) {:request-method :get :uri "/web/shop/widgets"
+                                                :headers {} :remote-addr "10.1.2.3"})
+            {:keys [request nav]} @@(requiring-resolve 'wagoe.widgets.shell.module-wiring/seen)]
+        (is (= 200 (:status resp)))
+        (is (some? (:i18n/catalogue request)) "the i18n catalogue, so shared components show text")
+        (is (= "10.1.2.3" (:client-ip request)))
+        (is (some #(= "/web/shop/widgets" (:href %))
+                  (mapcat :items (let [g (:groups nav)] (if (delay? g) @g g))))
+            "its own item in the sidebar"))
+      (finally (integrant.core/halt! system)))))

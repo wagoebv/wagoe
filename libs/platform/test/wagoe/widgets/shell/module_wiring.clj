@@ -10,14 +10,26 @@
    `base-ns` — `wagoe` unless an application says otherwise. A genuinely
    third-party library under its own root would need that made per-module, which
    is a separate question from the route coupling this proves gone."
-  (:require [integrant.core :as ig]))
+  (:require [integrant.core :as ig]
+            [wagoe.platform.core.http.nav :as nav]))
+
+(def seen
+  "What the last request to its page carried, and the sidebar bound around it:
+   what an app's own page gets through a route contribution (BOU-1161)."
+  (atom nil))
 
 (defmethod ig/init-key :wagoe/widgets-routes
   [_ _]
   {:api [["/widgets" {:get {:handler (fn [_] {:status 200 :body []})}}]]
-   :web [["/widgets" {:get {:handler (fn [_] {:status 200 :body "hi"})}}]]
+   ;; Public, so a test reaches it without signing in
+   :web [["/widgets" {:public true
+                      :get {:handler (fn [req]
+                                       (reset! seen {:request req :nav nav/*nav*})
+                                       {:status 200 :body "hi"})}}]]
    ;; Its own mount point, declared here rather than in platform.
-   :web-prefix "/web/shop"})
+   :web-prefix "/web/shop"
+   :nav        {:shop {:label "Shop" :icon :folder
+                       :items [{:href "/web/shop/widgets" :label "Widgets" :icon :folder}]}}})
 
 (defmethod ig/halt-key! :wagoe/widgets-routes [_ _] nil)
 
