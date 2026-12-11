@@ -603,6 +603,16 @@
           result   (ports/validate-entity-data svc :test-users {:email "nope" :name "N" :password-hash "h"})]
       (is (false? (:valid? result)))
       (is (= [:email] (keys (:errors result))))
+      (is (re-find #"^Should match" (first (get-in result [:errors :email]))))
+      (testing "and an inline edit of one field"
+        (let [id (:id (ports/create-entity svc :test-users {:email "x@y.nl" :name "N" :password-hash "h" :active true}))]
+          (is (= :validation-error (:type (ex-data (try (ports/update-entity-field svc :test-users id :email "nope")
+                                                        (catch clojure.lang.ExceptionInfo e e))))))))
+      (testing "a hidden field is not checked"
+        (let [cfg (assoc-in admin-config [:entities :test-users :hide-fields] #{:email})
+              p   (schema-repo/create-schema-repository *db-ctx* cfg {:test-users [:map [:email [:re #".+@.+"]]]})
+              s   (service/create-admin-service *db-ctx* p nil nil cfg)]
+          (is (not (contains? (:errors (ports/validate-entity-data s :test-users {:email "nope" :name "N"})) :email)))))
       (is (true? (:valid? (ports/validate-entity-data svc :test-users
                                                       {:email "a@b.nl" :name "N" :password-hash "h"}))))))
 

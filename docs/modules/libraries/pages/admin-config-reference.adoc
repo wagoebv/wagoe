@@ -109,7 +109,7 @@ Every key an entity may set under `:wagoe/admin :entities`, generated from the s
 |`:sortable` |`+any+` |Whether the list sorts on this field
 |`:filterable` |`+any+` |false: left out of the filter, for a field the search box covers
 |`:primary-key` |`+any+` |true: this field is the record's key
-|`:default-value` |`+any+` |The column has a database default: the field is not required, and an empty value is left to the database
+|`:default-value` |`+any+` |Starts the create form when set here; a database default makes the field not required, and an empty value is left to the database
 |`:options` |`+any+` |[[value label] ...] for an :enum field
 |`:min` |`+any+` |Smallest number, or shortest string
 |`:max` |`+any+` |Largest number, or longest string
