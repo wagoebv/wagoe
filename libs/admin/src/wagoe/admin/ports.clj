@@ -120,6 +120,14 @@
      Example:
        (validate-entity-exists provider :users)  ;=> true"))
 
+(defprotocol IEntitySchemas
+  "The malli schema an application handed the admin for an entity, so a write
+   is checked against it (BOU-1171). Separate from ISchemaProvider, which is
+   stable and so gains no method."
+
+  (entity-schema [this entity-name]
+    "The entity's malli map schema, or nil when the application gave none."))
+
 ;; =============================================================================
 ;; Admin Service Ports
 ;; =============================================================================

@@ -333,7 +333,7 @@
    [:sortable "Whether the list sorts on this field"]
    [:filterable "false: left out of the filter, for a field the search box covers"]
    [:primary-key "true: this field is the record's key"]
-   [:default-value "The column has a database default: the field is not required, and an empty value is left to the database"]
+   [:default-value "Starts the create form when set here; a database default makes the field not required, and an empty value is left to the database"]
    [:options "[[value label] ...] for an :enum field"]
    [:min "Smallest number, or shortest string"]
    [:max "Largest number, or longest string"]

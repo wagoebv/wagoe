@@ -3,7 +3,48 @@
    to a field, and the child rows a parent is created with (BOU-570)."
   (:require [wagoe.admin.core.schema-introspection :as introspection]
             [cheshire.core :as json]
-            [clojure.string :as str]))
+            [clojure.string :as str]
+            [wagoe.core.utils.text :as text]
+            [malli.core :as m]
+            [malli.error :as me]
+            [malli.transform :as mt]))
+
+(defn- first-message
+  "One message from malli's humanized `explanation`, its first letter capital
+   and the rest as the schema wrote it."
+  [explanation]
+  (let [m (if (sequential? explanation) (first (filter string? (flatten explanation))) nil)
+        m (or m "is not valid")]
+    (str (text/upper-case (subs m 0 1)) (subs m 1))))
+
+(defn- text-field?
+  "Whether the schema checks a field: free text, which no widget, parser or
+   option list already constrains. Numbers, dates, ids, choices and JSON are
+   read by the form's own parser, so a schema written for the domain (a
+   :double read back as a decimal, a role enum narrower than the table) would
+   refuse what the admin shows (BOU-1171)."
+  [field-config]
+  (and (contains? #{nil :string :text} (:type field-config))
+       (empty? (:options field-config))))
+
+(defn schema-errors
+  "One message per text field of `data` that its entry in the malli map
+   `schema` refuses, as {field [message]} (BOU-1171). `fields` is the entity's
+   field config. A blank or absent value is left to the required check, a
+   field the schema does not name is not checked, and a schema malli cannot
+   read checks nothing."
+  [schema data fields]
+  (let [s (try (some-> schema m/schema m/deref-all) (catch Exception _ nil))]
+    (if-not (and s (= :map (m/type s)))
+      {}
+      (into {}
+            (keep (fn [[k _props child]]
+                    (let [v (get data k)]
+                      (when (and (string? v) (not (str/blank? v)) (text-field? (get fields k)))
+                        (let [decoded (m/decode child v mt/string-transformer)]
+                          (when-not (m/validate child decoded)
+                            [k [(first-message (me/humanize (m/explain child decoded)))]]))))))
+            (m/children s)))))
 
 (defn shown-fields
   "The fields the entity form renders as a visible input, its many-to-many

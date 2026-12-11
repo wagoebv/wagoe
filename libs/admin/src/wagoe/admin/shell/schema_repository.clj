@@ -163,6 +163,9 @@
 ;; =============================================================================
 
 (defrecord SchemaRepository [db-ctx config malli-schemas config-cache]
+  ports/IEntitySchemas
+  (entity-schema [_ entity-name] (get malli-schemas entity-name))
+
   ports/ISchemaProvider
 
   (fetch-table-metadata [_ table-name]

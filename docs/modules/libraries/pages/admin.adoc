@@ -82,6 +82,25 @@ resources/conf/dev/
  :pagination {:default-page-size 25}}
 ----
 
+=== Validation and defaults
+
+A write, inline edits included, is checked against the entity's malli map
+schema, the one the application hands the admin under
+`:wagoe/admin-schema-provider :malli-schemas`. Free-text fields are checked: an
+email, a country code. A field the schema refuses gets one message, the
+schema's `:error/message` when it has one. Numbers, dates, ids, choices and
+JSON are not: the form's own parser and option lists constrain them, and a
+schema written for the domain can be narrower than what the admin shows.
+A required field left empty, and a value that is not one of an enum's options,
+are refused as before.
+
+A field's `:default-value` starts the create form:
+
+[source,clojure]
+----
+{:accounts {:fields {:type {:default-value "organisation"}}}}
+----
+
 == Access
 
 Under `:wagoe/authorization {:mode :off}`, the 1.x default, the admin admits

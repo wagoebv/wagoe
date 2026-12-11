@@ -132,3 +132,11 @@
            (support/translate req :admin/toast-deleted
                               {:label [:t :admin.users/title] :n 2 :v [:a :b] :s "x"})))
     (is (= "<toast-deleted>" (support/translate req :admin/toast-deleted nil)) "no params")))
+
+(deftest ^:unit a-configured-default-starts-the-create-form
+  ;; BOU-1171: :default-value only left a nil out of the INSERT
+  (let [config {:entities {:accounts {:fields {:type   {:default-value "organisation"}
+                                               :active {:default-value false}
+                                               :name   {:label "Name"}}}}}]
+    (is (= {:type "organisation" :active false} (support/configured-defaults config :accounts)))
+    (is (= {} (support/configured-defaults config :other)))))

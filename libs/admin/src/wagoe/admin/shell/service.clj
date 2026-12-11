@@ -1614,6 +1614,15 @@
                          :field field
                          :errors {field [[:t :admin/enum-not-an-option]]}})))
 
+      ;; The app's schema too, as the form's save checks it (BOU-1171)
+      (when-let [errors (not-empty (when (satisfies? ports/IEntitySchemas schema-provider)
+                                     (forms/schema-errors (ports/entity-schema schema-provider entity-name)
+                                                          {field value} (:fields entity-config))))]
+        (throw (ex-info "Not valid"
+                        {:type :validation-error
+                         :field field
+                         :errors errors})))
+
       (if (entity-writer writers entity-config)
         (ports/update-entity this entity-name id {field value})
         (persist-interceptors/execute-persistence-operation
@@ -1711,7 +1720,14 @@
                       (not-an-option? field-config (get data field-name))
                       (assoc field-name [[:t :admin/enum-not-an-option]])))
                   errors
-                  fields)]
+                  fields)
+          ;; The app's schema checks the rest: an email, a country code
+          ;; (BOU-1171). A field already refused keeps its first message.
+          errors (merge (when (satisfies? ports/IEntitySchemas schema-provider)
+                          (forms/schema-errors (ports/entity-schema schema-provider entity-name)
+                                               (apply dissoc data (unwritten-keys entity-config))
+                                               fields))
+                        errors)]
       (if (empty? errors)
         {:valid? true :data data}
         {:valid? false :errors errors})))

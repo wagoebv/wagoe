@@ -1,5 +1,6 @@
 (ns wagoe.admin.core.forms-test
   (:require [wagoe.admin.core.forms :as forms]
+            [wagoe.user.schema :as user-schema]
             [clojure.test :refer [deftest is testing]]))
 
 ^{:kaocha.testable/meta {:unit true :admin true}}
@@ -143,3 +144,34 @@
                                                       "ids.1765440000000123.type" "b"
                                                       "ids.1765440000001007.type" "c"})
                    "ids")))))
+
+(deftest ^:unit a-write-is-checked-against-the-apps-schema
+  ;; BOU-1171: only "required" was checked; an invalid email reached the database
+  (let [schema [:map
+                [:email [:re {:error/message "must be a valid IBAN-style address"} #".+@.+\..+"]]
+                [:country [:re #"^[A-Z]{2}$"]]
+                [:price :double]
+                [:role [:maybe [:enum :admin]]]
+                [:prefs [:map [:a :int]]]
+                [:note {:optional true} :string]]
+        fields {:email {:type :string} :country {} :price {:type :decimal}
+                :role {:type :enum :options [[:admin "Admin"] [:user "User"]]} :prefs {:type :json}}]
+    (testing "one message per text field, in the schema's own words"
+      (let [errors (forms/schema-errors schema {:email "nope" :country "nl" :other "x"} fields)]
+        (is (= {:email ["Must be a valid IBAN-style address"]} (select-keys errors [:email])))
+        (is (= #{:email :country} (set (keys errors))))
+        (is (string? (first (:country errors))))))
+    (testing "what the form's parser or options already constrain is not checked"
+      (is (= {} (forms/schema-errors schema {:price 1.5M :role "user" :prefs "{\"a\": 1}"} fields))))
+    (testing "a blank or absent value is left to the required check"
+      (is (= {} (forms/schema-errors schema {:email "" :country nil} fields))))
+    (testing "no schema, or one malli cannot read, checks nothing"
+      (is (= {} (forms/schema-errors nil {:email "nope"} fields)))
+      (is (= {} (forms/schema-errors :no/such-schema {:email "nope"} fields))))))
+
+(deftest ^:unit the-shipped-user-schema-accepts-a-non-admin-user
+  ;; The User schema's role is narrower than the table's: the admin's options govern it
+  (is (= {} (forms/schema-errors user-schema/User
+                                 {:email "a@b.nl" :name "Ann" :role "user"}
+                                 {:email {:type :string} :name {:type :string}
+                                  :role {:type :enum :options [[:admin "Admin"] [:user "User"]]}}))))

@@ -445,3 +445,11 @@
                                 svc :nc-invoices {:number "2"}
                                 {:nc-lines [{:description "Same"} {:description "Same"}]})))
         (is (= before (count-rows :nc-invoices)))))))
+
+(deftest ^:integration a-configured-default-starts-the-create-form
+  ;; BOU-1171: :default-value only left a nil out of the INSERT
+  (let [cfg  (assoc-in config [:entities :nc-invoices :fields :number :default-value] "INV-0")
+        sp   (schema-repo/create-schema-repository *db* cfg)
+        svc  (service/create-admin-service *db* sp nil nil cfg nil)
+        body (str (:body ((detail/new-entity-handler svc sp cfg) (request :get :nc-invoices))))]
+    (is (str/includes? body "value=\"INV-0\""))))
