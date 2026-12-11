@@ -8,7 +8,7 @@
   (:require [wagoe.core.utils.text :as text]
             [wagoe.core.utils.type-conversion :as tc]
             [wagoe.shared.ui.core.components :as ui]
-            [wagoe.shared.ui.core.format :as fmt]
+            [wagoe.shared.ui.core.stored :as stored :refer [default-date-formatter display-zone server-zone formatters safe-format ->naive ->instant ->local-date]]
             [wagoe.shared.ui.core.form :as form]
             [wagoe.shared.ui.core.table :as table-ui]
             [cheshire.core :as json]
@@ -82,21 +82,13 @@
 
 ;; Display formatting lives in shared-ui, so app pages show values as the
 ;; admin does (BOU-1162). Bound here under the names the rest of this ns uses.
-(def default-instant-format fmt/default-instant-format)
-(def default-date-format fmt/default-date-format)
-(def ^:private default-date-formatter fmt/default-date-formatter)
-(def ^:private display-zone fmt/display-zone)
-(def ^:private server-zone fmt/server-zone)
-(def ^:private formatters fmt/formatters)
-(def ^:private safe-format fmt/safe-format)
-(def ^:private ->naive fmt/->naive)
-(def ^:private ->instant fmt/->instant)
-(def ^:private ->local-date fmt/->local-date)
-(def format-instant fmt/format-instant)
-(def format-date fmt/format-date)
-(def ->decimal fmt/->decimal)
-(def format-money fmt/format-money)
-(def format-number fmt/format-number)
+(def default-instant-format stored/default-instant-format)
+(def default-date-format stored/default-date-format)
+(def format-instant stored/format-instant)
+(def format-date stored/format-date)
+(def ->decimal stored/->decimal)
+(def format-money stored/format-money)
+(def format-number stored/format-number)
 
 ;; -----------------------------------------------------------------------------
 ;; Form-widget values

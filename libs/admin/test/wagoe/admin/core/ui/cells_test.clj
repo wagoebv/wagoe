@@ -162,4 +162,6 @@
 (deftest ^:unit an-enum-value-without-a-label-reads-as-words
   ;; BOU-1162: as shared-ui's fmt/code shows it on an app page
   (is (= "Net 30" (cells/enum-label {:type :enum} "net30")))
-  (is (= "Paid" (cells/enum-label {:type :enum :options [[:paid "Paid"]]} :paid)) "a label still wins"))
+  (is (= "Paid" (cells/enum-label {:type :enum :options [[:paid "Paid"]]} :paid)) "a label still wins")
+  (testing "in the cell the list, drawer and detail view render"
+    (is (str/includes? (render :enum :terms "net30" :field-config {:type :enum}) "Net 30"))))
