@@ -406,6 +406,16 @@
     ;; Last: the stub's update keeps only what it is given.
     (is (not (secret? (ports/update-user-profile service {:id user-id :name "N"}))))))
 
+(deftest ^:unit ^:security a-refused-write-holds-no-password-in-its-error
+  ;; An ex-info prints its data, so a logged refusal wrote the password (BOU-1158).
+  (let [service (sut/->UserService (->UserRepoStub (atom {})) nil (->AuditRepoStub) {} nil)
+        refused (fn [f] (try (f) nil (catch clojure.lang.ExceptionInfo e e)))
+        e       (refused #(ports/register-user service {:email "a@b.c" :name "Name 1" :role :admin
+                                                         :password "Secret123!"}))]
+    (is (= :validation-error (:type (ex-data e))))
+    (is (not (re-find #"Secret123!" (str e))))
+    (is (contains? (:original-data (ex-data e)) :password) "the HTTP error still lists it as provided")))
+
 (deftest ^:unit user-mutation-operations-test
   (testing "logout writes an audit entry for an existing session"
     (let [user-id (UUID/randomUUID)

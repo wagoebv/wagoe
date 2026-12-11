@@ -59,6 +59,14 @@
   []
   (UUID/randomUUID))
 
+(defn- masked
+  "`m` with any password masked. An ex-info prints its data, so a logged
+   validation error wrote the password in plain text (BOU-1158). The keys stay:
+   the HTTP error lists them as the fields provided."
+  [m]
+  (reduce (fn [m k] (cond-> m (contains? m k) (assoc k "[REDACTED]")))
+          m [:password :password-hash]))
+
 (defn- current-timestamp
   "Get current timestamp. Shell layer responsibility for time dependency.
 
@@ -381,7 +389,7 @@
                                                             (= :password-policy-violation (:code %))
                                                             (assoc :violations (:violations password-validation)))
                                                          (:errors validation-result))
-                                           :original-data user-data
+                                           :original-data (masked user-data)
                                            :interface-type :cli}))))
 
                       ;; 2. Validate password policy using pure authentication core
@@ -714,7 +722,7 @@
              (throw (ex-info "Invalid user data"
                              {:type :validation-error
                               :errors (:errors validation-result)
-                              :original-data merged
+                              :original-data (masked merged)
                               :interface-type :cli}))))
 
          ;; The database's refusal names no column on MySQL, so the email is
