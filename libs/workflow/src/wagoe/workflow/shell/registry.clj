@@ -84,9 +84,15 @@
      workflow-id - keyword
 
    Returns:
-     WorkflowDefinition map or nil"
+     WorkflowDefinition map or nil. An id without a namespace also finds the
+     one registered `:ns/id` of that name: an instance stored before BOU-1156
+     kept only the name."
   [workflow-id]
-  (get @registry-atom workflow-id))
+  (let [defs @registry-atom]
+    (or (get defs workflow-id)
+        (when (and (keyword? workflow-id) (nil? (namespace workflow-id)))
+          (let [same-name (filter #(= (name workflow-id) (name %)) (keys defs))]
+            (when (= 1 (count same-name)) (get defs (first same-name))))))))
 
 (defn list-workflows
   "List the ids of all registered workflows.
