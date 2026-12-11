@@ -5,6 +5,7 @@
             [clojure.test :refer [deftest is testing use-fixtures]]
             [hiccup2.core :as h]
             [support.test-db :as test-db]
+            [wagoe.admin.core.permissions :as core-permissions]
             [wagoe.admin.core.ui :as admin-ui]
             [wagoe.admin.ports :as ports]
             [wagoe.admin.shell.http.handlers.api :as api]
@@ -127,9 +128,11 @@
     (is (str/includes? page "&quot;theme&quot; : &quot;dark&quot;") "the textarea holds JSON, not EDN")
     (testing "and saving that text unchanged succeeds"
       ((crud/update-entity-handler svc schema config)
-       (request :put {"name" "Acme" "settings" "{\n  \"theme\" : \"dark\"\n}" "legal-ids" ""}
+       (request :put {"name" "Acme 2" "settings" "{\n  \"theme\" : \"dark\"\n}" "legal-ids" ""}
                 {:id (str (:id created))}))
-      (is (= {"theme" "dark"} (:settings (ports/get-entity svc :accounts (:id created))))))))
+      (let [stored (ports/get-entity svc :accounts (:id created))]
+        (is (= "Acme 2" (:name stored)) "the save went through")
+        (is (= {"theme" "dark"} (:settings stored)))))))
 
 (deftest ^:integration the-api-writes-and-reads-json-fields
   (let [{:keys [schema svc]} (system)
@@ -151,7 +154,9 @@
         refusal #(try (handler %) nil (catch clojure.lang.ExceptionInfo e (:type (ex-data e))))]
     (is (= :not-found (refusal (request :get nil {:field "settings"}))) "a JSON field without :records")
     (is (= :not-found (refusal (request :get nil {:field "name"}))))
-    (is (= :forbidden (refusal (request :get nil {:field "legal-ids"} {:id (random-uuid) :role :user :active true}))))))
+    (testing "an admin user who may not read the entity"
+      (with-redefs [core-permissions/can-view-entity? (constantly false)]
+        (is (= :forbidden (refusal (request :get nil {:field "legal-ids"}))))))))
 
 (deftest ^:integration ^:security json-data-is-escaped-in-every-widget
   (let [html (str (h/html (admin-ui/render-field-widget :settings ["script" "x"] {:type :json :widget :markdown} nil)))]
