@@ -293,6 +293,20 @@
               e (try (ports/create-entity svc :products {:name "Shirt"}) (catch clojure.lang.ExceptionInfo e e))]
           (is (= {:type :validation-error :errors {:name ["Another record already has this value"]}}
                  (select-keys (ex-data e) [:type :errors])))))
+      (testing "an empty field the database has a default for is left out, as on the SQL path"
+        (let [seen (atom nil)
+              {:keys [svc]} (system db-ctx (assoc-in writer-config [:entities :products :fields :name :default-value] "x")
+                                    {:products (recording-writer db-ctx seen)})]
+          (try (ports/create-entity svc :products {:name nil}) (catch Exception _))
+          (is (some? @seen))
+          (is (not (contains? @seen :name)))))
+      (testing "a writer that returns no id is a configuration error"
+        (let [nil-writer #_{:clj-kondo/ignore [:missing-protocol-method]}
+              (reify ports/IEntityWriter ports/IEntityCreator (create-record! [_ _] nil))
+              {:keys [svc]} (system db-ctx writer-config {:products nil-writer})]
+          (is (= :configuration-error
+                 (:type (ex-data (try (ports/create-entity svc :products {:name "Shirt"})
+                                      (catch clojure.lang.ExceptionInfo e e))))))))
       (testing "any other refusal passes through unchanged"
         (let [{:keys [svc]} (system db-ctx writer-config
                                     {:products (recording-writer db-ctx (atom nil) (ex-info "no" {:type :forbidden}))})]

@@ -493,8 +493,8 @@
 
   (create-record! [this data]
     "Create a record from `data`, read-only and hidden fields removed. Returns
-     the new record's id. Refusals are typed ex-infos. Called inside the
-     admin's transaction when the record has links, as update-record! is."))
+     the new record's id. Refusals are typed ex-infos. Always called inside
+     the admin's transaction, which its links and children join."))
 
 ;; =============================================================================
 ;; List Overview Port (ADR-040)

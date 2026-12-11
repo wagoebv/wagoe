@@ -415,3 +415,33 @@
         id (:id (ports/create-entity svc :tc-customers {:name "C" :tenant-id "t"}))]
     (ports/update-entity-field svc :tc-customers id :name "D")
     (is (= "D" (:name (ports/get-entity svc :tc-customers id))))))
+
+(defn- invoice-writer
+  "Creates an invoice itself, marking its number, as a module's service would."
+  []
+  (reify
+    ports/IEntityWriter
+    (update-record! [_ _ _] nil)
+    (delete-records! [_ ids _] (mapv str ids))
+    ports/IEntityCreator
+    (create-record! [_ data]
+      (let [id (random-uuid)]
+        (db/execute-update! *db* {:insert-into :nc-invoices :values [{:id id :number (str "W-" (:number data))}]})
+        id))))
+
+(deftest ^:integration a-writer-creates-the-parent-and-its-children-join-it
+  ;; BOU-1170: create with children did a raw INSERT, past the writer
+  (let [cfg (assoc-in config [:entities :nc-invoices :writer] :invoices)
+        sp  (schema-repo/create-schema-repository *db* cfg)
+        svc (service/create-admin-service *db* sp nil nil cfg nil nil {:invoices (invoice-writer)})]
+    (testing "the parent through the writer, its children under the writer's id"
+      (let [{:keys [record children]} (ports/create-entity-with-children
+                                       svc :nc-invoices {:number "1"} {:nc-lines [{:description "Hours"}]})]
+        (is (= "W-1" (:number record)))
+        (is (= [(str (:id record))] (map #(str (get-in % [:record :nc-invoice-id])) children)))))
+    (testing "a refused child rolls the writer's parent back"
+      (let [before (count-rows :nc-invoices)]
+        (is (thrown? Exception (ports/create-entity-with-children
+                                svc :nc-invoices {:number "2"}
+                                {:nc-lines [{:description "Same"} {:description "Same"}]})))
+        (is (= before (count-rows :nc-invoices)))))))
