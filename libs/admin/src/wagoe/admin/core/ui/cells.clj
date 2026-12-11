@@ -10,6 +10,7 @@
             [wagoe.admin.core.display :as display]
             [wagoe.admin.core.ui.base :as base]
             [wagoe.shared.ui.core.components :as ui]
+            [wagoe.shared.ui.core.format :as fmt]
             [wagoe.shared.ui.core.icons :as icons]
             [clojure.string :as str]))
 
@@ -39,7 +40,7 @@
   "The label `:options` gives `value`, else the value humanized."
   [field-config value]
   (or (base/option-label field-config value)
-      (base/format-field-label (value-name value))))
+      (fmt/code (value-name value))))
 
 (defn enum-tone
   "The tone `:tones` gives `value`, else :neutral."

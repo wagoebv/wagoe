@@ -52,6 +52,9 @@ covers them as such.
 | `wagoe.shared.ui.core.form`
 | Form attributes, decoding and errors from a Malli map schema
 
+| `wagoe.shared.ui.core.format`
+| Shows a stored moment, date, amount, number or code the way the admin does
+
 | `wagoe.shared.ui.core.table`
 | `data-table` (sortable headers, filter inputs, infinite scroll),
   `filter-input`, `pagination`, `bulk-bar` for actions on selected rows, and
@@ -93,6 +96,31 @@ else.
 Because every function is pure, they are straightforward to test — call one and
 assert on the Hiccup vector it returns, with no rendering step and no system to
 start.
+
+== Showing values
+
+`wagoe.shared.ui.core.format` shows a stored value the way the admin does, so
+an app page and the admin agree. Each takes whatever the database driver
+returned, and shows nil as an em dash:
+
+[source,clojure]
+----
+(require '[wagoe.shared.ui.core.format :as fmt])
+
+(def display {:zone-id (java.time.ZoneId/of "Europe/Amsterdam")
+              :locale  java.util.Locale/ENGLISH})
+
+(fmt/moment #inst "2026-12-10T12:56:00Z" display) ;=> "2026-12-10 13:56"
+(fmt/date "2026-12-10" display)                   ;=> "2026-12-10"
+(fmt/money 14850M "EUR" display)                  ;=> "€14,850.00"
+(fmt/number 1234.5M display)                      ;=> "1,234.5"
+(fmt/code :net30)                                 ;=> "Net 30"
+(fmt/money nil "EUR" display)                     ;=> "—"
+----
+
+`display` also takes `:server-zone-id`, the zone a timestamp stored without
+one is read in, and the patterns `:date-time-format` and `:date-format`,
+as the admin's `:display` config does. Without a zone, a moment shows in UTC.
 
 == Tables
 
