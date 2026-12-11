@@ -1,5 +1,6 @@
 * Guides
 ** xref:guides:create-module.adoc[Create a Module]
+** xref:guides:own-routes.adoc[Serving Your Own Pages and API]
 ** xref:guides:migrations.adoc[Database Migrations]
 ** xref:guides:validation.adoc[Validation]
 ** xref:guides:authentication.adoc[Authentication & JWT]
