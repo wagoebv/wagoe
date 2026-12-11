@@ -644,16 +644,21 @@
         "a secret in the config is check-secret-refs' to judge")))
 
 (deftest ^:unit i18n-catalogue-check
-  ;; BOU-1163: markers rendered as key names in production, and nobody heard
-  (let [level #(:level (first (doctor/check-i18n-catalogue %1 %2 %3)))]
-    (testing "no translated UI, nothing to say"
-      (is (= :pass (level {} #{} "(defn page [] [:p \"hi\"])"))))
-    (testing "the admin or [:t] markers without i18n"
-      (is (= :warn (level {:wagoe/admin {}} #{} "")))
-      (is (= :warn (level {} #{} "[:t :app/title]"))))
-    (testing "i18n configured without a catalogue path"
-      (is (= :warn (level {:wagoe/admin {} :wagoe/i18n {:default-locale :en}} #{} ""))))
-    (testing "a catalogue path, or i18n enabled in code with its default"
-      (is (= :pass (level {:wagoe/admin {} :wagoe/i18n {:catalogue-path "wagoe/i18n/translations"}} #{} "")))
-      (is (= :pass (level {:wagoe/admin {} :wagoe/i18n {:catalogue-paths ["a" "b"]}} #{} "")))
-      (is (= :pass (level {:wagoe/admin {}} #{:wagoe/i18n} ""))))))
+  ;; BOU-1163: a catalogue path with nothing behind it shows key names
+  (let [dir   (doto (io/file (System/getProperty "java.io.tmpdir") (str "doctor-i18n-" (random-uuid)))
+                (-> (io/file "resources/my_app/i18n/translations") .mkdirs))
+        level #(:level (first (doctor/check-i18n-catalogue % dir)))]
+    (testing "no path: the framework's catalogue"
+      (is (= :pass (level {})))
+      (is (= :pass (level {:wagoe/i18n {:default-locale :en}}))))
+    (testing "a framework path, or an app path that exists"
+      (is (= :pass (level {:wagoe/i18n {:catalogue-paths ["wagoe/i18n/translations" "my_app/i18n/translations"]}}))))
+    (testing "an app path with nothing behind it"
+      (let [[r] (doctor/check-i18n-catalogue {:wagoe/i18n {:catalogue-path "my_app/i18n/translationz"}} dir)]
+        (is (= :warn (:level r)))
+        (is (str/includes? (:msg r) "my_app/i18n/translationz"))))))
+
+(deftest ^:unit run-checks-runs-the-i18n-check-on-the-active-section
+  (with-redefs [doctor/load-raw-config      (constantly "{:active {:wagoe/i18n {:catalogue-path \"no_app/i18n/x\"}}}")
+                doctor/load-app-source-text (constantly "")]
+    (is (= [:warn] (map :level (filter #(= :i18n-catalogue (:id %)) (doctor/run-checks "dev" {})))))))
