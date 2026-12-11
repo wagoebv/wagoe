@@ -79,10 +79,14 @@
     :else                              (str v)))
 
 (defn- form-params
-  "The JSON object `body` as form params of `cfg`: field names as strings."
+  "The JSON object `body` as form params of `cfg`: field names as strings. A
+   :json field's value is kept as sent (BOU-1169)."
   [cfg body]
   (let [names (field-names cfg)]
-    (into {} (map (fn [[k v]] (let [n (name k)] [(get names n n) (form-value v)]))) body)))
+    (into {} (map (fn [[k v]]
+                    (let [n (get names (name k) (name k))]
+                      [n (if (= :json (get-in cfg [:fields (keyword n) :type])) v (form-value v))])))
+          body)))
 
 (defn- json-body
   "The request's JSON object; a 400 when it sent something else."

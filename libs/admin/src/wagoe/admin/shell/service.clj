@@ -28,6 +28,7 @@
    [wagoe.events.core.event :as event]
    [wagoe.events.ports :as events]
    [wagoe.platform.core.scope :as scope]
+   [cheshire.core :as json]
    [clojure.string :as str]
    [clojure.tools.logging :as log])
   (:import [java.util UUID]
@@ -43,6 +44,33 @@
   [m]
   (when m
     (update-vals m #(if (instance? UUID %) (type-conversion/uuid->string %) %))))
+
+(defn- json-columns
+  "`data` with each :json field of `entity-config` as its column takes it:
+   data as JSON text, text as is. H2 reads text as one JSON string, so it
+   gets the text's bytes (BOU-1169)."
+  [conn entity-config data]
+  (let [adapter (:adapter conn)
+        h2?     (and (satisfies? db-ports/EngineInfo adapter) (= :h2 (db-ports/engine adapter)))]
+    (reduce-kv (fn [m k v]
+                 (if (and (some? v) (= :json (get-in entity-config [:fields k :type])))
+                   (let [text (if (string? v) v (json/generate-string v))]
+                     (assoc m k (if h2? (.getBytes ^String text "UTF-8") text)))
+                   m))
+               data
+               data)))
+
+(defn- json-data
+  "A :json column's value as data, whatever the driver returned: text,
+   PostgreSQL's PGobject, H2's bytes or a CLOB. Text that is not JSON is left as read."
+  [v]
+  (let [text (cond (string? v) v
+                   (bytes? v)  (String. ^bytes v "UTF-8")
+                   (instance? java.sql.Clob v) (.getSubString ^java.sql.Clob v 1 (int (.length ^java.sql.Clob v)))
+                   (= "org.postgresql.util.PGobject" (.getName (class v))) (str v))]
+    (if text
+      (try (json/parse-string text) (catch Exception _ v))
+      v)))
 
 ;; =============================================================================
 ;; Query Building Helpers
@@ -535,7 +563,8 @@
    whatever the driver returned: MySQL a CHAR(36) as text and a DATETIME as a
    LocalDateTime, H2 an OffsetDateTime (BOU-652). A value that does not parse,
    such as SQLite's `2026-01-01 10:00:00`, is left as read. A :binary field
-   holds its size in bytes, never its content."
+   holds its size in bytes, never its content, and a :json field its data
+   (BOU-1169)."
   [entity-config row]
   (when row
     (reduce-kv (fn [m k {:keys [type] :as cfg}]
@@ -551,7 +580,10 @@
                      (assoc k (or (type-conversion/string->instant v) v))
 
                      (and (= :boolean type) (some? v))
-                     (assoc k (as-boolean v)))))
+                     (assoc k (as-boolean v))
+
+                     (and (= :json type) (some? v) (not (coll? v)))
+                     (assoc k (json-data v)))))
                row
                (:fields entity-config))))
 
@@ -944,7 +976,8 @@
          prepared      (cond-> (assoc (merge sanitized own) :id id-str)
                          (contains? entity-fields :created-at) (assoc :created-at now)
                          (contains? entity-fields :updated-at) (assoc :updated-at now))
-         db-data       (case-conversion/kebab-case->snake-case-map (prepare-values-for-db prepared))]
+         db-data       (case-conversion/kebab-case->snake-case-map
+                        (prepare-values-for-db (json-columns conn entity-config prepared)))]
     ;; Without RETURNING, for H2.
      (try
        (db/execute-one! conn {:insert-into table-name :values [db-data]})
@@ -1451,7 +1484,7 @@
            (let [table-name (:table-name entity-config)
                  primary-key (:primary-key entity-config :id)
 
-                 sanitized-data (writable-data entity-config data)
+                 sanitized-data (json-columns db-ctx entity-config (writable-data entity-config data))
 
                    ; Only set timestamp columns that exist in the table
                  now (Instant/now)
@@ -1556,7 +1589,7 @@
                  primary-key (:primary-key entity-config :id)
                  ; Prepare single field update with updated-at timestamp
                  now (Instant/now)
-                 update-data (cond-> {field value}
+                 update-data (cond-> (json-columns db-ctx entity-config {field value})
                                (contains? (:fields entity-config) :updated-at) (assoc :updated-at now))
 
                  db-ready-data (prepare-values-for-db update-data)

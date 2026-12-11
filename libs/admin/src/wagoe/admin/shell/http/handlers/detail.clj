@@ -71,13 +71,13 @@
                                                         :related-records (get-in ctx [:page-opts :related-records])
                                                         :return-to       (support/safe-return-to request)
                                                         :permissions     permissions}))
-      (support/html-response request
-                             (admin-ui/admin-layout
-                              (admin-ui/entity-detail-page entity-name entity-config record {} permissions (:page-opts ctx))
-                              {:user user
-                               :current-entity entity-name
-                               :entity-configs (:entity-configs ctx)
-                               :logo-url (:logo-url config)}))))))
+        (support/html-response request
+                               (admin-ui/admin-layout
+                                (admin-ui/entity-detail-page entity-name entity-config record {} permissions (:page-opts ctx))
+                                {:user user
+                                 :current-entity entity-name
+                                 :entity-configs (:entity-configs ctx)
+                                 :logo-url (:logo-url config)}))))))
 
 (defn new-entity-handler
   "Handler for new entity creation form.
@@ -170,3 +170,25 @@
       (support/html-response request
                              (admin-ui/child-row rel (row-index)
                                                  {} nil (support/display-options config request))))))
+
+(defn record-row-handler
+  "GET /:entity/record-row/:field — one blank row of the :records field
+   `:field`, which HTMX appends (BOU-1169)."
+  [_admin-service schema-provider _config]
+  (fn [request]
+    (let [user          (support/require-admin-user! request schema-provider)
+          entity-name   (support/get-entity-name request)
+          _             (when-not (ports/validate-entity-exists schema-provider entity-name)
+                          (throw (ex-info "Unknown entity"
+                                          {:type :not-found :entity-name entity-name})))
+          entity-config (ports/get-entity-config schema-provider entity-name)
+          _             (shell-permissions/assert-can-view-entity! user entity-name entity-config)
+          field         (keyword (get-in request [:path-params :field]))
+          field-config  (get-in entity-config [:fields field])]
+      (when-not (:records field-config)
+        (throw (ex-info "Not a records field"
+                        {:type :not-found :entity-name entity-name :field field})))
+      ;; Grows with time, so rows added later sort after earlier ones
+      (support/html-response request (admin-ui/json-record-row field field-config
+                                                               (+ (* 1000 (System/currentTimeMillis)) (rand-int 1000))
+                                                               {})))))

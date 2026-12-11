@@ -166,6 +166,23 @@ Most of these keys describe the user module's storage rather than the screen. A
 later release lets the module own the entity, so the file shrinks to what the
 screen looks like.
 
+== A JSON column
+
+A `json` or `jsonb` column is a textarea of JSON text by default. Declare its
+shape and the form shows inputs instead:
+
+[source,clojure]
+----
+:fields {:billing-address {:object [{:name :street} {:name :postcode}
+                                    {:name :number :type :int}]}
+         :legal-ids       {:records [{:name :type} {:name :value}]}}
+----
+
+`:object` shows one input per key; `:records` one row per object, with add and
+remove. A key is `:string` unless its `:type` says `:int`, `:decimal` or
+`:boolean`. The value is written as JSON and read back as data. The form writes
+only the keys it declares, so a key it leaves out is dropped on save.
+
 == Checking a definition
 
 `bb admin:explain users` shows where each field comes from. For the role:

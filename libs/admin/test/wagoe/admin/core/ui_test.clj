@@ -14,6 +14,8 @@
    All tests are pure function tests - data in, Hiccup out.
    No browser or HTTP simulation required."
   (:require [wagoe.admin.core.ui :as ui]
+            [wagoe.admin.core.ui.cells :as cells]
+            [wagoe.admin.core.ui.list :as list]
             [wagoe.platform.core.http.nav :as nav]
             [wagoe.shared.ui.core.home :as home]
             [wagoe.shared.ui.core.shell :as shell]
@@ -343,9 +345,8 @@
                                            :options [[:iso [:t :admin.users/date-format-iso]]]})))))
 
     (testing "JSON values"
-      (let [result (ui/render-field-value :metadata {:key "value"} {:type :json})]
-        (is (vector? result))
-        (is (= :code (first result)))))
+      (is (= [:code "{\"key\":\"value\"}"]
+             (ui/render-field-value :metadata {"key" "value"} {:type :json}))))
 
     (testing "String values"
       (testing "Short strings"
@@ -2083,3 +2084,22 @@
                                              :create-config-errors [{:kind :split-table}]})]
     (is (some #(= [:t :notes/title] %) (tree-seq coll? seq page))
         "the marker, not the entity name, reaches the renderer")))
+
+(deftest ^:unit inline-editing-a-json-cell-shows-json-test
+  ;; Read back as data, a :json value is edited as JSON text (BOU-1169)
+  (let [cfg      {:type :json :widget :textarea}
+        holds?   #(some #{"{\"a\":1}"} (tree-seq coll? seq %))]
+    (is (holds? (ui/render-inline-edit-form :accounts 1 :settings {"a" 1} cfg)))
+    (is (holds? (ui/render-inline-edit-form-with-error :accounts 1 :settings {"a" 1} cfg ["bad"])))))
+
+(deftest ^:unit json-object-and-records-cells-are-edited-on-the-form-test
+  (let [cfg      {:primary-key :id
+                  :fields      {:address  {:type :json :object [{:name :street}]}
+                                :ids      {:type :json :records [{:name :value}]}
+                                :settings {:type :json}}}
+        inline?  (fn [f] (some? (get-in (list/entity-cell :accounts {:id 1} cfg {:can-edit true} nil
+                                                           (first (cells/columns cfg [f])) nil)
+                                         [1 :hx-get])))]
+    (is (not (inline? :address)))
+    (is (not (inline? :ids)))
+    (is (inline? :settings))))

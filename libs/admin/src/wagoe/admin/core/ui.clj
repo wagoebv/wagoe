@@ -84,6 +84,7 @@
 (def with-live-validation detail/with-live-validation)
 (def entity-form detail/entity-form)
 (def child-row detail/child-row)
+(def json-record-row detail/json-record-row)
 (def parent-context-banner detail/parent-context-banner)
 (def related-records-table detail/related-records-table)
 (def entity-detail-page detail/entity-detail-page)

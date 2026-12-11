@@ -63,7 +63,7 @@
    "time" :time
    "json" :json
    "jsonb" :json
-   "clob" :json
+   "clob" :text
    "blob" :binary
    "tinyblob" :binary
    "mediumblob" :binary
@@ -578,7 +578,11 @@
                         {:widget :email-input :required true})"
   [auto-config manual-config]
   (if manual-config
-    (let [merged    (merge auto-config manual-config)
+    (let [;; Keys of a JSON object or records make the field JSON, whatever
+          ;; the column reports: H2 has no JSON column type (BOU-1169).
+          manual-config (cond-> manual-config
+                          (or (:object manual-config) (:records manual-config)) (assoc :type :json))
+          merged    (merge auto-config manual-config)
           new-type  (:type manual-config)]
       ;; :widget is inferred from the *column* during introspection, so a manual
       ;; :type that CHANGES the type has to re-derive it. Without this the

@@ -120,7 +120,8 @@
 
             ; Handle array values (e.g., from checkbox + hidden field pattern)
             ; Take the last value when multiple values are submitted
-            normalized-value (if (vector? value)
+            ; A JSON field's list is its value (BOU-1169).
+            normalized-value (if (and (vector? value) (not= :json field-type))
                                (last value)
                                value)
             ;; A file input left empty keeps the stored file
@@ -137,11 +138,24 @@
                           (upload-bytes field-keyword normalized-value)
 
                           ;; A file sent to a field that takes none
-                          (map? normalized-value)
+                          (and (map? normalized-value)
+                               (or (not= :json field-type) (contains? normalized-value :tempfile)))
                           (throw (ex-info "Not a file field"
                                           {:type :validation-error
                                            :field field-keyword
                                            :message (str "Field '" (name field-keyword) "' does not take a file")}))
+
+                          ;; JSON text, or the object or records the form
+                          ;; gathered (BOU-1169)
+                          (= field-type :json)
+                          (let [[v error] (forms/json-value field-config normalized-value)]
+                            (when error
+                              (throw (ex-info "Invalid JSON value"
+                                              {:type :validation-error
+                                               :field field-keyword
+                                               :value normalized-value
+                                               :message error})))
+                            v)
 
                            ; Empty strings become nil
                           (str/blank? normalized-value) nil
@@ -252,10 +266,12 @@
    the form (BOU-521). Parsing field by field reports every bad field at once,
    in the {field [message]} shape the form already renders, and keeps what the
    user typed in `data` so the re-rendered form shows it. A stored file the
-   form removes (`forms/remove-file-param`) is cleared."
+   form removes (`forms/remove-file-param`) is cleared. The inputs of a JSON
+   object or records field are read as one value (BOU-1169)."
   ([params entity-config] (parse-form-params-checked params entity-config nil))
   ([params entity-config zones]
-   (let [[params removed] (forms/split-remove-params entity-config params)]
+   (let [[params removed] (forms/split-remove-params entity-config params)
+         params           (forms/gather-json-params entity-config params)]
      (-> (reduce-kv
           (fn [[data errors] field-name value]
             (try
@@ -266,8 +282,11 @@
               (catch clojure.lang.ExceptionInfo e
                 (let [{:keys [type field message]} (ex-data e)]
                   (if (= :validation-error type)
-                    ;; A file part is not shown again: it would print its temp file
-                    [(assoc data field (let [v (if (vector? value) (last value) value)] (when-not (map? v) v)))
+                    ;; A file part is not shown again: it would print its temp file.
+                    ;; A JSON object or records are, as typed.
+                    [(assoc data field (if (forms/json-keys (get-in entity-config [:fields field]))
+                                         value
+                                         (let [v (if (vector? value) (last value) value)] (when-not (map? v) v))))
                      (assoc errors field [message])]
                     (throw e))))))
           [{} {}]

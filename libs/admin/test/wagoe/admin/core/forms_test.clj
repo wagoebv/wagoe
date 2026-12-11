@@ -91,3 +91,55 @@
         row  (fn [filename] {"description" "" "billable" "false" "file" {:filename filename}})]
     (is (= 0 (:count (:lines (forms/too-few rels {:lines [["0" (row "")]]})))))
     (is (= {} (forms/too-few rels {:lines [["0" (row "a.pdf")]]})))))
+
+(def ^:private account
+  {:fields {:address {:type :json :object [{:name :street} {:name :number :type :int} {:name :main :type :boolean}]}
+            :ids     {:type :json :records [{:name :type} {:name :value :type :decimal}]}
+            :extra   {:type :json}}})
+
+(deftest ^:unit gather-json-params-test
+  (testing "an object's inputs become one map, records one list in row order"
+    (is (= {"address" {"street" "Main" "number" "1"}
+            "ids"     [{"type" "a"} {"type" "b"} {"type" "c"}]
+            "name"    "x"}
+           (forms/gather-json-params account {"address.street" "Main" "address.number" "1"
+                                              "ids.10.type" "c" "ids.2.type" "b" "ids.0.type" "a"
+                                              "name" "x"}))))
+  (testing "a key the field does not declare is left alone"
+    (is (= {"address.city" "X"} (forms/gather-json-params account {"address.city" "X"}))))
+  (testing "a records field marked on the form with no rows is emptied"
+    (is (= {"ids" []} (forms/gather-json-params account {"ids" ""})))))
+
+(deftest ^:unit json-value-test
+  (let [address (get-in account [:fields :address])
+        ids     (get-in account [:fields :ids])]
+    (testing "an object keeps its declared keys, typed"
+      (is (= [{"street" "Main" "number" 1 "main" true}]
+             (forms/json-value address {"street" "Main" "number" "1" "main" ["false" "true"] "other" "x"}))))
+    (testing "an object with nothing typed but a checkbox is nil"
+      (is (= [nil] (forms/json-value address {"street" "" "main" "false"}))))
+    (testing "a blank record is left out"
+      (is (= [[{"type" "kvk" "value" 1.5M}]]
+             (forms/json-value ids [{"type" "kvk" "value" "1.5"} {"type" "" "value" ""}]))))
+    (testing "a bad number names its key"
+      (is (= [nil [:t :admin/json-key-not-int {:key "number"}]] (forms/json-value address {"number" "x"})))
+      (is (= [nil [:t :admin/json-key-not-decimal {:key "value"}]] (forms/json-value ids [{"value" "x"}]))))
+    (testing "a value of the wrong shape is refused"
+      (is (= [nil [:t :admin/json-shape-invalid]] (forms/json-value ids {"type" "x"}))))
+    (testing "text is checked and kept"
+      (is (= ["{\"a\": 1}"] (forms/json-value {:type :json} "{\"a\": 1}")))
+      (is (= [nil [:t :admin/json-invalid]] (forms/json-value {:type :json} "{a")))
+      (is (= [nil] (forms/json-value {:type :json} "  "))))))
+
+(deftest ^:unit json-value-of-checkboxes-only-test
+  (let [flags {:type :json :object [{:name :on :type :boolean}]}]
+    (is (= [{"on" true}] (forms/json-value flags {"on" ["false" "true"]})) "a ticked box is content")
+    (is (= [nil] (forms/json-value flags {"on" "false"})))))
+
+(deftest ^:unit rows-added-later-sort-last-test
+  (is (= ["a" "b" "c"]
+         (map #(get % "type")
+              (get (forms/gather-json-params account {"ids.0.type" "a"
+                                                      "ids.1765440000000123.type" "b"
+                                                      "ids.1765440000001007.type" "c"})
+                   "ids")))))

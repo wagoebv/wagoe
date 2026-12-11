@@ -10,6 +10,7 @@
             [wagoe.shared.ui.core.components :as ui]
             [wagoe.shared.ui.core.form :as form]
             [wagoe.shared.ui.core.table :as table-ui]
+            [cheshire.core :as json]
             [clojure.string :as str])
   (:import (java.math BigDecimal)
            (java.text NumberFormat)
@@ -419,8 +420,9 @@
        [:span.enum-badge {:class "badge ui-badge ui-badge-outline enum-badge"}
         (or (option-label field-config value) (text/capitalize (name value)))]
 
+       ;; Read back as data (BOU-1169)
        (= field-type :json)
-       [:code (str value)]
+       [:code (if (string? value) value (json/generate-string value))]
 
        (string? value)
        (if (> (count value) 50)

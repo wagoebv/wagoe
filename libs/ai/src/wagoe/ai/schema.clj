@@ -90,6 +90,13 @@
    :multiselect :textarea :markdown :date-input :datetime-input :file-input :color-input
    :url-input :hidden])
 
+(def AdminJsonKey
+  "A key of a JSON object or record — wagoe.admin.schema/SubField."
+  [:map {:closed true}
+   [:name  :keyword]
+   [:label {:optional true} :any]
+   [:type  {:optional true} [:enum :string :int :decimal :boolean]]])
+
 (def AdminFieldOverride
   [:map {:closed true}
    [:name          {:optional true} :keyword]
@@ -123,7 +130,10 @@
                                       [:warn-days {:optional true} [:int {:min 0}]]
                                       [:until {:optional true} [:map-of :keyword [:sequential :any]]]]]]
    [:total         {:optional true} :boolean]
-   [:options-source {:optional true} [:enum :timezones]]])
+   [:options-source {:optional true} [:enum :timezones]]
+   ;; A JSON object or list of records (BOU-1169)
+   [:object        {:optional true} [:sequential {:min 1} AdminJsonKey]]
+   [:records       {:optional true} [:sequential {:min 1} AdminJsonKey]]])
 
 (def AdminHasMany
   [:map {:closed true}

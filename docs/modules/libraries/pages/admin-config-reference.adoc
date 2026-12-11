@@ -125,6 +125,8 @@ Every key an entity may set under `:wagoe/admin :entities`, generated from the s
 |`:urgency` |`+boolean or map+` |Date colouring: past is danger, within :warn-days a warning; :until {field [values]} stops it
 |`:total` |`+boolean+` |true: the list shows this field's total for the page
 |`:options-source` |`+[:enum :timezones]+` |A combobox over a list the admin knows, rather than a text input
+|`:object` |`+[map]+` |A :json field holding one object: one input per key
+|`:records` |`+[map]+` |A :json field holding a list of objects: one row per object, with add and remove
 |===
 
 === `:fields` `:urgency`
@@ -135,6 +137,28 @@ Every key an entity may set under `:wagoe/admin :entities`, generated from the s
 
 |`:warn-days` |`+[:int {:min 0}]+` |Days ahead that count as soon (default 7)
 |`:until` |`+{keyword [any]}+` |Field -> values that end the urgency, such as {:status [:paid]}
+|===
+
+=== `:fields` `:object`
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:name` (required) |`+keyword+` |The JSON key
+|`:label` |`+any+` |Label of its input; a string or a [:t key] marker
+|`:type` |`+[:enum :string :int :decimal :boolean]+` |Value type (default :string)
+|===
+
+=== `:fields` `:records`
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:name` (required) |`+keyword+` |The JSON key
+|`:label` |`+any+` |Label of its input; a string or a [:t key] marker
+|`:type` |`+[:enum :string :int :decimal :boolean]+` |Value type (default :string)
 |===
 
 == Relations

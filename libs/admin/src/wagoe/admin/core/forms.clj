@@ -2,6 +2,7 @@
   "What an entity form shows, which of a form's errors it cannot show next
    to a field, and the child rows a parent is created with (BOU-570)."
   (:require [wagoe.admin.core.schema-introspection :as introspection]
+            [cheshire.core :as json]
             [clojure.string :as str]))
 
 (defn shown-fields
@@ -175,3 +176,120 @@
   "`data` with each `removed` file cleared, unless the form chose a new one."
   [data removed]
   (reduce (fn [acc field] (cond-> acc (not (contains? acc field)) (assoc field nil))) data removed))
+
+;; =============================================================================
+;; JSON objects and records (BOU-1169)
+;; =============================================================================
+
+(defn json-keys
+  "The keys an :object or :records field declares, or nil."
+  [field-config]
+  (or (:object field-config) (:records field-config)))
+
+(defn sub-param
+  "The form parameter of key `sub` of the JSON field `field`; with `index`,
+   of that record."
+  ([field sub] (str (name field) "." (name sub)))
+  ([field index sub] (str (name field) "." index "." (name sub))))
+
+(defn- sent-inputs
+  "[[param path value] ...] for the inputs of `field` in `params`: path is
+   [key] for an object, [index key] for records."
+  [field cfg params]
+  (let [prefix (str (name field) ".")
+        known  (set (map (comp name :name) (json-keys cfg)))]
+    (for [[k v] params
+          :let  [n (name k)]
+          :when (str/starts-with? n prefix)
+          :let  [rest-name (subs n (count prefix))
+                 path      (if (:object cfg)
+                             [rest-name]
+                             (next (re-matches #"(\d{1,18})\.(.+)" rest-name)))]
+          :when (known (last path))]
+      [k path v])))
+
+(defn gather-json-params
+  "`params` with the inputs of each :object and :records field of
+   `entity-config` gathered under the field's name: {key value} for an
+   object, [{key value}] for records in row order. A records field's own
+   name sent empty marks it on the form, so removing every row empties it."
+  [entity-config params]
+  (reduce-kv
+   (fn [acc field cfg]
+     (let [k    (name field)
+           sent (sent-inputs field cfg acc)]
+       (cond
+         (seq sent)
+         (assoc (apply dissoc acc (map first sent)) k
+                (if (:object cfg)
+                  (into {} (map (fn [[_ [sub] v]] [sub v])) sent)
+                  ;; Numerically, not as strings: row 10 comes after row 2.
+                  (->> (reduce (fn [rows [_ path v]] (assoc-in rows path v)) {} sent)
+                       (sort-by (comp parse-long key))
+                       (mapv val))))
+
+         (and (:records cfg) (= "" (get acc k))) (assoc acc k [])
+         :else acc)))
+   params
+   (into {} (filter (comp json-keys val)) (:fields entity-config))))
+
+(defn- parse-decimal [s]
+  (try (bigdec s) (catch NumberFormatException _ nil)))
+
+(defn- sub-value
+  "`v` typed as key `sub` says, or ::invalid. A checkbox sends its hidden
+   \"false\" before \"true\"."
+  [sub v]
+  (let [v (if (sequential? v) (last v) v)
+        s (some-> v str str/trim)]
+    (case (:type sub :string)
+      :boolean (if (boolean? v) v (= "true" s))
+      :string  (when-not (str/blank? s) (str v))
+      :int     (cond (str/blank? s) nil (integer? v) v :else (or (parse-long s) ::invalid))
+      :decimal (cond (str/blank? s) nil (number? v) (bigdec v) :else (or (parse-decimal s) ::invalid)))))
+
+(defn- typed-object
+  "[object error] for the object `m` sent: its declared keys, typed; nil
+   when nothing was filled in and no box ticked."
+  [ks m]
+  (let [m     (update-keys m name)
+        typed (into {} (map (fn [sub] [(name (:name sub)) (sub-value sub (get m (name (:name sub))))])) ks)
+        value #(get typed (name (:name %)))
+        bad   (some #(when (= ::invalid (value %)) %) ks)]
+    (cond
+      bad
+      [nil [:t (if (= :int (:type bad)) :admin/json-key-not-int :admin/json-key-not-decimal)
+            {:key (name (:name bad))}]]
+
+      (some #(if (= :boolean (:type %)) (true? (value %)) (some? (value %))) ks) [typed]
+      :else [nil])))
+
+(defn json-value
+  "[value error] for what a :json field was sent: JSON text, or data
+   gathered by `gather-json-params` or sent as JSON. An :object or :records
+   field keeps its declared keys, typed; a blank record is left out. Text
+   is checked and kept as text, which the service writes as is."
+  [field-config v]
+  (let [{:keys [object records]} field-config]
+    (cond
+      (and (string? v) (str/blank? v))
+      [nil]
+
+      (and object (map? v))
+      (typed-object object v)
+
+      (and records (sequential? v) (every? map? v))
+      (let [rows (map #(typed-object records %) v)]
+        (if-let [error (some second rows)]
+          [nil error]
+          [(into [] (keep first) rows)]))
+
+      (or object records)
+      [nil [:t :admin/json-shape-invalid]]
+
+      (string? v)
+      (if (try (json/parse-string v) true (catch Exception _ false))
+        [v]
+        [nil [:t :admin/json-invalid]])
+
+      :else [v])))
