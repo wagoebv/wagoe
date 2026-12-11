@@ -155,7 +155,7 @@ Every replica keeps its own in-memory connection registry (live WebSocket socket
                                                ; if Redis is down at startup, init does NOT fail —
                                                ; the subscriber retries in the background and the
                                                ; node becomes live once Redis is reachable (default 5000)
-                    :jwt-verifier <ref>}       ; IJWTVerifier component ref
+                    :jwt-verifier :my-app/jwt-verifier} ; your IJWTVerifier component's key
 ```
 
 Under `:redis` the component opens **two** Jedis pools — one for topic

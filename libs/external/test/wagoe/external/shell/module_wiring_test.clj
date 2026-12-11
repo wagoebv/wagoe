@@ -9,4 +9,8 @@
          (wiring/ig-config {:host "smtp.example.com" :cache :wagoe/cache}
                            {:module-key :wagoe.external/smtp})))
   (is (= {:components {:wagoe.external/soap {:endpoint "https://example.com"}}}
-         (wiring/ig-config {:endpoint "https://example.com"} {:module-key :wagoe.external/soap}))))
+         (wiring/ig-config {:endpoint "https://example.com"} {:module-key :wagoe.external/soap})))
+  (is (= (ig/ref :wagoe/cache)
+         (get-in (wiring/ig-config {:cache (ig/ref :wagoe/cache)} {:module-key :wagoe.external/imap})
+                 [:components :wagoe.external/imap :cache]))
+      "a ref built in code stays one ref"))

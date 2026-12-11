@@ -721,21 +721,21 @@ De HoneySQL-map compileert naar een geparametriseerde prepared statement — `[:
 
 [source,clojure]
 ----
-;; resources/conf/prod/config.edn — productie
-{:user/repository  {:type :postgresql  :db #ig/ref :db/connection}
+;; Integrant-config, gebouwd in code — productie
+{:user/repository  {:type :postgresql  :db (ig/ref :db/connection)}
  :email/service    {:type :smtp        :host "mail.example.com"}
  :cache/service    {:type :redis       :url "redis://cache:6379"}
- :user/service     {:repository  #ig/ref :user/repository
-                    :email       #ig/ref :email/service
-                    :cache       #ig/ref :cache/service}}
+ :user/service     {:repository  (ig/ref :user/repository)
+                    :email       (ig/ref :email/service)
+                    :cache       (ig/ref :cache/service)}}
 
-;; resources/conf/test/config.edn — tests
-{:user/repository  {:type :h2          :db #ig/ref :db/test-connection}
+;; Integrant-config — tests
+{:user/repository  {:type :h2          :db (ig/ref :db/test-connection)}
  :email/service    {:type :in-memory}
  :cache/service    {:type :in-memory}
- :user/service     {:repository  #ig/ref :user/repository
-                    :email       #ig/ref :email/service
-                    :cache       #ig/ref :cache/service}}
+ :user/service     {:repository  (ig/ref :user/repository)
+                    :email       (ig/ref :email/service)
+                    :cache       (ig/ref :cache/service)}}
 ----
 
 De bedrijfslogica in `:user/service` is *identiek* in beide configs. +

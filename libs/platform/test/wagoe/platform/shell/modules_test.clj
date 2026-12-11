@@ -302,6 +302,14 @@
                           {:wagoe/visits {:enabled? true}} #{} "acme" (constantly true)
                           (constantly (constantly {:data-export {:visits :v}}))))))))
 
+(deftest ^:unit a-library-with-several-keys-learns-which-it-builds
+  ;; external's ig-config keys its graph by :module-key (BOU-1173).
+  (is (= {:wagoe.external/smtp {:host "s"} :wagoe.external/imap {:host "i"}}
+         (:components (assemble {:wagoe.external/smtp {:host "s"} :wagoe.external/imap {:host "i"}}
+                                {'wagoe.external.shell.module-wiring
+                                 (fn [settings {:keys [module-key]}]
+                                   {:components {module-key settings}})})))))
+
 (def ^:private visits-authorization
   {:roles {:visits/viewer {:permissions #{:visits/read}}}})
 

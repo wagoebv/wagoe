@@ -345,6 +345,7 @@ Three migrations under `libs/push/resources/wagoe/push/migrations/` create the t
                         ;; Wired for you when :wagoe/jobs is enabled; omit it
                         ;; and schedule-push! has nowhere to enqueue (BOU-418).
                         :job-queue       (ig/ref :wagoe/job-queue)
+                        :queue-name      (:queue settings :default)
                         :callback-secret (:callback-secret settings)
                         ;; Optional: token lifetime, default 7 days.
                         :callback-token-ttl-seconds 604800
@@ -356,8 +357,7 @@ Three migrations under `libs/push/resources/wagoe/push/migrations/` create the t
 ;; :wagoe/jobs is enabled; nothing to register by hand (BOU-418)
 :wagoe.push/job-handlers {:push-service (ig/ref :wagoe.push/service)}
 
-;; Routes — contributed by the module under :wagoe/push; wired by hand,
-;; add (ig/ref :wagoe.push/route-contribution) to :wagoe/http-handler :module-routes
+;; Routes — contributed to the HTTP handler by the module
 :wagoe.push/route-contribution {:device-store    (ig/ref :wagoe.push/device-store)
                                 :analytics-store (ig/ref :wagoe.push/analytics-store)
                                 :callback-secret (:callback-secret settings)
