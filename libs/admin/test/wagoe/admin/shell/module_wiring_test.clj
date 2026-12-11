@@ -231,3 +231,12 @@
     (is (= {:db-ctx ::admin-db :user-db-ctx ::user-db}
            (built {:audit-repository {:ctx ::user-db}})))
     (is (= {:db-ctx ::admin-db} (built nil)) "unknown: the dashboard falls back to admin's")))
+
+(deftest ^:unit an-apps-writers-reach-the-admin-service
+  ;; BOU-1170: the writers map was fixed inside the init-key
+  (let [ref    (ig/ref :wagoe/accounts-writer)
+        config (get-in (wiring/ig-config {:writers {:accounts ref}} {}) [:components :wagoe/admin-service])]
+    (is (= {:accounts ref} (:writers config)) "a ref, so Integrant builds the app's writer first"))
+  (let [writer #_{:clj-kondo/ignore [:missing-protocol-method]} (reify ports/IEntityWriter)
+        svc    (ig/init-key :wagoe/admin-service {:writers {:accounts writer}})]
+    (is (identical? writer (get-in svc [:writers :accounts])))))

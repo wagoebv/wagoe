@@ -166,6 +166,48 @@ Most of these keys describe the user module's storage rather than the screen. A
 later release lets the module own the entity, so the file shrinks to what the
 screen looks like.
 
+== Writes through your own service
+
+When an entity's writes must run your rules, such as an audit entry, a check
+on another table or a call to another system, give it a writer of your own.
+An `IEntityWriter` takes updates and deletes. When it is also an
+`IEntityCreator`, the admin calls it for a create too; otherwise create stays
+the admin's own INSERT.
+
+[source,clojure]
+----
+(ns myapp.accounts.shell.admin-writer
+  (:require [integrant.core :as ig]
+            [wagoe.admin.ports :as admin]
+            [myapp.accounts.ports :as accounts]))
+
+(defrecord AccountWriter [service]
+  admin/IEntityWriter
+  (update-record! [_ id changes] (accounts/update-account service id changes))
+  (delete-records! [_ ids opts] (accounts/delete-accounts service ids opts))
+  admin/IEntityCreator
+  (create-record! [_ data] (:id (accounts/create-account service data))))
+
+(defmethod ig/init-key :wagoe/accounts-writer [_ {:keys [service]}]
+  (->AccountWriter service))
+----
+
+Wire the writer as a component of your module, then name it in the admin's
+config. The entity says which writer it uses:
+
+[source,clojure]
+----
+:wagoe/admin
+{:writers  {:accounts #ig/ref :wagoe/accounts-writer}
+ :entities {:accounts {:writer :accounts}}}
+----
+
+Each method gets the fields the admin may write, read-only and hidden ones
+removed. A refusal is a typed `ex-info`, shown on the form as the admin's own
+are. When the record has links, the admin calls the writer inside its own
+transaction. Write through `wagoe.platform.database` on the admin's database
+to join it.
+
 == A JSON column
 
 A `json` or `jsonb` column is a textarea of JSON text by default. Declare its

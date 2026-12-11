@@ -903,6 +903,23 @@
       (update!))
     (ports/get-entity svc entity-name id)))
 
+(defn- written-create!
+  "Create through `writer`, with the record's `links` in one transaction when
+   there are any. Returns the record read back (BOU-1170)."
+  [{:keys [db-ctx schema-provider] :as svc} writer entity-config entity-name data links]
+  (let [create! #(try
+                   (ports/create-record! writer (apply dissoc data (unwritten-keys entity-config)))
+                   (catch clojure.lang.ExceptionInfo e
+                     (throw (or (unique-violation e) (check-violation entity-config e) e))))
+        id      (if (seq links)
+                  (db/with-transaction* db-ctx
+                    (fn [tx]
+                      (let [id (create!)]
+                        (sync-links! tx schema-provider entity-config id links)
+                        id)))
+                  (create!))]
+    (ports/get-entity svc entity-name (str id))))
+
 (defn- written-delete!
   "Delete `ids` through `writer`, all or none (BOU-673). Returns
    {:entity :id :prior} per record deleted, like delete-records!."
@@ -1415,7 +1432,7 @@
          (typed-record entity-config db-result)))
      db-ctx))
 
-  (create-entity [_ entity-name data]
+  (create-entity [this entity-name data]
     ;; Fail-fast: split-table entities cannot be created via the generic admin
     ;; flow because only the primary table would be written (leaving orphaned
     ;; rows). Such entities must expose a dedicated create flow via
@@ -1431,19 +1448,22 @@
                                            :split-config split-cfg
                                            :create-redirect-url (:create-redirect-url entity-config)})))
           [data links]  (links-of data)
-          _             (known-fields! entity-config data)]
+          _             (known-fields! entity-config data)
+          writer        (entity-writer writers entity-config)]
       (assert-links! db-ctx schema-provider entity-config links)
-      (persist-interceptors/execute-persistence-operation
-       :admin-create-entity
-       {:entity (name entity-name)}
-       (fn [{:keys [_params]}]
-         (db/with-transaction* db-ctx
-           (fn [tx]
-             (let [record (insert-record! tx entity-config data)]
-               (sync-links! tx schema-provider entity-config
-                            (get record (:primary-key entity-config :id)) links)
-               record))))
-       db-ctx)))
+      (if (satisfies? ports/IEntityCreator writer)
+        (written-create! this writer entity-config entity-name data links)
+        (persist-interceptors/execute-persistence-operation
+         :admin-create-entity
+         {:entity (name entity-name)}
+         (fn [{:keys [_params]}]
+           (db/with-transaction* db-ctx
+             (fn [tx]
+               (let [record (insert-record! tx entity-config data)]
+                 (sync-links! tx schema-provider entity-config
+                              (get record (:primary-key entity-config :id)) links)
+                 record))))
+         db-ctx))))
 
   (create-entity-with-children [_ entity-name data children]
     (let [entity-config (ports/get-entity-config schema-provider entity-name)

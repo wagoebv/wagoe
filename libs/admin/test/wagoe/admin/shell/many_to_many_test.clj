@@ -226,3 +226,37 @@
         (ports/delete-entity svc :products id)
         (is (nil? (ports/get-entity svc :products id)))
         (is (= 0 (:n (db/execute-one! db-ctx {:select [[:%count.* :n]] :from [:product_tags]}))))))))
+
+(defn- creating-products-writer
+  "A writer that creates too, through its own transaction, and marks what it
+   wrote, so a test can tell its create from the admin's INSERT."
+  [db-ctx]
+  (let [base (products-writer db-ctx)]
+    (reify
+      ports/IEntityWriter
+      (update-record! [_ id changes] (ports/update-record! base id changes))
+      (delete-records! [_ ids opts] (ports/delete-records! base ids opts))
+      ports/IEntityCreator
+      (create-record! [_ data]
+        (let [id (str (java.util.UUID/randomUUID))]
+          (db/with-transaction [tx db-ctx]
+            (db/execute-update! tx {:insert-into :products
+                                    :values [{:id id :name (str "via writer: " (:name data))}]}))
+          id)))))
+
+(deftest ^:integration a-writer-that-creates-is-called-for-a-create
+  ;; BOU-1170: create always did a raw INSERT, past the writer
+  (doseq [[backend db-ctx] @backends
+          :let [{:keys [svc]} (system db-ctx writer-config {:products (creating-products-writer db-ctx)})
+                red (tag! svc "Red")
+                k   :product-tags-by-tag-id]]
+    (testing (str backend)
+      (testing "the writer creates, with the record's links"
+        (let [created (ports/create-entity svc :products {:name "Shirt" :admin/links {k [red]}})]
+          (is (= "via writer: Shirt" (:name created)))
+          (is (= ["Red"] (links-of svc :products k (:id created))))))
+      (testing "a refused link rolls the writer's create back"
+        (let [before (:n (db/execute-one! db-ctx {:select [[:%count.* :n]] :from [:products]}))]
+          (is (thrown? Exception (ports/create-entity svc :products
+                                                      {:name "Hat" :admin/links {:locked-tags-by-tag-id [red]}})))
+          (is (= before (:n (db/execute-one! db-ctx {:select [[:%count.* :n]] :from [:products]})))))))))

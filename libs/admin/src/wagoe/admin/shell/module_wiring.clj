@@ -63,14 +63,16 @@
 ;; =============================================================================
 
 (defmethod ig/init-key :wagoe/admin-service
-  [_ {:keys [db-ctx schema-provider logger error-reporter config event-publisher workflows]
+  [_ {:keys [db-ctx schema-provider logger error-reporter config event-publisher workflows writers]
       users :user-service}]
   (service/create-admin-service db-ctx schema-provider logger error-reporter config
                                 event-publisher workflows
                                 ;; An entity config says `:writer :user` to be written
-                                ;; through the user service (BOU-665).
-                                (when users
-                                  {:user (user-writer/create-user-writer users)})))
+                                ;; through the user service (BOU-665). An app adds
+                                ;; its own under the admin's :writers (BOU-1170).
+                                (not-empty
+                                 (merge (when users {:user (user-writer/create-user-writer users)})
+                                        writers))))
 
 (defmethod ig/halt-key! :wagoe/admin-service
   [_ _admin-service]
@@ -256,6 +258,7 @@
                                             :error-reporter  (ig/ref :wagoe/error-reporting)
                                             :user-service    (ig/ref :wagoe/user-service)
                                             :config          settings}
+                                     (seq (:writers settings)) (assoc :writers (:writers settings))
                                      ;; Only when configured: a ref to an absent
                                      ;; component fails the boot (BOU-492).
                                      (contains? (:enabled ctx) :wagoe/events)

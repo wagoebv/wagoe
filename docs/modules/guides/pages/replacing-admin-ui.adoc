@@ -65,6 +65,9 @@ consumes the same ports:
 
 | `IEntityWriter`
 | Updates and deletes of an entity whose config names it under `:writer`, so another module's rules and audit apply.
+
+| `IEntityCreator`
+| Creates for such an entity, when its writer implements it too. Optional: without it, create is the admin's INSERT.
 |===
 
 You implement these only to put the admin on another store; a frontend uses

@@ -270,6 +270,9 @@
    [:entities {:optional true
                :description "Entity-specific configuration overrides"}
     [:map-of :keyword EntityConfig]]
+   [:writers {:optional true
+              :description "An app's IEntityWriters by the name an entity's :writer gives, e.g. {:accounts #ig/ref :wagoe/accounts-writer}"}
+    [:map-of :keyword :any]]
    [:pagination {:description "Pagination settings"}
     PaginationConfig]
    [:ui {:optional true
@@ -393,7 +396,7 @@
    [:soft-delete "true: delete sets deleted_at; the record stays"]
    [:create-redirect-url "Where New goes, for an entity another page creates"]
    [:list-url "A module's own list page: the admin's list redirects there with its query" :string]
-   [:writer "Saves and deletes through this module's IEntityWriter, not SQL" :keyword]
+   [:writer "Saves and deletes through this IEntityWriter, and creates when it is also an IEntityCreator, not SQL" :keyword]
    [:detail-tabs "Links beside the edit page, as tabs; {id} in :href is the record's key. A symbol names a var that holds them, in the module that owns the pages"
     [:or :symbol [:sequential [:map {:closed true}
                                [:key {:optional true :description "Tab id"} :keyword]

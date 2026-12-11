@@ -207,7 +207,7 @@ Every key an entity may set under `:wagoe/admin :entities`, generated from the s
 |`:table-name` |`+any+` |Table, when it differs from the entity key
 |`:primary-key` |`+any+` |Key column (default: the table's primary key, else :id)
 |`:soft-delete` |`+any+` |true: delete sets deleted_at; the record stays
-|`:writer` |`+keyword+` |Saves and deletes through this module's IEntityWriter, not SQL
+|`:writer` |`+keyword+` |Saves and deletes through this IEntityWriter, and creates when it is also an IEntityCreator, not SQL
 |`:query-overrides` |`+map+` |The SELECT for an entity over more than one table
 |`:split-table-update` |`+map+` |Writes some fields to a second table
 |===
