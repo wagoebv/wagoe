@@ -650,8 +650,7 @@
                     ;; Handle errors
                     ;; One :type -> status table for every layer, the one
                     ;; ADR-036 calls part of the vocabulary (BOU-586).
-                    (let [status (first (get problem-details/default-error-mappings
-                                             error-type [500]))
+                    (let [status (http-status/type-status error-type)
                           server-error? (>= status 500)
                           ;; Dev only, and only when the app wired an enricher:
                           ;; the WGE code and its fix. The one place a 5xx says
@@ -673,9 +672,16 @@
                                             :ex-data (loggable-ex-data ex-data)})))
                       (set-response ctx
                                     (if server-error?
-                                      (errors/response status :internal-error "Internal Server Error"
-                                                       {:correlation-id correlation-id
-                                                        :dev            dev-info})
+                                      ;; A mapped 5xx, say :unavailable, names its
+                                      ;; type and title, still nothing more (BOU-1167).
+                                      (if (http-status/expected? error-type)
+                                        (errors/response status error-type
+                                                         (second (get problem-details/default-error-mappings error-type))
+                                                         {:correlation-id correlation-id
+                                                          :dev            dev-info})
+                                        (errors/response status :internal-error "Internal Server Error"
+                                                         {:correlation-id correlation-id
+                                                          :dev            dev-info}))
                                       ;; A typed 4xx carries a domain-authored
                                       ;; message (ex-data :message or the
                                       ;; ex-info message) — safe to return.

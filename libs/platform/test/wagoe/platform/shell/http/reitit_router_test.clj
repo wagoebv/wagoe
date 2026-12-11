@@ -911,7 +911,8 @@
     (is (not-any? #(str/includes? % "/srv/secret") @logged) (pr-str @logged))))
 
 (deftest ^:unit only-a-typed-server-error-from-route-middleware-is-reported
-  (doseq [[type reported] [[:forbidden 0] [:configuration-error 1]]]
+  ;; A mapped 5xx such as :unavailable is meant, and not reported (BOU-1167)
+  (doseq [[type reported] [[:forbidden 0] [:configuration-error 1] [:unavailable 0]]]
     (let [captured (atom 0)
           reporter #_{:clj-kondo/ignore [:missing-protocol-method]}
           (reify error-ports/IErrorReporter
@@ -920,7 +921,8 @@
                     [["/x" {:get {:handler    (fn [_] {:status 200 :body {}})
                                   :middleware [(fn [_] (fn [_] (throw (ex-info "nope" {:type type}))))]}}]]
                     {:system {:error-reporter reporter}})]
-      (handler {:request-method :get :uri "/x" :headers {}})
+      (let [resp (handler {:request-method :get :uri "/x" :headers {}})]
+        (when (= :unavailable type) (is (= 503 (:status resp)))))
       (is (= reported @captured) (str type)))))
 
 (deftest ^:unit a-report-from-route-middleware-carries-nothing-of-the-request-before

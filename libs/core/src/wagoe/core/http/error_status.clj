@@ -19,8 +19,7 @@
    :user-exists               [409 "User Already Exists"]
    :resource-exists           [409 "Resource Already Exists"]
    :rate-limit-exceeded       [429 "Too Many Requests"]
-   ;; The rest of ADR-022's vocabulary (`wagoe.core.http.errors/status->type`):
-   ;; unmapped, each answered 500 (BOU-1167).
+   ;; The rest of ADR-022's vocabulary, `errors/status->type` (BOU-1167).
    :method-not-allowed        [405 "Method Not Allowed"]
    :unprocessable             [422 "Unprocessable Entity"]
    :not-supported             [501 "Not Implemented"]

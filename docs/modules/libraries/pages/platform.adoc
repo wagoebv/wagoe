@@ -142,8 +142,11 @@ argument, `{type [status title]}`:
 (error-status/expected? :internal-error app-types)     ;=> false
 ----
 
-The framework reports only a defect to error tracking. A mapped 5xx, such as
-`:unavailable`, is logged at error level and not reported.
+The HTTP boundary reads the default table only: an app's own type answers
+500 there unless the app's handler answers it. The framework, in the HTTP
+stack and the service pipeline alike, reports only a defect to error
+tracking. A mapped 5xx, such as `:unavailable`, answers with its own type
+and title, is logged at error level, and is not reported.
 
 A write that a unique or foreign key refuses is a 409 `conflict`, on H2,
 SQLite, PostgreSQL and MySQL alike: `wagoe.platform.database` throws it, so every
