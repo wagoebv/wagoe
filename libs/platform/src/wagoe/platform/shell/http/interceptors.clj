@@ -42,6 +42,7 @@
   (:require [wagoe.core.utils.pii-redaction :as pii]
             [wagoe.core.utils.text :as text]
             [wagoe.cache.ports :as cache-ports]
+            [wagoe.core.http.error-status :as http-status]
             [wagoe.core.interceptor :as interceptor]
             [wagoe.observability.logging.ports :as log-ports]
             [wagoe.observability.metrics.ports :as metrics-ports]
@@ -536,8 +537,9 @@
             ctx)})
 
 (def http-error-reporting
-  "Reports a 5xx or untyped exception to error tracking. A typed 4xx is the
-   client's, and only logged (BOU-714)."
+  "Reports a defect, a 5xx whose `:type` is unmapped or absent, to error
+   tracking. A typed 4xx is the client's (BOU-714), and a mapped 5xx such as
+   :unavailable is meant (BOU-1167): both are only logged."
   {:name :http-error-reporting
    :enter (fn [{:keys [request system correlation-id] :as ctx}]
             (when-let [error-reporter (:error-reporter system)]
@@ -551,7 +553,10 @@
                 :correlation-id correlation-id}))
             ctx)
    :error (fn [{:keys [request exception system correlation-id] :as ctx}]
-            (when-let [error-reporter (and (server-error? (error-status ctx)) (:error-reporter system))]
+            ;; A defect only: a mapped 5xx, say :unavailable, is meant (BOU-1167).
+            (when-let [error-reporter (and (server-error? (error-status ctx))
+                                           (not (http-status/expected? (:type (ex-data exception))))
+                                           (:error-reporter system))]
               ;; Redacted here too, for a reporter or tracer that is not
               ;; observability's own: those redact themselves (BOU-633).
               (reported-errors/report-once!

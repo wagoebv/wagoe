@@ -525,6 +525,14 @@
         (is (= 1 (count reported)))
         (is (= [[:attrs {:http.response.status_code 500}] [:error]] spans))))))
 
+(deftest ^:unit a-mapped-server-error-is-meant-and-not-reported
+  ;; BOU-1167: a dependency that is down is an outcome, not a defect
+  (doseq [[type status] [[:unavailable 503] [:not-supported 501]]]
+    (testing (str type)
+      (let [{:keys [reported spans]} (reported-and-traced (ex-info "down" {:type type}))]
+        (is (empty? reported))
+        (is (= [:attrs {:http.response.status_code status}] (first spans)))))))
+
 (deftest ^:unit ^:security a-session-token-in-the-path-reaches-no-log-line
   ;; BOU-1015: GET /api/v1/sessions/<token> logged the token; the tracer and
   ;; the error reporter see the same path
