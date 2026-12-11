@@ -59,6 +59,18 @@
   (is (= (ig/ref :wagoe/error-reporting)
          (get-in (wiring/ig-config {:provider :memory} {}) [:components :wagoe/realtime :error-reporter]))))
 
+(deftest ^:unit a-jwt-verifier-key-in-config-becomes-a-ref
+  ;; config.edn cannot hold #ig/ref, so it names the component (BOU-1173).
+  (is (= (ig/ref :my-app/jwt-verifier)
+         (get-in (wiring/ig-config {:provider :memory :jwt-verifier :my-app/jwt-verifier} {})
+                 [:components :wagoe/realtime :jwt-verifier])))
+  (testing "a ref built in code stays one ref, and none stays none"
+    (is (= (ig/ref :my-app/jwt-verifier)
+           (get-in (wiring/ig-config {:provider :memory :jwt-verifier (ig/ref :my-app/jwt-verifier)} {})
+                   [:components :wagoe/realtime :jwt-verifier])))
+    (is (not (contains? (get-in (wiring/ig-config {:provider :memory} {}) [:components :wagoe/realtime])
+                        :jwt-verifier)))))
+
 (defn- refusal [settings http]
   (try (wiring/ig-config settings {:config {:active {:wagoe/http http}}}) nil
        (catch clojure.lang.ExceptionInfo e (select-keys (ex-data e) [:wagoe/error-code :http-threads]))))

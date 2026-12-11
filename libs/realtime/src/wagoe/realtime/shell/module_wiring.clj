@@ -13,7 +13,7 @@
       :channel \"wagoe:realtime:bus\"
       :key-prefix \"realtime\"
       :subscribe-timeout-ms 5000           ; await window for subscription to go live
-      :jwt-verifier <IJWTVerifier ref>}
+      :jwt-verifier :my-app/jwt-verifier} ; your IJWTVerifier's component key
 
    The local connection registry is in-memory under BOTH providers (sockets are
    node-local). Only the pub/sub manager and the bus differ. Under :redis the
@@ -126,7 +126,9 @@
 (defn ig-config
   "`:wagoe/realtime` with the app's error reporter, so handlers run with a
    clean error context (BOU-848). Refuses a `:max-streams` the HTTP listener's
-   threads cannot hold beside other requests (BOU-1069)."
+   threads cannot hold beside other requests (BOU-1069). A `:jwt-verifier`
+   keyword names a component: config.edn cannot hold a ref (BOU-1173)."
   [settings ctx]
   (assert-room-for-requests! settings (get-in ctx [:config :active :wagoe/http]))
-  {:components {:wagoe/realtime (assoc settings :error-reporter (ig/ref :wagoe/error-reporting))}})
+  {:components {:wagoe/realtime (cond-> (assoc settings :error-reporter (ig/ref :wagoe/error-reporting))
+                                  (keyword? (:jwt-verifier settings)) (update :jwt-verifier ig/ref))}})

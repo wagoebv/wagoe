@@ -310,6 +310,8 @@ Three migrations under `libs/push/resources/wagoe/push/migrations/` create the t
 
 ## Integrant Wiring
 
+`ig-config` builds these from `:wagoe/push`; this is the Integrant config, not config.edn:
+
 ```clojure
 ;; Providers
 :wagoe.push/fcm-provider  {:provider :fcm   ; or :mock
@@ -331,19 +333,20 @@ Three migrations under `libs/push/resources/wagoe/push/migrations/` create the t
                                :sandbox? false}
 
 ;; Stores
-:wagoe.push/device-store    {:db-ctx #ig/ref :wagoe/db-context}
-:wagoe.push/analytics-store {:db-ctx #ig/ref :wagoe/db-context}
+:wagoe.push/device-store    {:db-ctx (ig/ref :wagoe/db-context)}
+:wagoe.push/analytics-store {:db-ctx (ig/ref :wagoe/db-context)}
 
 ;; Service
-:wagoe.push/service {:device-store    #ig/ref :wagoe.push/device-store
-                        :analytics-store #ig/ref :wagoe.push/analytics-store
-                        :fcm-provider    #ig/ref :wagoe.push/fcm-provider
-                        :apns-provider   #ig/ref :wagoe.push/apns-provider
-                        :web-push-provider #ig/ref :wagoe.push/web-push-provider
+:wagoe.push/service {:device-store    (ig/ref :wagoe.push/device-store)
+                        :analytics-store (ig/ref :wagoe.push/analytics-store)
+                        :fcm-provider    (ig/ref :wagoe.push/fcm-provider)
+                        :apns-provider   (ig/ref :wagoe.push/apns-provider)
+                        :web-push-provider (ig/ref :wagoe.push/web-push-provider)
                         ;; Wired for you when :wagoe/jobs is enabled; omit it
                         ;; and schedule-push! has nowhere to enqueue (BOU-418).
-                        :job-queue       #ig/ref :wagoe/job-queue
-                        :callback-secret #env WAG_PUSH_CALLBACK_SECRET
+                        :job-queue       (ig/ref :wagoe/job-queue)
+                        :queue-name      (:queue settings :default)
+                        :callback-secret (:callback-secret settings)
                         ;; Optional: token lifetime, default 7 days.
                         :callback-token-ttl-seconds 604800
                         ;; Which providers are mocks; without a secret the
@@ -352,22 +355,19 @@ Three migrations under `libs/push/resources/wagoe/push/migrations/` create the t
 
 ;; Job handlers — contributed to :wagoe/job-registry automatically when
 ;; :wagoe/jobs is enabled; nothing to register by hand (BOU-418)
-:wagoe.push/job-handlers {:push-service #ig/ref :wagoe.push/service}
+:wagoe.push/job-handlers {:push-service (ig/ref :wagoe.push/service)}
 
-;; Routes — contributed by the module under :wagoe/push; wired by hand,
-;; add #ig/ref :wagoe.push/route-contribution to :wagoe/http-handler :module-routes
-:wagoe.push/route-contribution {:device-store    #ig/ref :wagoe.push/device-store
-                                :analytics-store #ig/ref :wagoe.push/analytics-store
-                                :callback-secret #env WAG_PUSH_CALLBACK_SECRET
+;; Routes — contributed to the HTTP handler by the module
+:wagoe.push/route-contribution {:device-store    (ig/ref :wagoe.push/device-store)
+                                :analytics-store (ig/ref :wagoe.push/analytics-store)
+                                :callback-secret (:callback-secret settings)
                                 ;; Optional: refuse 1.0-form callback tokens.
                                 :refuse-legacy-callback-tokens? false}
 ```
 
-Require `wagoe.push.shell.module-wiring` at system start to load the `defmethod` definitions.
-
-`wagoe add push` writes `:wagoe/push` into your config and the generated
-`config.clj` assembles the components above from it. `:wagoe/push` is a settings
-block, not an Integrant key.
+`wagoe add push` writes `:wagoe/push` into `:active`; the boot then loads
+`wagoe.push.shell.module-wiring` and its `ig-config` builds the components above.
+`:wagoe/push` is a settings block, not an Integrant key.
 
 ## Gotchas
 

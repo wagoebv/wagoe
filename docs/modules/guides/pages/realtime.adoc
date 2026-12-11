@@ -140,7 +140,7 @@ keeps a sliding session alive.
 {:provider     :memory              ; or :redis, to share topics across replicas
  :max-streams  32                   ; SSE streams per node
  :max-websockets 10000              ; WebSocket connections per node
- :jwt-verifier #ig/ref :my-app/jwt-verifier} ; your IJWTVerifier; realtime ships none
+ :jwt-verifier :my-app/jwt-verifier} ; your IJWTVerifier component's key; realtime ships none
 
 ;; :redis also takes :host, :port, :password, :database, :channel and :key-prefix
 ----

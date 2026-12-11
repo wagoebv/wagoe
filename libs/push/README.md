@@ -71,47 +71,10 @@ long it verifies, seven days by default; raise it when a push's own TTL is longe
 `:refuse-legacy-callback-tokens? true` refuses tokens in the 1.0 form, which name
 no device and never expire; it is off by default.
 
-Wired by hand, add these to `resources/conf/{env}/config.edn` and require `wagoe.push.shell.module-wiring` at system start:
-
-```edn
-:wagoe.push/fcm-provider  {:provider         :fcm
-                               :project-id       #env WAG_PUSH_FCM_PROJECT_ID
-                               :credentials-path #env WAG_PUSH_FCM_CREDENTIALS_PATH}
-
-:wagoe.push/apns-provider {:provider  :apns
-                               :team-id   #env WAG_PUSH_APNS_TEAM_ID
-                               :key-id    #env WAG_PUSH_APNS_KEY_ID
-                               :key-path  #env WAG_PUSH_APNS_KEY_PATH
-                               :bundle-id #env WAG_PUSH_APNS_BUNDLE_ID
-                               :sandbox?  false}
-
-:wagoe.push/web-push-provider {:provider    :web
-                               :subject     "mailto:ops@example.com"
-                               :public-key  #env WAG_PUSH_VAPID_PUBLIC_KEY
-                               :private-key #env WAG_PUSH_VAPID_PRIVATE_KEY}
-
-:wagoe.push/device-store    {:db-ctx #ig/ref :wagoe/db-context}
-:wagoe.push/analytics-store {:db-ctx #ig/ref :wagoe/db-context}
-
-:wagoe.push/service {:device-store    #ig/ref :wagoe.push/device-store
-                        :analytics-store #ig/ref :wagoe.push/analytics-store
-                        :fcm-provider    #ig/ref :wagoe.push/fcm-provider
-                        :apns-provider   #ig/ref :wagoe.push/apns-provider
-                        :web-push-provider #ig/ref :wagoe.push/web-push-provider
-                        :job-queue       #ig/ref :wagoe/job-queue
-                        :callback-secret #env WAG_PUSH_CALLBACK_SECRET}
-
-:wagoe.push/job-handlers {:push-service #ig/ref :wagoe.push/service}
-
-:wagoe.push/route-contribution {:device-store    #ig/ref :wagoe.push/device-store
-                                :analytics-store #ig/ref :wagoe.push/analytics-store
-                                :callback-secret #env WAG_PUSH_CALLBACK_SECRET}
-```
-
-Use `:provider :mock` for FCM, APNs and Web Push in dev/test environments. With `:wagoe/push`
-the module contributes `:wagoe.push/route-contribution` to the HTTP handler, under
-`/api/v1/push`; wired by hand, add its ref to `:wagoe/http-handler :module-routes`
-(see [AGENTS.md](AGENTS.md)). `:wagoe.push/routes`, the `/api/push` vector, is deprecated.
+Leave a provider's credentials out to get its mock in dev/test environments.
+The module builds every push component from `:wagoe/push` and contributes
+`:wagoe.push/route-contribution` to the HTTP handler, under `/api/v1/push`;
+[AGENTS.md](AGENTS.md) lists what it builds. `:wagoe.push/routes`, the `/api/push` vector, is deprecated.
 
 ---
 

@@ -19,6 +19,13 @@
             [clojure.tools.logging :as log]
             [integrant.core :as ig]))
 
+(defn ig-config
+  "The adapter's settings, with a `:cache` keyword made a ref to that
+   component: config.edn cannot hold a ref (BOU-1173)."
+  [settings {:keys [module-key]}]
+  {:components {module-key (cond-> settings
+                             (keyword? (:cache settings)) (update :cache ig/ref))}})
+
 ;; =============================================================================
 ;; SMTP
 ;; =============================================================================

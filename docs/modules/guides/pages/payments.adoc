@@ -40,13 +40,13 @@ Add one key to your `config.edn`. There is no default `:provider`; boot fails wi
  :webhook-secret   #env STRIPE_WEBHOOK_SECRET}
 ----
 
-Inject it wherever payment operations are needed:
+Inject it wherever payment operations are needed, from your module's `ig-config`
+(a ref is code; config.edn cannot hold one):
 
 [source,clojure]
 ----
-:wagoe/order-service
-{:payment-provider #ig/ref :wagoe/payment-provider
- ...}
+{:components {:myapp/order-service {:payment-provider (ig/ref :wagoe/payment-provider)
+                                    ...}}}
 ----
 
 == Step 2 — Create a checkout session
