@@ -2,7 +2,6 @@
   (:require [wagoe.platform.core.http.nav :as nav]
             [wagoe.platform.core.http.pages :as pages]
             [wagoe.shared.ui.core.shell :as shell]
-            [clojure.string :as str]
             [clojure.test :refer [deftest testing is]]))
 
 (defn- nodes [tree]
