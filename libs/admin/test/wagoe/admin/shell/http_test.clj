@@ -953,8 +953,7 @@
           "typed domain errors keep their client-safe message")))
 
   (testing "typed but unmapped/5xx errors are still generic (typed != client-safe)"
-    ;; e.g. schema-repository wraps raw DB errors as {:type :schema-fetch-error}
-    ;; with the driver message embedded — typed, but internal.
+    ;; Any typed but unmapped error: typed, but its message is internal.
     (let [secret          "INTERNAL-SCHEMA-DETAIL-456"
           stub-service    (reify admin-ports/IAdminService
                             (validate-entity-data [_ _ data] {:valid? true :data data})

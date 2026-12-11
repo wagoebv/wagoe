@@ -331,7 +331,9 @@
                                       (let [k [::left-out e]]
                                         (when-not (contains? @logged k)
                                           (swap! logged assoc k true)
-                                          (log/error "Admin entity" e "is left out of the admin:" (ex-message ex))))
+                                          (log/error "Admin entity" e "is left out of the admin:" (ex-message ex)
+                                                     ;; The cause's class only: a driver's message can quote values (BOU-1168)
+                                                     (or (some-> (ex-cause ex) class .getName) ""))))
                                       nil))))
                        entities)]
     {:entities (filterv configs entities) :configs configs}))

@@ -178,19 +178,20 @@
           table-name-str (if (keyword? table-name)
                            (name table-name)
                            table-name)
-          table-name-normalized (case-conv/kebab-case->snake-case-string table-name-str)]
-      (try
-        (let [columns (db-protocols/get-table-info adapter datasource table-name-normalized)]
-          (when (empty? columns)
-            (throw (ex-info (str "Table not found: " table-name-normalized)
-                            {:type :table-not-found
-                             :table-name table-name})))
-          columns)
-        (catch Exception e
-          (throw (ex-info (str "Failed to fetch table metadata: " (.getMessage e))
-                          {:type :schema-fetch-error
-                           :table-name table-name
-                           :cause e}))))))
+          table-name-normalized (case-conv/kebab-case->snake-case-string table-name-str)
+          columns (try (db-protocols/get-table-info adapter datasource table-name-normalized)
+                       (catch Exception e
+                         ;; Constant: a typed ex-info's message is logged, and a
+                         ;; driver's can quote values. The cause stays on the
+                         ;; chain (BOU-1168).
+                         (throw (ex-info "Failed to fetch table metadata"
+                                         {:type :schema-fetch-error :table-name table-name}
+                                         e))))]
+      (when (empty? columns)
+        (throw (ex-info (str "Table not found: " table-name-normalized)
+                        {:type :table-not-found
+                         :table-name table-name})))
+      columns))
 
   (get-entity-config [this entity-name]
     "Get complete entity configuration by merging auto-detected with manual config.

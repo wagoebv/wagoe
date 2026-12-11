@@ -10,6 +10,8 @@
             [wagoe.admin.shell.schema-repository :as schema-repo]
             [wagoe.platform.shell.adapters.database.factory :as db-factory]
             [wagoe.platform.database :as db]
+            [wagoe.platform.core.http.errors :as errors]
+            [wagoe.platform.ports.database :as db-protocols]
             [clojure.test :refer [deftest is testing use-fixtures]]))
 
 ^{:kaocha.testable/meta {:integration true :admin true}}
@@ -560,12 +562,10 @@
     (let [config {:entity-discovery {:mode :allowlist
                                      :allowlist #{:nonexistent}}
                   :entities {}}
-          repo (schema-repo/create-schema-repository *db-ctx* config)]
-
-      (is (thrown-with-msg?
-           clojure.lang.ExceptionInfo
-           #"Table not found"
-           (ports/fetch-table-metadata repo :nonexistent)))))
+          repo (schema-repo/create-schema-repository *db-ctx* config)
+          e    (try (ports/fetch-table-metadata repo :nonexistent) (catch clojure.lang.ExceptionInfo e e))]
+      (is (= :table-not-found (:type (ex-data e))) "thrown as the port says, not wrapped (BOU-1168)")
+      (is (= "Table not found: nonexistent" (ex-message e)))))
 
   (testing "Invalid entity discovery mode"
     (let [config {:entity-discovery {:mode :invalid-mode}
@@ -576,6 +576,19 @@
            clojure.lang.ExceptionInfo
            #"Invalid entity discovery mode"
            (ports/list-available-entities repo))))))
+
+(deftest ^:unit ^:security a-driver-message-stays-on-the-cause
+  ;; BOU-1168: a typed ex-info's message reaches the HTTP error log
+  (let [driver  (java.sql.SQLException. "relation \"secret_value\" does not exist")
+        adapter #_{:clj-kondo/ignore [:missing-protocol-method]}
+        (reify db-protocols/DBAdapter
+          (get-table-info [_ _ _] (throw driver)))
+        repo    (schema-repo/create-schema-repository {:adapter adapter :datasource nil} {:entities {}})
+        e       (try (ports/fetch-table-metadata repo :orders) (catch clojure.lang.ExceptionInfo e e))]
+    (is (= "Failed to fetch table metadata" (errors/typed-message e))
+        "what the HTTP error log writes as the message")
+    (is (= {:type :schema-fetch-error :table-name :orders} (ex-data e)) "and as ex-data")
+    (is (identical? driver (ex-cause e)))))
 
 (def ^:private tabs [{:label "Rights" :href "/web/users/{id}/rights"}])
 
