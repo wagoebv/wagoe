@@ -4,7 +4,8 @@
    Loaded by the app, not by platform: platform must not know the name of an
    optional library (BOU-131). A config that asks for `:wagoe/dev-error-enricher`
    is a config that has devtools on its classpath."
-  (:require [integrant.core :as ig]
+  (:require [clojure.tools.logging :as log]
+            [integrant.core :as ig]
             [wagoe.devtools.core.error-classifier :as classifier]
             [wagoe.devtools.core.error-enricher :as enricher]
             [wagoe.devtools.shell.dashboard.pages.errors :as dashboard-errors]))
@@ -40,12 +41,22 @@
                ;; would build a broken link out of it.
                :help     (:docs-url enriched)})))))
 
+(defn warn-unknown-icon
+  "A tap> listener: shared-ui taps an unknown icon key, since its core cannot
+   log, and this turns it into a warning (BOU-1164)."
+  [v]
+  (when-let [k (and (map? v) (:wagoe/unknown-icon v))]
+    (log/warnf "Unknown icon %s renders nothing; closest: %s" k (:closest v))))
+
+;; The listener rides on this key because every dev config has it.
 (defmethod ig/init-key :wagoe/dev-error-enricher
   [_ _config]
+  (add-tap warn-unknown-icon)
   (error-enricher))
 
 (defmethod ig/halt-key! :wagoe/dev-error-enricher
   [_ _enricher]
+  (remove-tap warn-unknown-icon)
   nil)
 
 ;; =============================================================================

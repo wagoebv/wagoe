@@ -1,4 +1,4 @@
-(ns wagoe.shared.ui.core.icons
+(ns ^:wagoe/allow-print wagoe.shared.ui.core.icons
   "Lucide-based icon system for Wagoe Framework.
    
    Provides inline SVG icons that work seamlessly with Hiccup.
@@ -9,7 +9,9 @@
      (icon :users {:size 20 :class \"text-primary\"})
      (icon :chevron-right {:stroke-width 2.5})
      
-   Available icons can be listed with (available-icons)")
+   Available icons can be listed with (available-icons). An unknown key renders
+   nothing and is reported through tap>, which devtools logs as a warning; it is
+   tap> and not a log call because core does no I/O (BOU-1164).")
 
 (def ^:private default-attrs
   "Default SVG attributes for all icons."
@@ -467,6 +469,33 @@
     [:rect {:width "7" :height "9" :x "14" :y "12" :rx "1"}]
     [:rect {:width "7" :height "5" :x "3" :y "16" :rx "1"}]]})
 
+(defn- distance
+  "Levenshtein distance between two strings."
+  [a b]
+  (peek (reduce (fn [prev ca]
+                  (reduce (fn [row [j cb]]
+                            (conj row (min (inc (peek row))
+                                           (inc (prev (inc j)))
+                                           (+ (prev j) (if (= ca cb) 0 1)))))
+                          [(inc (first prev))]
+                          (map-indexed vector b)))
+                (vec (range (inc (count b))))
+                a)))
+
+(defn closest-icons
+  "The three known icon keys nearest to `icon-name` by spelling."
+  [icon-name]
+  (let [n (name icon-name)]
+    (vec (take 3 (sort-by (juxt #(distance n (name %)) name) (keys icon-paths))))))
+
+(defn unknown-icons
+  "The keys in `icon-names` the icon set lacks, each with its closest known
+   keys. Empty when all are known. For an app's own test:
+   `(is (= {} (icons/unknown-icons [:home :users])))`."
+  [icon-names]
+  (into {} (comp (remove icon-paths) (map (juxt identity closest-icons)))
+        icon-names))
+
 (defn icon
   "Render a Lucide icon as inline SVG Hiccup.
    
@@ -480,7 +509,8 @@
            :aria-label - Accessibility label
            
    Returns:
-     Hiccup SVG vector, or nil if icon not found
+     Hiccup SVG vector, or nil if icon not found; an unknown key is tapped as
+     {:wagoe/unknown-icon k :closest [...]}
      
    Examples:
      (icon :home)
@@ -490,7 +520,7 @@
   ([icon-name]
    (icon icon-name {}))
   ([icon-name opts]
-   (when-let [paths (get icon-paths icon-name)]
+   (if-let [paths (get icon-paths icon-name)]
      (let [{:keys [size class stroke-width color aria-label]
             :or {size 24
                  stroke-width 2
@@ -502,7 +532,9 @@
                                  :stroke color})
                    class (assoc :class class)
                    aria-label (assoc :aria-label aria-label))]
-       (into [:svg attrs] paths)))))
+       (into [:svg attrs] paths))
+     (do (tap> {:wagoe/unknown-icon icon-name :closest (closest-icons icon-name)})
+         nil))))
 
 (defn icon-button
   "Render an icon inside a button-friendly wrapper with accessibility support.
