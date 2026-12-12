@@ -396,7 +396,7 @@
   }
 
   /* The flyout shows a label, so its count too */
-  :root[data-sidebar="closed"] .admin-shell .nav-module .nav-badge:not([hidden]) {
+  :root[data-sidebar="closed"] .admin-shell .nav-module .nav-badge {
     display: inline-block;
   }
 

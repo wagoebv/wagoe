@@ -132,9 +132,24 @@
     (testing "at zero it stays in the page, hidden, for the script to show again"
       (let [zero (badge {:count 0 :id "alerts-count"})]
         (is (true? (:hidden (second zero))))
+        (is (= "alerts-count" (:id (second zero))) "the script still finds it")
         (is (= [:span.nav-badge-count "0"] (nth zero 2)))))
+    (testing "a bare count: no id, no label"
+      (is (= [:span.nav-badge {} [:span.nav-badge-count "2"] nil] (badge {:count 2}))))
+    (testing "a zero no script can find shows none; a count as a string shows"
+      (is (nil? (badge {:count 0})))
+      (is (= [:span.nav-badge-count "3"] (nth (badge {:count "3" :id "c"}) 2))))
     (testing "a plain zero shows none"
-      (is (nil? (badge 0))))))
+      (is (nil? (badge 0))))
+    (testing "a function of the user may return the map"
+      (let [groups (nav/collect [{:alerts {:label "Alerts"
+                                           :items [{:href "/web/alerts" :label "Alerts"
+                                                    :badge (fn [_] {:count 2 :id "alerts-count"})}]}}]
+                                [] (constantly true))
+            b      (->> (tagged (shell/sidebar (nav/for-user groups "/web" {:id 1})) :span.nav-badge)
+                        first)]
+        (is (= "alerts-count" (:id (second b))))
+        (is (= [:span.nav-badge-count "2"] (nth b 2)))))))
 
 (deftest ^:unit a-shell-page-loads-its-own-assets-after-the-shells
   ;; BOU-1172: License rebuilt the page to add a stylesheet

@@ -98,7 +98,8 @@ so catch and log inside it.
 ----
 
 A count a script keeps live is a map. Its badge has the `:id` and stays in the
-page at zero, hidden, so the script can show it again; `:label` is read after
+page at zero, hidden, so the script can show it again (without an `:id` a zero
+shows none); `:label` is read after
 the count by a screen reader. A count of zero shows no badge.
 
 [source,clojure]
@@ -113,7 +114,7 @@ the count by a screen reader. A count of zero shows no badge.
 ----
 const badge = document.getElementById("alerts-count");
 badge.hidden = n === 0;
-badge.firstChild.textContent = n;
+badge.querySelector(".nav-badge-count").textContent = n;
 ----
 
 == Route-specific interceptors

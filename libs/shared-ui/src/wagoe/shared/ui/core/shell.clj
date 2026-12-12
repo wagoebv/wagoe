@@ -25,17 +25,19 @@
 (defn- nav-badge
   "A nav item's `:badge`: a count or a short label, a `[:t ..]` marker left for
    the renderer, or a live count `{:count 3 :id \"alerts-count\" :label \"unacknowledged\"}`.
-   A live count keeps its span at zero, hidden, so a script can update it:
-   `el.hidden = n === 0; el.firstChild.textContent = n`; the label is read
-   after the count by a screen reader. A function of the user is asked by
+   A live count with an id keeps its span at zero, hidden, so a script can
+   update it: `el.hidden = n === 0; el.querySelector(\".nav-badge-count\").textContent = n`;
+   the label is read after the count by a screen reader. A function of the user is asked by
    `nav/for-user`. Nil, blank or zero shows none (BOU-1172, BOU-1160)."
   [badge]
   (cond (map? badge)
         (let [{n :count :keys [id label]} badge
-              n (or n 0)]
-          [:span.nav-badge (cond-> {} id (assoc :id id) (zero? n) (assoc :hidden true))
-           [:span.nav-badge-count (str n)]
-           (when label [:span.sr-only " " label])])
+              n     (or n 0)
+              none  (and (number? n) (zero? n))] ; a count read back as a string must not take the page down
+          (when (or id (not none))
+            [:span.nav-badge (cond-> {} id (assoc :id id) none (assoc :hidden true))
+             [:span.nav-badge-count (str n)]
+             (when label [:span.sr-only " " label])]))
         (vector? badge)                    [:span.nav-badge badge]
         ;; Not asked: a page's own :nav skips for-user
         (or (fn? badge) (var? badge))      nil
