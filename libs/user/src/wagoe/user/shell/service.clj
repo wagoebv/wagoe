@@ -31,6 +31,7 @@
             [wagoe.platform.core.http.client-ip :as client-ip]
             [wagoe.platform.shell.service-interceptors :as service-interceptors]
             [wagoe.observability.core.sql-redaction :as redaction]
+            [wagoe.core.utils.pii-redaction :as pii]
             [clojure.string :as str]
             [clojure.tools.logging :as log])
   (:import (java.security SecureRandom)
@@ -381,7 +382,9 @@
                                                             (= :password-policy-violation (:code %))
                                                             (assoc :violations (:violations password-validation)))
                                                          (:errors validation-result))
-                                           :original-data user-data
+                                           ;; An ex-info prints its data: keep the keys, mask the
+                                           ;; secrets (BOU-1158)
+                                           :original-data (pii/redact-for-log user-data)
                                            :interface-type :cli}))))
 
                       ;; 2. Validate password policy using pure authentication core
@@ -714,7 +717,7 @@
              (throw (ex-info "Invalid user data"
                              {:type :validation-error
                               :errors (:errors validation-result)
-                              :original-data merged
+                              :original-data (pii/redact-for-log merged) ; BOU-1158
                               :interface-type :cli}))))
 
          ;; The database's refusal names no column on MySQL, so the email is
