@@ -640,7 +640,9 @@
   (or (some-> (db/execute-one! ctx {:select [:preferences] :from [:users]
                                     :where [:= :id (type-conversion/uuid->string user-id)]})
               :preferences
-              cheshire.core/parse-string)
+              ;; Text an admin may have edited by hand: unreadable is none
+              (as-> s (try (cheshire.core/parse-string s) (catch Exception _ nil)))
+              (as-> m (when (map? m) m)))
       {}))
 
 (defrecord DatabaseUserRepository [ctx]
@@ -1223,9 +1225,11 @@
     (get (read-preferences ctx user-id) k))
 
   (save-user-preference [_ user-id k v]
-    ;; ponytail: read-modify-write of one column; two saves of different keys
-    ;; at the same moment keep the later. A row per key if that ever matters.
+    ;; A no-op write first locks the row on every engine, as in with-admins-locked:
+    ;; a second save waits and reads this one's keys
     (db/with-transaction [tx ctx]
+      (db/execute-update! tx {:update :users :set {:preferences :preferences}
+                              :where  [:= :id (type-conversion/uuid->string user-id)]})
       (let [prefs (cond-> (read-preferences tx user-id)
                     (some? v) (assoc k v)
                     (nil? v)  (dissoc k))]

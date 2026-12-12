@@ -222,6 +222,15 @@
       return true;
     }
 
+    // An open view menu ('v') closes, focus back on its button
+    const viewMenu = document.querySelector('details.view-menu[open]');
+    if (viewMenu) {
+      viewMenu.open = false;
+      const summary = viewMenu.querySelector('summary');
+      if (summary) summary.focus();
+      return true;
+    }
+
     // First Esc leaves a field ('/' put you in the search): blur it, keep
     // what was typed. Also in full screen, where the browser takes Esc too.
     // An inline cell edit is left by cancelling it, below.

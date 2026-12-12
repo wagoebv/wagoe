@@ -10,6 +10,7 @@
                      :mfa-secret
                      :mfa-backup-codes
                      :mfa-backup-codes-used
+                     :preferences
                      :deleted-at}
   ;; UPDATE targets the users (profile) table for primary fields.
   ;; email and active live in auth_users and are routed there via :split-table-update.

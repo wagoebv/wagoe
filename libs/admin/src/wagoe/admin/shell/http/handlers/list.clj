@@ -173,7 +173,10 @@
   "The user's saved view of the list, nil for none or no store (BOU-1177)."
   [user-service user entity-name]
   (when (satisfies? user-ports/IUserPreferences user-service)
-    (user-ports/user-preference user-service (:id user) (view-key entity-name))))
+    ;; Only a view of the shape saved: the column is the users table's, which
+    ;; an app's admin may edit by hand
+    (let [v (user-ports/user-preference user-service (:id user) (view-key entity-name))]
+      (when (and (map? v) (m/validate ListView (update-keys v keyword))) v))))
 
 (defn save-view-handler
   "Keeps the user's density and hidden columns of a list in their
@@ -184,12 +187,17 @@
           entity-name (support/get-entity-name request)
           raw         (or (get-in request [:form-params "view"]) (get-in request [:params :view]))
           view        (try (json/parse-string raw true) (catch Exception _ nil))]
-      (cond
-        (not (ports/validate-entity-exists schema-provider entity-name)) {:status 404 :body ""}
-        (not (m/validate ListView view))                                {:status 400 :body ""}
-        (not (satisfies? user-ports/IUserPreferences user-service))     {:status 204 :body ""}
-        :else (do (user-ports/save-user-preference user-service (:id user) (view-key entity-name) view)
-                  {:status 204 :body ""})))))
+      (if-not (ports/validate-entity-exists schema-provider entity-name)
+        {:status 404 :body ""}
+        (do
+          ;; Throws :forbidden, as the list itself does
+          (shell-permissions/assert-can-view-entity!
+           user entity-name (ports/get-entity-config schema-provider entity-name))
+          (cond
+            (not (m/validate ListView view))                            {:status 400 :body ""}
+            (not (satisfies? user-ports/IUserPreferences user-service)) {:status 204 :body ""}
+            :else (do (user-ports/save-user-preference user-service (:id user) (view-key entity-name) view)
+                      {:status 204 :body ""})))))))
 
 (defn entity-list-handler
   "The entity list page: table, search, sorting, paging, filters. Its own
