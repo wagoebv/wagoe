@@ -13,6 +13,7 @@
             [wagoe.shared.ui.core.icons :as icons]
             [wagoe.shared.ui.core.table :as table-ui]
             [wagoe.shared.ui.core.alpine :as alpine]
+            [cheshire.core :as json]
             [clojure.string :as str]))
 
 (defn entity-search-form
@@ -378,10 +379,13 @@
    (entity-table entity-name records entity-config table-query total-count permissions filters display)])
 
 (defn- view-menu
-  "Density and which columns show, per entity and per browser (admin-ux.js
-   keeps the choice in localStorage and applies it)."
-  [entity-name entity-config]
-  [:details {:class "view-menu" :data-view-entity (name entity-name)}
+  "Density and which columns show, per entity. admin-ux.js applies the user's
+   saved choice, `saved-view` from their preferences, else this browser's,
+   and saves a change to both (BOU-1177)."
+  [entity-name entity-config saved-view]
+  [:details (cond-> {:class "view-menu" :data-view-entity (name entity-name)
+                     :data-view-url (str "/web/admin/" (name entity-name) "/view")}
+              saved-view (assoc :data-view-saved (json/generate-string saved-view)))
    [:summary {:class "button ghost view-menu-button" :title [:t :admin/view-menu]}
     (icons/icon :layout-list {:size 16})
     [:span.sr-only [:t :admin/view-menu]]]
@@ -404,7 +408,7 @@
   []
   [:p {:class "kbd-hints" :aria-hidden "true"}
    (for [[ks label] [[["/"] :admin/kbd-search] [["j" "k"] :admin/kbd-move] [["PgUp" "PgDn"] :admin/kbd-page] ; i18n-ignore: key caps
-                     [["x"] :admin/kbd-select] [["f"] :admin/kbd-filter] [["↵"] :admin/kbd-open] [["e"] :admin/kbd-edit]
+                     [["x"] :admin/kbd-select] [["f"] :admin/kbd-filter] [["v"] :admin/kbd-view] [["↵"] :admin/kbd-open] [["e"] :admin/kbd-edit]
                      [["q"] :admin/kbd-close]]]
      [:span (for [k ks] [:kbd k]) " " [:t label]])])
 
@@ -442,12 +446,12 @@
      table-query: Table query parameters
      total-count: Total number of records
      permissions: Permission flags
-     opts: Optional map with :search, :filters, :flash, :display
+     opts: Optional map with :search, :filters, :flash, :display, :saved-view
 
    Returns:
      Hiccup page structure"
   [entity-name records entity-config table-query total-count permissions & [opts]]
-  (let [{:keys [search filters flash display parent-trail]} opts
+  (let [{:keys [search filters flash display parent-trail saved-view]} opts
         search-fields (:search-fields entity-config)
         has-search? (seq search-fields)
         search-value (:search search)]
@@ -491,7 +495,7 @@
              (icons/icon :x {:size 18})])])
 
        [:div.toolbar-actions
-        (view-menu entity-name entity-config)
+        (view-menu entity-name entity-config saved-view)
         [:button.icon-button.ghost {:type "button"
                                     :aria-label [:t :admin/button-refresh]
                                     :hx-get (base/list-path entity-name)

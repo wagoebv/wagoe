@@ -170,8 +170,11 @@ What exists, for work on the list screen:
   filtered set. The data comes from `IListOverview/list-overview`
   (`:summary`, `:facets`), fetched by `support/display-with-overview`.
 - **Totals row**: page totals of `:total` money or number columns.
-- **View menu** (`view-menu`): density and visible columns, kept per entity
-  and browser in localStorage by `admin-ux.js`. Nothing is stored server-side.
+- **View menu** (`view-menu`, key `v`): density and visible columns, per
+  entity. `admin-ux.js` saves a change with `PUT /:entity/view` into the
+  user's preferences (`IUserPreferences`, key `admin.view.<entity>`) and
+  localStorage; the page renders the saved one as `data-view-saved`, which
+  wins over the browser's.
 - **Inline cell edit**: double-click a cell (`entity-cell`) →
   `GET /:entity/:id/:field/edit`, `PATCH /:entity/:id/:field`,
   `GET …/cancel`; `handlers/inline.clj` and `core.ui.inline-editing`.

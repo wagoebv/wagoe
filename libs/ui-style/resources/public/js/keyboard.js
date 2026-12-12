@@ -49,6 +49,7 @@
       'PageUp': function () { return rowAction('turnPage', 'prev'); },
       'x': function () { return rowAction('toggleCursorRow'); },
       'f': function () { return rowAction('openFilters'); },
+      'v': toggleViewMenu,
       'u': handleUpToList,
       // Previous / next record of the list, on a detail or edit page
       '[': function () { return clickIfThere('[data-nav="prev"]'); },
@@ -58,6 +59,18 @@
       'q': closeOrClear
     }
   };
+
+  /**
+   * Open or close a list's view menu (density, columns); open, focus its first choice
+   */
+  function toggleViewMenu() {
+    const menu = document.querySelector('details.view-menu');
+    if (!menu) return false;
+    menu.open = !menu.open;
+    const first = menu.open && menu.querySelector('input');
+    if (first) first.focus();
+    return true;
+  }
 
   /**
    * Check if focus is in an input element
@@ -363,6 +376,7 @@
     console.log('o ↵  - Open the row');
     console.log('x    - Select the row');
     console.log('f    - Filters');
+    console.log('v    - View: density and columns, kept for you');
     console.log('u    - Up to the list (from a detail or edit page)');
     console.log('[ ]  - Previous / next record of that list');
     console.log('⌘↵   - Save and back to the list');

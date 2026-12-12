@@ -634,6 +634,15 @@
                                 :join   [[:users :u] [:= :a.id :u.id]]
                                 :where  [:and where [:is :a.deleted_at nil]]})))
 
+(defn- read-preferences
+  "The user's IUserPreferences map, string keys; {} for none (BOU-1177)."
+  [ctx user-id]
+  (or (some-> (db/execute-one! ctx {:select [:preferences] :from [:users]
+                                    :where [:= :id (type-conversion/uuid->string user-id)]})
+              :preferences
+              cheshire.core/parse-string)
+      {}))
+
 (defrecord DatabaseUserRepository [ctx]
   ports/IUserRepository
 
@@ -1208,6 +1217,22 @@
                             [:= :id (type-conversion/uuid->string user-id)]
                             [:or [:is :mfa_last_step nil] [:< :mfa_last_step step]]]})))
      {:db-ctx ctx}))
+
+  ports/IUserPreferences
+  (user-preference [_ user-id k]
+    (get (read-preferences ctx user-id) k))
+
+  (save-user-preference [_ user-id k v]
+    ;; ponytail: read-modify-write of one column; two saves of different keys
+    ;; at the same moment keep the later. A row per key if that ever matters.
+    (db/with-transaction [tx ctx]
+      (let [prefs (cond-> (read-preferences tx user-id)
+                    (some? v) (assoc k v)
+                    (nil? v)  (dissoc k))]
+        (db/execute-update! tx {:update :users
+                                :set    {:preferences (when (seq prefs) (cheshire.core/generate-string prefs))}
+                                :where  [:= :id (type-conversion/uuid->string user-id)]})
+        nil)))
 
   ports/IAdminLock
   (with-admins-locked [_ f]

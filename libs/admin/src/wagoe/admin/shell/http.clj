@@ -106,6 +106,11 @@
        :get {:handler (h detail/record-row-handler)
              :summary "HTMX blank row of a JSON records field"}}]
 
+     ["/:entity/view"
+      {:middleware [auth-middleware]
+       :put {:handler (h #(list-handlers/save-view-handler %1 %2 %3 user-service))
+             :summary "Save the user's density and columns of a list"}}]
+
      ["/:entity/table"
       {:middleware [auth-middleware]
        :get {:handler (h list-handlers/entity-table-fragment-handler)
@@ -155,7 +160,7 @@
       ;; General routes with path params last
      ["/:entity"
       {:middleware [auth-middleware]
-       :get {:handler (h list-handlers/entity-list-handler)
+       :get {:handler (h #(list-handlers/entity-list-handler %1 %2 %3 user-service))
              :summary "Entity list page"}
        :post {:handler (h crud/create-entity-handler)
               :summary "Create entity"}}]

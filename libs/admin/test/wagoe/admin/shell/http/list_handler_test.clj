@@ -4,7 +4,8 @@
             [wagoe.admin.core.ui :as ui]
             [wagoe.admin.ports :as ports]
             [wagoe.admin.shell.http.handlers.list :as list]
-            [support.htmx-swap :as htmx-swap]))
+            [support.htmx-swap :as htmx-swap]
+            [wagoe.user.ports]))
 
 (def ^:private entity-config
   {:label       "Users"
@@ -122,3 +123,41 @@
     (is (= #{"sort" "dir" "page-size"} (inputs "table-sort")) "no page: a new search starts at one")
     (is (contains? (inputs "table-state") "filters[email][value]"))
     (is (re-find #"table-sort input" drawer) "the drawer sends the sort, not the old filters")))
+
+(defn- prefs-service
+  "A user service holding preferences in `store`, {[user-id k] v}."
+  [store]
+  (reify wagoe.user.ports/IUserPreferences
+    (user-preference [_ user-id k] (get @store [user-id k]))
+    (save-user-preference [_ user-id k v] (swap! store assoc [user-id k] v) nil)))
+
+(deftest ^:unit the-list-carries-the-users-saved-view
+  ;; BOU-1177: the column choice lived in one browser's localStorage
+  (let [store (atom {[(:id admin) "admin.view.users"] {"hidden" ["name"]}})
+        page  #(:body ((list/entity-list-handler service schema {} %) (request "/web/admin/users" {})))]
+    (is (re-find #"data-view-saved=\"\{&quot;hidden&quot;:\[&quot;name&quot;\]\}\"" (page (prefs-service store))))
+    (is (re-find #"data-view-url=\"/web/admin/users/view\"" (page (prefs-service store))))
+    (testing "none saved, or no store: the browser's choice applies"
+      (is (not (re-find #"data-view-saved" (page (prefs-service (atom {}))))))
+      (is (not (re-find #"data-view-saved" (page nil)))))))
+
+(deftest ^:unit a-view-is-saved-for-the-user-only-when-well-formed
+  (let [store (atom {})
+        save  (fn [view-json]
+                (:status ((list/save-view-handler service schema {} (prefs-service store))
+                          (assoc (request "/web/admin/users/view" {})
+                                 :request-method :put
+                                 :form-params {"view" view-json}))))]
+    (is (= 204 (save "{\"density\":\"comfortable\",\"hidden\":[\"email\"]}")))
+    (is (= {:density "comfortable" :hidden ["email"]} (get @store [(:id admin) "admin.view.users"])))
+    (testing "refused, and nothing kept"
+      (reset! store {})
+      (doseq [bad ["not json" "[]" "{\"density\":\"huge\"}" "{\"hidden\":\"email\"}"
+                   "{\"other\":1}" (str "{\"hidden\":[\"" (apply str (repeat 101 "x")) "\"]}")]]
+        (is (= 400 (save bad)) bad))
+      (is (= {} @store)))
+    (testing "no store: accepted and dropped, so the page keeps working"
+      (is (= 204 (:status ((list/save-view-handler service schema {} nil)
+                           (assoc (request "/web/admin/users/view" {})
+                                  :request-method :put
+                                  :form-params {"view" "{}"}))))))))

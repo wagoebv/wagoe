@@ -511,12 +511,34 @@ document.addEventListener('alpine:init', function () {
 
   function viewKey(entity) { return 'wagoe.admin.view.' + entity; }
 
+  function viewMenu(entity) {
+    return document.querySelector('details.view-menu[data-view-entity="' + CSS.escape(entity) + '"]');
+  }
+
+  // The user's saved view (data-view-saved, from their preferences) wins over
+  // this browser's, so the choice follows them to another device (BOU-1177)
   function readView(entity) {
+    var menu = viewMenu(entity);
+    var saved = menu && menu.getAttribute('data-view-saved');
+    if (saved) { try { return JSON.parse(saved) || {}; } catch (e) { /* fall back */ } }
     try { return JSON.parse(localStorage.getItem(viewKey(entity))) || {}; } catch (e) { return {}; }
   }
 
   function writeView(entity, view) {
-    try { localStorage.setItem(viewKey(entity), JSON.stringify(view)); } catch (e) { /* private mode */ }
+    var json = JSON.stringify(view);
+    try { localStorage.setItem(viewKey(entity), json); } catch (e) { /* private mode */ }
+    var menu = viewMenu(entity);
+    var url = menu && menu.getAttribute('data-view-url');
+    if (!url) return;
+    menu.setAttribute('data-view-saved', json);
+    var csrf = document.querySelector('meta[name="csrf-token"]');
+    fetch(url, {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded',
+                 'X-CSRF-Token': csrf ? csrf.content : '' },
+      body: 'view=' + encodeURIComponent(json)
+    }).catch(function () { /* kept in this browser still */ });
   }
 
   // Apply the stored view to the page, and the page's controls to match

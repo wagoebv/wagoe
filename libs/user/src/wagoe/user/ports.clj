@@ -711,3 +711,12 @@
   ;; opts: :user, :flash, :request. Returns Hiccup for the full page, with
   ;; htmx and the CSRF meta tag the cards' requests need, and
   ;; /css/profile.css or the app's own styles.
+
+(defprotocol IUserPreferences
+  (user-preference [this user-id k])
+  (save-user-preference [this user-id k v]))
+  ;; A setting a user chose, kept on their profile so it follows them to
+  ;; another device: `k` is a string such as "admin.view.users", `v` data that
+  ;; survives JSON (string keys come back as strings). user-preference returns
+  ;; nil for none; saving nil removes it. On the service and the user
+  ;; repository both. BOU-1177.
