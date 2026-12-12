@@ -118,6 +118,24 @@
         (is (= ["4"] (badge-of nav "/web/billing")))
         (is (= [] (badge-of nav "/web/other")) "a function that fails shows none")))))
 
+(deftest ^:unit a-live-count-badge-has-an-id-a-name-and-hides-at-zero
+  ;; BOU-1160: License updated its alert count from its realtime client
+  (let [badge (fn [b] (->> (tagged (shell/sidebar [{:id :x :label "X"
+                                                    :items [{:href "/web/a" :label "A" :badge b}]}])
+                                   :span.nav-badge)
+                           first))
+        live  (badge {:count 3 :id "alerts-count" :label "unacknowledged"})]
+    (is (= "alerts-count" (:id (second live))))
+    (is (not (:hidden (second live))))
+    (is (= [:span.nav-badge-count "3"] (nth live 2)))
+    (is (= [:span.sr-only " " "unacknowledged"] (nth live 3)) "read as \"3 unacknowledged\"")
+    (testing "at zero it stays in the page, hidden, for the script to show again"
+      (let [zero (badge {:count 0 :id "alerts-count"})]
+        (is (true? (:hidden (second zero))))
+        (is (= [:span.nav-badge-count "0"] (nth zero 2)))))
+    (testing "a plain zero shows none"
+      (is (nil? (badge 0))))))
+
 (deftest ^:unit a-shell-page-loads-its-own-assets-after-the-shells
   ;; BOU-1172: License rebuilt the page to add a stylesheet
   (let [assets (fn [opts]

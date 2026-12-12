@@ -97,6 +97,25 @@ so catch and log inside it.
  :badge (fn [user] (billing/open-invoice-count db-ctx (:tenant-id user)))}
 ----
 
+A count a script keeps live is a map. Its badge has the `:id` and stays in the
+page at zero, hidden, so the script can show it again; `:label` is read after
+the count by a screen reader. A count of zero shows no badge.
+
+[source,clojure]
+----
+{:href "/web/alerts" :label "Alerts" :icon :alert-circle
+ :badge (fn [user] {:count (alerts/open-count db-ctx user)
+                    :id    "alerts-count"
+                    :label "unacknowledged"})}
+----
+
+[source,javascript]
+----
+const badge = document.getElementById("alerts-count");
+badge.hidden = n === 0;
+badge.firstChild.textContent = n;
+----
+
 == Route-specific interceptors
 
 An API key check or a stricter rate limit for some routes goes in the route
