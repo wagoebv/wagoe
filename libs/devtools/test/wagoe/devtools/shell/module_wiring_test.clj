@@ -6,6 +6,7 @@
    `wagoe.platform.shell.http.interceptors-test/dev-error-enrichment-test`,
    which uses a stub (BOU-321)."
   (:require [clojure.test :refer [deftest is testing]]
+            [clojure.tools.logging.test :as log-test]
             [integrant.core :as ig]
             [wagoe.platform.shell.system.config :as sys]
             [wagoe.devtools.shell.module-wiring :as sut]))
@@ -38,6 +39,26 @@
     (is (fn? enrich))
     (is (= "WGE-201" (:code (enrich (ex-info "x" {:type :validation-error :errors {}})))))
     (is (nil? (ig/halt-key! :wagoe/dev-error-enricher enrich)))))
+
+(deftest ^:unit an-unknown-icon-tap-is-logged-as-a-warning
+  (log-test/with-log
+    (sut/warn-unknown-icon {:wagoe/unknown-icon :userz :closest [:user :users]})
+    (is (log-test/logged? 'wagoe.devtools.shell.module-wiring :warn #":userz.*:users"))
+    (testing "other taps say nothing (BOU-1164)"
+      (doseq [v [nil "x" {} [:wagoe/unknown-icon :a]]]
+        (sut/warn-unknown-icon v))
+      (is (= 1 (count (log-test/the-log)))))))
+
+(deftest ^:unit the-enricher-key-adds-the-icon-listener-and-halt-removes-it
+  ;; add-tap and remove-tap compare by identity: a halt that missed would leave
+  ;; one more listener per REPL restart, each logging the same warning.
+  (let [taps     (atom [])
+        enricher (with-redefs [add-tap #(swap! taps conj %)]
+                   (ig/init-key :wagoe/dev-error-enricher {}))]
+    (is (= [#'sut/warn-unknown-icon] @taps))
+    (with-redefs [remove-tap #(swap! taps (partial remove #{%}))]
+      (ig/halt-key! :wagoe/dev-error-enricher enricher))
+    (is (empty? @taps))))
 
 (deftest ^:unit the-dashboard-is-assembled-from-config
   ;; `:wagoe/dashboard {:port 9999}` in `:active` used to produce nothing and

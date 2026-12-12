@@ -1,14 +1,15 @@
+;; ^:wagoe/allow-print — tap> reports an unknown icon key; core cannot log (BOU-1164)
 (ns ^:wagoe/allow-print wagoe.shared.ui.core.icons
   "Lucide-based icon system for Wagoe Framework.
-   
+
    Provides inline SVG icons that work seamlessly with Hiccup.
    Icons are ISC-licensed from https://lucide.dev/
-   
+
    Usage:
      (icon :home)
      (icon :users {:size 20 :class \"text-primary\"})
      (icon :chevron-right {:stroke-width 2.5})
-     
+
    Available icons can be listed with (available-icons). An unknown key renders
    nothing and is reported through tap>, which devtools logs as a warning; it is
    tap> and not a log call because core does no I/O (BOU-1164).")
@@ -485,7 +486,7 @@
 (defn closest-icons
   "The three known icon keys nearest to `icon-name` by spelling."
   [icon-name]
-  (let [n (name icon-name)]
+  (let [n (if (ident? icon-name) (name icon-name) (str icon-name))]
     (vec (take 3 (sort-by (juxt #(distance n (name %)) name) (keys icon-paths))))))
 
 (defn unknown-icons
@@ -498,7 +499,7 @@
 
 (defn icon
   "Render a Lucide icon as inline SVG Hiccup.
-   
+
    Args:
      icon-name: Keyword icon name (e.g., :home, :users, :settings)
      opts: Optional map with:
@@ -507,11 +508,11 @@
            :stroke-width - SVG stroke width (default 2)
            :color - Icon color (default 'currentColor')
            :aria-label - Accessibility label
-           
+
    Returns:
      Hiccup SVG vector, or nil if icon not found; an unknown key is tapped as
      {:wagoe/unknown-icon k :closest [...]}
-     
+
    Examples:
      (icon :home)
      (icon :users {:size 20})
@@ -533,19 +534,21 @@
                    class (assoc :class class)
                    aria-label (assoc :aria-label aria-label))]
        (into [:svg attrs] paths))
-     (do (tap> {:wagoe/unknown-icon icon-name :closest (closest-icons icon-name)})
-         nil))))
+     ;; nil means "no icon" to some callers: not worth a warning.
+     (when (some? icon-name)
+       (tap> {:wagoe/unknown-icon icon-name :closest (closest-icons icon-name)})
+       nil))))
 
 (defn icon-button
   "Render an icon inside a button-friendly wrapper with accessibility support.
-   
+
    Args:
      icon-name: Keyword icon name
      opts: Map with :label (for accessibility), :size, :class
-     
+
    Returns:
      Hiccup span with icon and sr-only label
-     
+
    Example:
      (icon-button :edit {:label \"Edit user\" :size 20})"
   [icon-name {:keys [label size class] :or {size 20}}]
@@ -556,7 +559,7 @@
 
 (defn available-icons
   "Returns a sorted vector of all available icon names.
-   
+
    Example:
      (available-icons)
      => [:alert-circle :arrow-down :arrow-up ...]"
@@ -565,18 +568,18 @@
 
 (defn theme-toggle-button
   "Render a theme toggle button with sun/moon icons.
-   
+
    The button automatically switches between light and dark mode using
    the ThemeManager JavaScript module loaded via theme.js.
-   
+
    Args:
      opts: Optional map with:
            :class - Additional CSS classes
            :size - Icon size in pixels (default 20)
-           
+
    Returns:
      Hiccup button with theme toggle functionality
-     
+
    Example:
      (theme-toggle-button)
      (theme-toggle-button {:class \"header-action\" :size 22})"
@@ -598,20 +601,20 @@
 
 (defn brand-logo
   "Render the Wagoe brand logo with automatic light/dark theme switching.
-   
+
    Uses CSS to show the appropriate logo variant based on the current theme.
    In light mode, shows the dark logo (dark text on light background).
    In dark mode, shows the light logo (light text on dark background).
-   
+
    Args:
      opts: Optional map with:
            :size - Height in pixels (default 32, max-width auto-scales)
            :class - Additional CSS classes
            :variant - :full (default) or :icon for icon-only version
-           
+
    Returns:
      Hiccup span with both logo images, CSS controls visibility
-     
+
    Example:
      (brand-logo)
      (brand-logo {:size 40 :class \"sidebar-logo\"})

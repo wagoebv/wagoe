@@ -51,12 +51,12 @@
 ;; The listener rides on this key because every dev config has it.
 (defmethod ig/init-key :wagoe/dev-error-enricher
   [_ _config]
-  (add-tap warn-unknown-icon)
+  (add-tap #'warn-unknown-icon)
   (error-enricher))
 
 (defmethod ig/halt-key! :wagoe/dev-error-enricher
   [_ _enricher]
-  (remove-tap warn-unknown-icon)
+  (remove-tap #'warn-unknown-icon)
   nil)
 
 ;; =============================================================================
