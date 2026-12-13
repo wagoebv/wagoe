@@ -974,6 +974,17 @@
         (.create-audit-log audit-repository (audit-core/view-as-stop-audit-entry admin target (effective-audit-context {})))
         (user-core/without-credentials target))))
 
+  ports/IUserPreferences
+  ;; A repository without the store keeps nothing and reads nothing: an admin
+  ;; list then falls back to the browser's choice (BOU-1177)
+  (user-preference [_ user-id k]
+    (when (satisfies? ports/IUserPreferences user-repository)
+      (ports/user-preference user-repository user-id k)))
+
+  (save-user-preference [_ user-id k v]
+    (when (satisfies? ports/IUserPreferences user-repository)
+      (ports/save-user-preference user-repository user-id k v)))
+
   ports/IJwtSessions
   (jwt-session-live? [_ user-id session-id]
     ;; ponytail: reads the user's active sessions per bearer request; a lookup by id if that shows

@@ -4,7 +4,10 @@
             [wagoe.admin.core.ui :as ui]
             [wagoe.admin.ports :as ports]
             [wagoe.admin.shell.http.handlers.list :as list]
-            [support.htmx-swap :as htmx-swap]))
+            [support.htmx-swap :as htmx-swap]
+            [clojure.string]
+            [wagoe.admin.core.permissions]
+            [wagoe.user.ports]))
 
 (def ^:private entity-config
   {:label       "Users"
@@ -122,3 +125,91 @@
     (is (= #{"sort" "dir" "page-size"} (inputs "table-sort")) "no page: a new search starts at one")
     (is (contains? (inputs "table-state") "filters[email][value]"))
     (is (re-find #"table-sort input" drawer) "the drawer sends the sort, not the old filters")))
+
+(defn- prefs-service
+  "A user service holding preferences in `store`, {[user-id k] v}."
+  [store]
+  (reify wagoe.user.ports/IUserPreferences
+    (user-preference [_ user-id k] (get @store [user-id k]))
+    (save-user-preference [_ user-id k v] (swap! store assoc [user-id k] v) nil)))
+
+(deftest ^:unit the-list-carries-the-users-saved-view
+  ;; BOU-1177: the column choice lived in one browser's localStorage
+  (let [store (atom {[(:id admin) "admin.view.users"] {"hidden" ["name"]}})
+        page  #(:body ((list/entity-list-handler service schema {} %) (request "/web/admin/users" {})))]
+    (is (re-find #"data-view-saved=\"\{&quot;hidden&quot;:\[&quot;name&quot;\]\}\"" (page (prefs-service store))))
+    (is (re-find #"data-view-url=\"/web/admin/users/view\"" (page (prefs-service store))))
+    (testing "another list's view is not this one's"
+      (is (not (re-find #"data-view-saved"
+                        (page (prefs-service (atom {[(:id admin) "admin.view.groups"] {"hidden" ["x"]}})))))))
+    (testing "the v key is on the hints"
+      (is (re-find #"<kbd>v</kbd>" (page nil))))
+    (testing "none saved, or no store: the browser's choice applies"
+      (is (not (re-find #"data-view-saved" (page (prefs-service (atom {}))))))
+      (is (not (re-find #"data-view-saved" (page nil)))))))
+
+(deftest ^:unit a-view-is-saved-for-the-user-only-when-well-formed
+  (let [store (atom {})
+        save  (fn [view-json]
+                (:status ((list/save-view-handler service schema {} (prefs-service store))
+                          (assoc (request "/web/admin/users/view" {})
+                                 :request-method :put
+                                 :form-params {"view" view-json}))))]
+    (is (= 204 (save "{\"density\":\"comfortable\",\"hidden\":[\"email\"]}")))
+    (is (= {:density "comfortable" :hidden ["email"]} (get @store [(:id admin) "admin.view.users"])))
+    (testing "refused, and nothing kept"
+      (reset! store {})
+      (doseq [bad ["not json" "[]" "{\"density\":\"huge\"}" "{\"hidden\":\"email\"}"
+                   "{\"other\":1}" (str "{\"hidden\":[\"" (apply str (repeat 101 "x")) "\"]}")
+                   (str "{\"hidden\":[" (clojure.string/join "," (repeat 201 "\"a\"")) "]}")
+                   nil]]
+        (is (= 400 (save bad)) (str bad)))
+      (is (= {} @store)))
+    (testing "an entity the admin lacks: 404, nothing kept"
+      (let [none #_{:clj-kondo/ignore [:missing-protocol-method]}
+            (reify ports/ISchemaProvider
+              (validate-entity-exists [_ _] false)
+              (get-entity-config [_ _] nil)
+              (list-available-entities [_] []))]
+        (is (= 404 (:status ((list/save-view-handler service none {} (prefs-service store))
+                             (assoc (request "/web/admin/nope/view" {})
+                                    :request-method :put
+                                    :path-params {:entity "nope"}
+                                    :form-params {"view" "{}"})))))
+        (is (= {} @store))))
+    (testing "no store: accepted and dropped, so the page keeps working"
+      (is (= 204 (:status ((list/save-view-handler service schema {} nil)
+                           (assoc (request "/web/admin/users/view" {})
+                                  :request-method :put
+                                  :form-params {"view" "{}"}))))))))
+
+(deftest ^:unit ^:security a-view-is-saved-only-for-a-list-the-user-may-read
+  ;; One who may read groups but not users learns nothing by saving a users
+  ;; view, and keeps no key for it
+  (let [store   (atom {})
+        two     #_{:clj-kondo/ignore [:missing-protocol-method]}
+        (reify ports/ISchemaProvider
+          (validate-entity-exists [_ _] true)
+          (get-entity-config [_ _] entity-config)
+          (list-available-entities [_] [:users :groups]))
+        reader  (wagoe.admin.core.permissions/with-access
+                  {:id (random-uuid) :active true}
+                  {:mode :enforce :platform-admin? false :rights [{:permission :admin.groups/read}]})
+        save    (fn [entity]
+                  (try ((list/save-view-handler service two {} (prefs-service store))
+                        (assoc (request (str "/web/admin/" entity "/view") {})
+                               :user reader :request-method :put
+                               :path-params {:entity entity}
+                               :form-params {"view" "{\"hidden\":[\"email\"]}"}))
+                       (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))]
+    (is (= :forbidden (save "users")))
+    (is (= {} @store))
+    (is (= 204 (:status (save "groups"))) "a list they may read")
+    (is (= [[(:id reader) "admin.view.groups"]] (keys @store)) "kept under their own id")))
+
+(deftest ^:unit a-saved-view-of-the-wrong-shape-is-not-rendered
+  ;; users.preferences is a column an app's admin could edit by hand
+  (let [store (atom {[(:id admin) "admin.view.users"] {"hidden" "email"}})]
+    (is (not (re-find #"data-view-saved"
+                      (:body ((list/entity-list-handler service schema {} (prefs-service store))
+                              (request "/web/admin/users" {}))))))))

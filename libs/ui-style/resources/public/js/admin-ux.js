@@ -511,18 +511,49 @@ document.addEventListener('alpine:init', function () {
 
   function viewKey(entity) { return 'wagoe.admin.view.' + entity; }
 
+  function viewMenu(entity) {
+    return document.querySelector('details.view-menu[data-view-entity="' + CSS.escape(entity) + '"]');
+  }
+
+  // The user's saved view (data-view-saved, from their preferences) replaces
+  // this browser's when the page loads, so the choice follows them to another
+  // device; after that the page reads one copy, which other tabs share (BOU-1177)
+  function adoptSavedView() {
+    var menu = document.querySelector('details.view-menu[data-view-entity][data-view-saved]');
+    if (!menu || menu.hasAttribute('data-view-adopted')) return;
+    menu.setAttribute('data-view-adopted', '');
+    try { localStorage.setItem(viewKey(menu.getAttribute('data-view-entity')), menu.getAttribute('data-view-saved')); }
+    catch (e) { /* private mode */ }
+  }
+
   function readView(entity) {
-    try { return JSON.parse(localStorage.getItem(viewKey(entity))) || {}; } catch (e) { return {}; }
+    var menu = viewMenu(entity);
+    try { return JSON.parse(localStorage.getItem(viewKey(entity))) || {}; }
+    catch (e) { return JSON.parse((menu && menu.getAttribute('data-view-saved')) || '{}'); }
   }
 
   function writeView(entity, view) {
-    try { localStorage.setItem(viewKey(entity), JSON.stringify(view)); } catch (e) { /* private mode */ }
+    var json = JSON.stringify(view);
+    try { localStorage.setItem(viewKey(entity), json); } catch (e) { /* private mode */ }
+    var menu = viewMenu(entity);
+    var url = menu && menu.getAttribute('data-view-url');
+    if (!url) return;
+    menu.setAttribute('data-view-saved', json); // private mode reads it here
+    var csrf = document.querySelector('meta[name="csrf-token"]');
+    fetch(url, {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded',
+                 'X-CSRF-Token': csrf ? csrf.content : '' },
+      body: 'view=' + encodeURIComponent(json)
+    }).catch(function () { /* kept in this browser still */ });
   }
 
   // Apply the stored view to the page, and the page's controls to match
   function applyView() {
     var menu = document.querySelector('details.view-menu[data-view-entity]');
     if (!menu) return;
+    adoptSavedView();
     var view = readView(menu.getAttribute('data-view-entity'));
     var hidden = view.hidden || [];
     var page = document.querySelector('.entity-list-page');

@@ -1,0 +1,5 @@
+;; users.preferences, for IUserPreferences (BOU-1177). The same idempotent
+;; definition, which adds the column a table lacks.
+{:ns      wagoe.user.shell.user-tables
+ :up-fn   "up"
+ :down-fn "down"}

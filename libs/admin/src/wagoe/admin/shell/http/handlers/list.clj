@@ -3,6 +3,8 @@
 
    Renders the dashboard, the entity list page, and the HTMX table fragment."
   (:require
+   [cheshire.core :as json]
+   [malli.core :as m]
    [wagoe.admin.ports :as ports]
    [wagoe.admin.core.ui :as admin-ui]
    [wagoe.admin.core.ui.filters :as filters]
@@ -59,8 +61,8 @@
   (when-let [trail (and user-service
                         (some #(when (= user-ui/audit-url (:href %)) %) (mapcat :items groups)))]
     (if-let [result (support/isolated db-ctx :activity #(user-ports/list-audit-logs user-service
-                                                                     {:limit 10 :sort-by :created-at
-                                                                      :sort-direction :desc :count? false}))]
+                                                                                    {:limit 10 :sort-by :created-at
+                                                                                     :sort-direction :desc :count? false}))]
       {:href (:href trail) :entries (:audit-logs result)}
       {:href (:href trail) :error? true})))
 
@@ -159,6 +161,44 @@
   (when-let [url (and (permissions/is-admin? user) (:list-url entity-config))]
     (str url (when query-string (str "?" query-string)))))
 
+(def ^:private ListView
+  "A list's density and hidden columns, as admin-ux.js saves them."
+  [:map {:closed true}
+   [:density {:optional true} [:enum "compact" "comfortable"]]
+   [:hidden {:optional true} [:vector {:max 200} [:string {:max 100}]]]])
+
+(defn- view-key [entity-name] (str "admin.view." (name entity-name)))
+
+(defn- saved-view
+  "The user's saved view of the list, nil for none or no store (BOU-1177)."
+  [user-service user entity-name]
+  (when (satisfies? user-ports/IUserPreferences user-service)
+    ;; Only a view of the shape saved: the column is the users table's, which
+    ;; an app's admin may edit by hand
+    (let [v (user-ports/user-preference user-service (:id user) (view-key entity-name))]
+      (when (and (map? v) (m/validate ListView (update-keys v keyword))) v))))
+
+(defn save-view-handler
+  "Keeps the user's density and hidden columns of a list in their
+   preferences, from `view`, JSON as admin-ux.js sends it (BOU-1177)."
+  [_admin-service schema-provider _config user-service]
+  (fn [request]
+    (let [user        (support/require-admin-user! request schema-provider)
+          entity-name (support/get-entity-name request)
+          raw         (or (get-in request [:form-params "view"]) (get-in request [:params :view]))
+          view        (try (json/parse-string raw true) (catch Exception _ nil))]
+      (if-not (ports/validate-entity-exists schema-provider entity-name)
+        {:status 404 :body ""}
+        (do
+          ;; Throws :forbidden, as the list itself does
+          (shell-permissions/assert-can-view-entity!
+           user entity-name (ports/get-entity-config schema-provider entity-name))
+          (cond
+            (not (m/validate ListView view))                            {:status 400 :body ""}
+            (not (satisfies? user-ports/IUserPreferences user-service)) {:status 204 :body ""}
+            :else (do (user-ports/save-user-preference user-service (:id user) (view-key entity-name) view)
+                      {:status 204 :body ""})))))))
+
 (defn entity-list-handler
   "The entity list page: table, search, sorting, paging, filters. Its own
    controls request this URL and push it, so the address bar holds the list's
@@ -166,7 +206,7 @@
    module's list instead, which this redirects an administrator to, the query
    kept (BOU-1003); one reaching the admin through a permission keeps this list,
    as the module's page may admit administrators only."
-  [admin-service schema-provider config]
+  [admin-service schema-provider config & [user-service]]
   (fn [request]
     (let [user (support/require-admin-user! request schema-provider)
           entity-name (support/get-entity-name request)
@@ -192,6 +232,7 @@
                                                               total-count permissions
                                                               (assoc options
                                                                      :display display
+                                                                     :saved-view (saved-view user-service user entity-name)
                                                                      :parent-trail (support/parent-trail
                                                                                     admin-service schema-provider
                                                                                     entity-name entity-config options)))

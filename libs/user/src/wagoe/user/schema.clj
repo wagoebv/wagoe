@@ -97,7 +97,9 @@
        [:role [:enum :admin :user :viewer]]
        [:avatar-url {:optional true :column-type :text} :string]
        [:login-count {:optional true} :int]
-       [:last-login {:optional true} inst?]]
+       [:last-login {:optional true} inst?]
+       ;; IUserPreferences' settings as JSON text; text, as JSONB takes no plain string (BOU-1177)
+       [:preferences {:optional true :column-type :text} [:maybe :string]]]
       (into user-preferences-flat-fields)
       (into user-date-time-preferences-flat-fields)
       (into audit-timestamps-flat-fields)))

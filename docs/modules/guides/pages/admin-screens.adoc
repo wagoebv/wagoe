@@ -112,7 +112,7 @@ in `admin/users.edn` says how the admin should work with that module.
   :table-name     :users
   :soft-delete    true
   :hide-fields    #{:password-hash :mfa-secret :mfa-backup-codes
-                    :mfa-backup-codes-used :deleted-at}
+                    :mfa-backup-codes-used :preferences :deleted-at}
   :readonly-fields #{:id :mfa-enabled :created-at :updated-at
                      :tenant-id :login-count :last-login}
   :writer         :user
