@@ -694,6 +694,72 @@ document.addEventListener('alpine:init', function () {
     return true;
   }
 
+  // The editable cells of a row a user can see: a hidden column is skipped
+  function editableCells(row) {
+    return Array.from(row.querySelectorAll('td.editable'))
+      .filter(function (td) { return td.getClientRects().length > 0; });
+  }
+
+  // i on the cursor row: edit its first editable cell in place, as a
+  // double-click does. Without a cursor yet, i puts it on the first row (BOU-1179).
+  function inlineEditCursorRow() {
+    var row = rowByHref(cursorHref);
+    if (!row) return moveRow(1);
+    var td = editableCells(row)[0];
+    if (!td || !window.htmx) return false;
+    window.htmx.trigger(td, 'dblclick');
+    return true;
+  }
+
+  // In an inline editor: Enter saves from a select or checkbox too, which a
+  // browser does not submit on; Tab saves and edits the row's next editable
+  // cell once this one comes back saved, not while it shows an error.
+  function initInlineKeys() {
+    var next = null; // {href, saved, field}: the row, the cell being saved, the one to edit after
+    var fieldOf = function (td) {
+      return td && Array.from(td.classList).find(function (c) { return c.indexOf('field-') === 0; });
+    };
+    // htmx wires a swapped-in form as it settles; a key pressed sooner would
+    // submit it natively and reload the page, so it is wired here first
+    var submit = function (form) {
+      if (window.htmx) window.htmx.process(form);
+      form.requestSubmit();
+    };
+    document.addEventListener('keydown', function (event) {
+      var form = event.target.closest && event.target.closest('form.inline-edit-form');
+      if (!form || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === 'Enter' && event.target.matches('select, input[type="checkbox"]')) {
+        event.preventDefault();
+        submit(form);
+      } else if (event.key === 'Tab' && !event.shiftKey) {
+        var td = form.closest('td');
+        var row = td && td.closest('tr');
+        var cells = row ? editableCells(row) : [];
+        var after = cells[cells.indexOf(td) + 1];
+        next = after ? { href: row.getAttribute('data-href'), saved: fieldOf(td), field: fieldOf(after) } : null;
+        event.preventDefault();
+        submit(form);
+      }
+    });
+    // A save refreshes the whole table (entityUpdated): the next cell is
+    // edited once that settles, or an editor opened sooner would be swapped away
+    document.addEventListener('htmx:afterSettle', function (event) {
+      if (!next) return;
+      var row = rowByHref(next.href);
+      var saved = row && next.saved && row.querySelector('td.' + CSS.escape(next.saved));
+      // A refused save comes back as the editor with its error: stay there.
+      // Not any form: the editor's own settle may still arrive after the key.
+      if (saved && saved.querySelector('.inline-edit-error')) { next = null; return; }
+      // The table's own refresh, not this cell's save. An outerHTML swap
+      // reports the container it replaced, so it is known by its id.
+      var t = event.target;
+      if (!(row && t && (/^(entity|filter)-table-container$/.test(t.id) || (t !== saved && t.contains(row))))) return;
+      var td = row.querySelector('td.editable.' + CSS.escape(next.field));
+      next = null;
+      if (td && window.htmx) window.htmx.trigger(td, 'dblclick');
+    });
+  }
+
   // f: open the filter drawer
   function openFilters() {
     var button = document.querySelector('[data-filter-open]');
@@ -969,6 +1035,7 @@ document.addEventListener('alpine:init', function () {
 
   function init() {
     initListView();
+    initInlineKeys();
     // Progress bar on HTMX requests
     document.addEventListener('htmx:beforeRequest', function () {
       showProgress();
@@ -1055,6 +1122,7 @@ document.addEventListener('alpine:init', function () {
       turnPage: turnPage,
       openCursorRow: openCursorRow,
       editCursorRow: editCursorRow,
+      inlineEditCursorRow: inlineEditCursorRow,
       openFilters: openFilters,
       toggleCursorRow: toggleCursorRow,
       createSkeletonRows: createSkeletonRows,
