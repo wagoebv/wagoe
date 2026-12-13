@@ -17,7 +17,16 @@
 (defn- wait-editing! [pg field]
   ;; wait-for-js answers a timeout with an anomaly rather than throwing
   (fx/wait-for-js pg (str "!!" (editing field)) {:timeout 10000.0})
-  (is (some? (page/evaluate pg (editing field))) (str "editing " field)))
+  (is (some? (page/evaluate pg (editing field))) (str "editing " field))
+  ;; and focused, so the next key reaches the editor
+  (fx/wait-for-js pg (str "(" (editing field) " || {contains: () => false}).contains(document.activeElement)")
+                  {:timeout 5000.0}))
+
+(defn- idle!
+  "Until no htmx request is in flight: a save refreshes the table, and an
+   editor opened before that lands is swapped away."
+  [pg]
+  (fx/wait-for-js pg "!document.querySelector('.htmx-request')" {:timeout 10000.0}))
 
 (defn- focused-in? [pg field]
   ;; htmx focuses an autofocus input as it settles, after the form is in
@@ -46,12 +55,35 @@
       (page/keyboard-press pg "Enter")
       (fx/wait-for-js pg (str "!" (editing "name")) {:timeout 10000.0})
       (is (= "Renamed User" (page/evaluate pg "document.querySelector('tr.row-cursor td.field-name').textContent.trim()"))))
-    (testing "an error stays in the cell, with what was typed"
-      ;; The save refreshes the table; an editor opened before that lands is swapped away
-      (fx/wait-for-js pg "!document.querySelector('.htmx-request')" {:timeout 10000.0})
+    (testing "Enter saves from a select"
+      (idle! pg)
+      (page/keyboard-press pg "i")
+      (wait-editing! pg "email")
+      (page/keyboard-press pg "Tab")
+      (wait-editing! pg "name")
+      (page/keyboard-press pg "Tab")
+      (wait-editing! pg "role")
+      (is (true? (focused-in? pg "role")))
+      (page/keyboard-press pg "Enter")
+      (fx/wait-for-js pg (str "!" (editing "role")) {:timeout 10000.0})
+      (is (nil? (page/evaluate pg (editing "role")))))
+    (testing "Tab on the last editable cell saves it and opens nothing"
+      (idle! pg)
+      (page/keyboard-press pg "i")
+      (doseq [[from to] [["email" "name"] ["name" "role"] ["role" "active"]]]
+        (wait-editing! pg from)
+        (page/keyboard-press pg "Tab")
+        (wait-editing! pg to))
+      (page/keyboard-press pg "Tab")
+      (idle! pg)
+      (is (= 0 (page/evaluate pg "document.querySelectorAll('tr.row-cursor form.inline-edit-form').length"))))
+    (testing "a refused save stays in the cell with what was typed, Tab moves nowhere"
+      (idle! pg)
       (page/keyboard-press pg "i")
       (wait-editing! pg "email")
       (loc/fill (page/locator pg "tr.row-cursor td.field-email input[name=email]") "not-an-email")
-      (page/keyboard-press pg "Enter")
+      (page/keyboard-press pg "Tab")
       (fx/wait-for-js pg "!!document.querySelector('tr.row-cursor td.field-email .inline-edit-error')" {:timeout 10000.0})
-      (is (= "not-an-email" (page/evaluate pg (str (editing "email") ".querySelector('input[name=email]').value")))))))
+      (idle! pg)
+      (is (= "not-an-email" (page/evaluate pg (str (editing "email") ".querySelector('input[name=email]').value"))))
+      (is (nil? (page/evaluate pg (editing "name"))) "the next cell is not opened"))))
