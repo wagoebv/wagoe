@@ -635,6 +635,11 @@
                                 :join   [[:users :u] [:= :a.id :u.id]]
                                 :where  [:and where [:is :a.deleted_at nil]]})))
 
+(defn- read-json-value
+  "`s` parsed, nil when unreadable."
+  [s]
+  (try (cheshire.core/parse-string s) (catch Exception _ nil)))
+
 (defn- read-preferences
   "The user's IUserPreferences map, string keys; {} for none (BOU-1177)."
   [ctx user-id]
@@ -642,7 +647,7 @@
                                     :where [:= :id (type-conversion/uuid->string user-id)]})
               :preferences
               ;; Text an admin may have edited by hand: unreadable is none
-              (as-> s (try (cheshire.core/parse-string s) (catch Exception _ nil)))
+              read-json-value
               (as-> m (when (map? m) m)))
       {}))
 
@@ -650,11 +655,6 @@
   "`col` equal to tenant `tenant-id`, nil meaning no tenant."
   [col tenant-id]
   (if tenant-id [:= col (type-conversion/uuid->string tenant-id)] [:is col nil]))
-
-(defn- read-json-value
-  "`s` parsed, nil when unreadable."
-  [s]
-  (try (cheshire.core/parse-string s) (catch Exception _ nil)))
 
 (defrecord DatabaseUserRepository [ctx]
   ports/IUserRepository

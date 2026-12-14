@@ -92,7 +92,7 @@
    "audience"      {:scoped-by "segments span every tenant, so only a platform admin reaches them"
                     :tests     {"libs/audience/test/wagoe/audience/shell/http_test.clj"
                                 ["a-tenants-admin-gets-no-audience"]}}
-   "admin"         {:scoped-by "an entity mapping :tenant-id under :scope shows a tenant's caller only their tenant's records; its events carry the tenant"
+   "admin"         {:scoped-by "an entity mapping :tenant-id under :scope shows a tenant's caller only their tenant's records; its events carry the tenant; shared saved filters by the request's tenant"
                     :tests     {"libs/admin/test/wagoe/admin/shell/tenant_scope_test.clj"
                                 ["a-tenants-admin-reaches-only-their-tenants-records"
                                  "a-platform-admin-reaches-every-tenant-or-the-resolved-one"
@@ -104,7 +104,12 @@
                                  "a-key-that-is-not-a-field-is-refused-not-written"]
                                 "libs/admin/test/wagoe/admin/shell/lifecycle_events_test.clj"
                                 ["a-tenants-write-publishes-in-that-tenant"
-                                 "a-platform-admins-write-publishes-in-the-rows-tenant"]}}
+                                 "a-platform-admins-write-publishes-in-the-rows-tenant"]
+                                "libs/admin/test/wagoe/admin/shell/http/list_handler_test.clj"
+                                ["a-filter-shared-by-a-writer-shows-for-everyone-of-the-tenant"
+                                 "only-its-owner-or-an-admin-changes-a-shared-filter"]
+                                "libs/user/test/wagoe/user/shell/preferences_test.clj"
+                                ["a-shared-preference-is-kept-per-tenant-and-key"]}}
    "storage"       {:scoped-by "download, delete and URL check the uploader or tenant in the upload index; a tenant's named path sits under its id; a signed URL dies with its file"
                     :tests     {"libs/storage/test/wagoe/storage/shell/http_handlers_test.clj"
                                 ["a-file-is-reached-only-by-its-owner-its-tenant-or-an-admin"

@@ -396,10 +396,34 @@
         (is (re-find #"name=\"shared\"" body))))
     (testing "another tenant does not see it"
       (is (not (re-find #">Open<" (page reader (random-uuid))))))
-    (testing "the numbers go on after the user's own"
+    (testing "an admin may change it too; another writer may not"
+      (is (re-find #"saved-filters/unshare" (page (assoc admin :tenant-id tenant-a))))
+      (let [other (wagoe.admin.core.permissions/with-access
+                    {:id (random-uuid) :active true :tenant-id tenant-a}
+                    {:mode :enforce :platform-admin? false
+                     :rights [{:permission :admin.users/read} {:permission :admin.users/write}]})
+            body  (page other)]
+        (is (re-find #">Open<" body))
+        (is (not (re-find #"saved-filters/unshare|name=\"shared-id\"" body)))))
+    (testing "the numbers go on after the user's own, up to nine"
       (reset! store {[(:id reader) "admin.filters.users"] [{"name" "Mine" "query" "m=1"}]})
       (is (re-find #"data-saved-filter=\"2\" href=\"/web/admin/users\?q=1\"" (page reader)))
+      (reset! store {[(:id reader) "admin.filters.users"] (vec (for [i (range 9)] {"name" (str "m" i) "query" (str "m=" i)}))})
+      (let [body (page reader)]
+        (is (re-find #"href=\"/web/admin/users\?q=1\"[^>]*>Open<" body))
+        (is (not (re-find #"data-saved-filter=\"\d+\" href=\"/web/admin/users\?q=1\"" body)) "the tenth has no digit"))
       (reset! store {}))
+    (testing "shared in the request's tenant, where it differs from the user's"
+      (let [t-b (random-uuid)]
+        (is (= 303 (try (:status ((list/save-filter-handler service schema {} us)
+                                  (assoc (request "/web/admin/users/saved-filters" {})
+                                         :user writer :tenant {:id t-b} :request-method :post
+                                         :form-params {"name" "B" "query" "" "shared" "true"})))
+                        (catch clojure.lang.ExceptionInfo e (:type (ex-data e))))))
+        (is (= t-b (:tenant (last @shared))))
+        (is (re-find #">B<" (page reader t-b)))
+        (is (not (re-find #">B<" (page reader))))
+        (swap! shared pop)))
     (testing "a reader may not share"
       (is (= :forbidden (shared-post list/save-filter-handler us reader {"name" "R" "query" "" "shared" "true"})))
       (is (= 1 (count @shared))))))
@@ -415,10 +439,22 @@
         id     #(str (:id (first @shared)))]
     (share! "q=1")
     (testing "another writer may not replace, unshare or delete it"
-      (is (= :forbidden (shared-post list/save-filter-handler us other {"name" "Open" "query" "q=2" "shared" "true"})))
+      (is (= 400 (shared-post list/save-filter-handler us other {"name" "Open" "query" "q=2" "shared" "true"})) "its name is taken")
       (is (= :forbidden (shared-post list/unshare-filter-handler us other {"shared-id" (id)})))
       (is (= :forbidden (shared-post list/delete-filter-handler us other {"shared-id" (id)})))
       (is (= "q=1" (get-in (first @shared) [:value "query"]))))
+    (testing "an admin elsewhere, not here, may not change it"
+      (let [elsewhere (wagoe.admin.core.permissions/here (assoc admin :tenant-id (random-uuid)) false)
+            as-here   (fn [handler params]
+                        (try (:status ((handler service schema {} us)
+                                       (assoc (request "/web/admin/users/saved-filters" {})
+                                              :user elsewhere :tenant {:id tenant-a}
+                                              :request-method :post :form-params params)))
+                             (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))]
+        (is (= :forbidden (as-here list/unshare-filter-handler {"shared-id" (id)})))
+        (is (= :forbidden (as-here list/delete-filter-handler {"shared-id" (id)})))
+        (is (contains? #{400 :forbidden} (as-here list/save-filter-handler {"name" "Open" "query" "x=1" "shared" "true"})))
+        (is (= "q=1" (get-in (first @shared) [:value "query"])))))
     (testing "its owner replaces it by saving under its name"
       (share! "q=3")
       (is (= 1 (count @shared)))
@@ -428,6 +464,29 @@
         (is (= 303 (shared-post list/unshare-filter-handler us admin-of-a {"shared-id" (id)})))
         (is (= [] @shared))
         (is (= [{:name "Open" :query "q=3"}] (get @store [(:id writer) "admin.filters.users"])))))
+    (testing "unshared into the owner's own: one of its name is replaced, past twenty the oldest goes"
+      (reset! store {[(:id writer) "admin.filters.users"]
+                     (vec (cons {"name" "Open" "query" "old"} (for [i (range 19)] {"name" (str "o" i) "query" ""})))})
+      (share! "q=9")
+      (shared-post list/unshare-filter-handler us writer {"shared-id" (id)})
+      (let [own (get @store [(:id writer) "admin.filters.users"])]
+        (is (= 20 (count own)))
+        (is (= {:name "Open" :query "q=9"} (last own)))
+        (is (= 1 (count (filter #(= "Open" (:name %)) own)))))
+      (swap! store update [(:id writer) "admin.filters.users"] #(vec (concat % (for [i (range 5)] {:name (str "x" i) :query ""}))))
+      (share! "q=10")
+      (shared-post list/unshare-filter-handler us writer {"shared-id" (id)})
+      (is (= 20 (count (get @store [(:id writer) "admin.filters.users"]))))
+      (reset! store {}))
+    (testing "no store for the owner's own: unshare refused, the shared one kept"
+      (share! "q=11")
+      (let [only-shared (reify wagoe.user.ports/ISharedPreferences
+                          (shared-preferences [_ t k] (wagoe.user.ports/shared-preferences us t k))
+                          (share-preference [_ t k o v] (wagoe.user.ports/share-preference us t k o v))
+                          (update-shared-preference [_ t k i v] (wagoe.user.ports/update-shared-preference us t k i v)))]
+        (is (= 400 (shared-post list/unshare-filter-handler only-shared writer {"shared-id" (id)})))
+        (is (= 1 (count @shared)))
+        (swap! shared pop)))
     (testing "its owner deletes it"
       (share! "q=4")
       (is (= 303 (shared-post list/delete-filter-handler us writer {"shared-id" (id)})))
@@ -444,8 +503,8 @@
       (doseq [i (range 19)]
         (shared-post list/save-filter-handler us writer {"name" (str "f" i) "query" "" "shared" "true"}))
       (is (= 20 (count @shared)))
-      (is (= 400 (shared-post list/save-filter-handler us writer {"name" "One more" "query" "" "shared" "true"}))))
+      (is (= 400 (shared-post list/save-filter-handler us writer {"name" "One more" "query" "" "shared" "true"})))
+      (is (= 20 (count @shared))))
     (testing "no shared store: refused"
-      (is (= 400 (shared-post list/save-filter-handler us writer {"name" "x" "query" "" "shared" "true"})) "full")
       (is (= 400 (shared-post list/save-filter-handler (prefs-service store) writer
                               {"name" "x" "query" "" "shared" "true"}))))))

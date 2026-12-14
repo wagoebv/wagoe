@@ -68,7 +68,7 @@
         (testing "the user's other fields are not touched"
           (is (= "P" (:name (ports/find-user-by-id users a)))))))))
 
-(deftest ^:integration a-shared-preference-is-kept-per-tenant-and-key
+(deftest ^:integration ^:security a-shared-preference-is-kept-per-tenant-and-key
   ;; BOU-1184
   (test-db/with-db "user_shared_prefs"
     (fn [ctx]

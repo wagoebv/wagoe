@@ -414,12 +414,9 @@
               (icons/icon icon {:size 12})]))
 
 (defn- saved-filter-tabs
-  "The user's saved filters of the list as tabs, each with its delete, then
-   the ones shared in their tenant, and a form saving the current query under
-   a name (BOU-1178), shared when `can-share?` and asked (BOU-1184). A shared
-   one's owner or an admin (`:can-manage`) may unshare or delete it. The
-   query is the one rendered; admin-ux.js sends the address bar's, which the
-   list's own controls keep current, and moves the active tab along."
+  "The user's saved filters as tabs, then the tenant's shared ones, and a form
+   saving the current query under a name (BOU-1178, BOU-1184). admin-ux.js
+   sends the address bar's query and moves the active tab along."
   [entity-name saved shared can-share? query-string]
   (let [url    (base/list-path entity-name)
         query  (or query-string "")
