@@ -231,7 +231,7 @@
       (page/evaluate pg "window.AdminUX.showConfirmModal({onConfirm: () => { window.confirmed = 1; }})")
       (loc/click (page/locator pg "dialog[open] button[value='confirm']"))
       (is (not (map? (fx/wait-for-js pg "window.confirmed === 1 && !document.querySelector('dialog.modal:not([id])')"
-                                             {:timeout 5000.0})))
+                                     {:timeout 5000.0})))
           "confirmed and removed"))
     (testing "hx-confirm on a delete asks in the dialog, with its data-confirm labels"
       (page/evaluate pg (str "(() => { const b = document.createElement('button');"
@@ -251,8 +251,12 @@
       (admin/login-as-admin! pg fx/*seed*)
       (page/navigate pg (admin/admin-url (str "/users/" (-> fx/*seed* :user :id))))
       (page/wait-for-load-state pg)
-      ;; Preferences is optional, so folded away
+      ;; Preferences is optional, so folded away, on one line with the next empty groups
+      (is (= 1 (loc/count-elements (page/locator pg ".folded-groups > details[data-group-id='preferences']"))))
       (loc/click (page/locator pg "details[data-group-id='preferences'] > summary"))
+      (is (page/evaluate pg "(() => { const d = document.querySelector(\"details[data-group-id='preferences']\");
+                               return d.open && d.offsetWidth === d.parentElement.clientWidth; })()")
+          "opened, it takes the whole row")
       (let [input (page/locator pg "input[role='combobox']#timezone")]
         (loc/fill input "amsterdam")
         (page/wait-for-selector pg "#timezone-listbox li[data-value='Europe/Amsterdam']" {:timeout 10000.0})

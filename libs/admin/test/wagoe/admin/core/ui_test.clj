@@ -1703,6 +1703,35 @@
         (is (true? (open-of filled-f "access")))
         (is (= [[:admin/form-section-optional-short]] (says filled-f "access")))))))
 
+(deftest ^:unit entity-form-adjacent-folded-groups-share-a-line-test
+  (let [runs (fn [form]
+               (->> (tree-seq coll? seq form)
+                    (filter #(and (vector? %) (= :div.folded-groups (first %))))
+                    (map #(->> (tree-seq coll? seq %)
+                               (filter (fn [x] (and (vector? x) (= :details (first x)))))
+                               (map (fn [x] (get-in x [1 :data-group-id])))))))]
+    (testing "Empty optional groups next to each other are one line"
+      (is (= [["access" "other"]]
+             (runs (ui/entity-form :users sample-grouped-entity-config nil nil sample-permissions)))))
+    (testing "One holding a value or an error opens by itself, out of the line"
+      (is (empty? (runs (ui/entity-form :users sample-grouped-entity-config {:id 1 :role "admin"} nil sample-permissions))))
+      (is (empty? (runs (ui/entity-form :users sample-grouped-entity-config nil {:bio ["too long"]} sample-permissions)))))
+    (testing "A required or open group splits the runs; every group stays, in order"
+      (let [opt  (fn [id] {:id id :label (name id) :fields [id]})
+            cfg  (-> sample-grouped-entity-config
+                     (assoc :editable-fields [:email :name :a :b :c :d :e]
+                            :field-groups [(opt :a) {:id :identity :label "Identity" :fields [:email :name]}
+                                           (opt :b) (opt :c) (opt :d) (opt :e)])
+                     (update :fields merge (zipmap [:a :b :c :d :e] (repeat {:type :string :label "x"}))))
+            form (ui/entity-form :users cfg {:id 1 :c "set"} nil sample-permissions)
+            ids  (->> (tree-seq coll? seq form)
+                      (keep #(when (and (vector? %) (map? (second %))) (get-in % [1 :data-group-id]))))]
+        (is (= [["d" "e"]] (runs form)) "a and b are lone: identity and the open c split them off")
+        (is (= ["a" "identity" "b" "c" "d" "e"] ids))))
+    (testing "A lone folded group is not wrapped"
+      (is (empty? (runs (ui/entity-form :users (assoc sample-grouped-entity-config :editable-fields [:email :name :role :active])
+                                        nil nil sample-permissions)))))))
+
 (deftest ^:unit entity-form-flat-rendering-test
   (testing "Entity form renders flat fields when no :field-groups configured"
     (let [form (ui/entity-form :users sample-entity-config nil nil sample-permissions)
@@ -2098,8 +2127,8 @@
                                 :ids      {:type :json :records [{:name :value}]}
                                 :settings {:type :json}}}
         inline?  (fn [f] (some? (get-in (list/entity-cell :accounts {:id 1} cfg {:can-edit true} nil
-                                                           (first (cells/columns cfg [f])) nil)
-                                         [1 :hx-get])))]
+                                                          (first (cells/columns cfg [f])) nil)
+                                        [1 :hx-get])))]
     (is (not (inline? :address)))
     (is (not (inline? :ids)))
     (is (inline? :settings))))
