@@ -185,6 +185,11 @@ Delete is permanent unless the entity config sets `:soft-delete true`; then it
 sets `deleted_at`. A `deleted_at` column alone does not switch it on. See the
 library README.
 
+A soft-deleted record's page opens read-only with a banner; Restore
+(`POST /:entity/:id/restore`, the delete right) clears `deleted_at` through
+`ISoftDeleted/restore-entity`. Children deleted with it stay deleted, and
+`active` stays false.
+
 ### Hidden Fields
 
 Fields are automatically hidden based on naming patterns:

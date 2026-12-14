@@ -1329,7 +1329,62 @@
   (and (= :enum type) (seq options) (some? v) (not= "" v)
        (not-any? #(= (ui-base/value-name v) (ui-base/value-name (first %))) options)))
 
+(defn- fetch-record
+  "The record `id` of `entity-name`, live, or with `deleted?` soft-deleted;
+   nil when there is no such row, and for `deleted?` when the entity does
+   not soft-delete."
+  [db-ctx schema-provider entity-name id deleted?]
+  (persist-interceptors/execute-persistence-operation
+   (if deleted? :admin-get-deleted-entity :admin-get-entity)
+   {:entity (name entity-name) :id id}
+   (fn [{:keys [_params]}]
+     (let [entity-config (ports/get-entity-config schema-provider entity-name)
+           primary-key (:primary-key entity-config :id)
+           soft-delete? (:soft-delete entity-config false)
+           ;; Convert UUID to string for PostgreSQL compatibility
+           id-str (type-conversion/uuid->string id)
+           {:keys [from-clause select-clause join-clause field-aliases]} (resolve-query-config entity-config)
+           id-field          (get field-aliases :id primary-key)
+           soft-delete-field (get field-aliases :deleted-at :deleted_at)
+           query (cond-> {:select select-clause
+                          :from from-clause
+                          :where (cond
+                                   deleted?     [:and [:= id-field id-str] [:not= soft-delete-field nil]]
+                                   soft-delete? [:and [:= id-field id-str] [:= soft-delete-field nil]]
+                                   :else        [:= id-field id-str])}
+                   join-clause (assoc :join join-clause))]
+       (when (or soft-delete? (not deleted?))
+         ;; Keys arrive kebab-case from the execution layer builder-fn
+         (typed-record entity-config (db/execute-one! db-ctx query)))))
+   db-ctx))
+
+(defn- restore-row!
+  "Clears `deleted_at` of the soft-deleted row `id`, on both tables of a
+   split-table entity. True when the row was deleted."
+  [db-ctx schema-provider entity-name id]
+  (let [entity-config (ports/get-entity-config schema-provider entity-name)
+        primary-key   (:primary-key entity-config :id)
+        id-str        (type-conversion/uuid->string id)
+        {:keys [soft-delete-table]} (resolve-query-config entity-config)
+        secondary     (get-in entity-config [:split-table-update :secondary-table])
+        clear!        (fn [tx table]
+                        (db/execute-update! tx {:update table
+                                                :set    {:deleted_at nil}
+                                                :where  [:and [:= primary-key id-str] [:not= :deleted_at nil]]}))]
+    (and (:soft-delete entity-config false)
+         (db/with-transaction* db-ctx
+           (fn [tx]
+             (when secondary (clear! tx secondary))
+             (pos? (clear! tx soft-delete-table)))))))
+
 (defrecord AdminService [db-ctx schema-provider logger error-reporter config workflows writers]
+  ports/ISoftDeleted
+  (get-deleted-entity [_ entity-name id]
+    (fetch-record db-ctx schema-provider entity-name id true))
+  (restore-entity [_ entity-name id]
+    (when (restore-row! db-ctx schema-provider entity-name id)
+      (fetch-record db-ctx schema-provider entity-name id false)))
+
   ports/IListOverview
   (list-overview [_ entity-name options records]
     (list-overview* db-ctx schema-provider entity-name options records))
@@ -1418,28 +1473,7 @@
      db-ctx))
 
   (get-entity [_ entity-name id]
-    (persist-interceptors/execute-persistence-operation
-     :admin-get-entity
-     {:entity (name entity-name) :id id}
-     (fn [{:keys [_params]}]
-       (let [entity-config (ports/get-entity-config schema-provider entity-name)
-             primary-key (:primary-key entity-config :id)
-             soft-delete? (:soft-delete entity-config false)
-             ;; Convert UUID to string for PostgreSQL compatibility
-             id-str (type-conversion/uuid->string id)
-             {:keys [from-clause select-clause join-clause field-aliases]} (resolve-query-config entity-config)
-             id-field          (get field-aliases :id primary-key)
-             soft-delete-field (get field-aliases :deleted-at :deleted_at)
-             query (cond-> {:select select-clause
-                            :from from-clause
-                            :where (if soft-delete?
-                                     [:and [:= id-field id-str] [:= soft-delete-field nil]]
-                                     [:= id-field id-str])}
-                     join-clause (assoc :join join-clause))
-             db-result (db/execute-one! db-ctx query)]
-          ; Keys arrive kebab-case from the execution layer builder-fn
-         (typed-record entity-config db-result)))
-     db-ctx))
+    (fetch-record db-ctx schema-provider entity-name id false))
 
   (create-entity [this entity-name data]
     ;; Fail-fast: split-table entities cannot be created via the generic admin
@@ -1872,6 +1906,19 @@
   ;; without one runs exactly the code it did before. Each write publishes
   ;; after it returns, which is after it committed. Reads for :prior happen
   ;; only here, for the same reason.
+  ports/ISoftDeleted
+  (get-deleted-entity [_ entity-name id]
+    (when (satisfies? ports/ISoftDeleted inner) (ports/get-deleted-entity inner entity-name id)))
+  (restore-entity [_ entity-name id]
+    (when (satisfies? ports/ISoftDeleted inner)
+      (let [prior  (ports/get-deleted-entity inner entity-name id)
+            record (ports/restore-entity inner entity-name id)]
+        ;; A restore is an update of deleted-at
+        (when record
+          (publish-lifecycle! publisher schema-provider :admin/entity-updated
+                              entity-name id record prior))
+        record)))
+
   ports/IListOverview
   (list-overview [_ entity-name options records]
     (when (satisfies? ports/IListOverview inner)

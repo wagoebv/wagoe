@@ -151,6 +151,12 @@
        :post {:handler (h delete/bulk-delete-handler)
               :summary "Bulk delete entities"}}]
 
+     ;; Before the inline routes: the literal wins over :field
+     ["/:entity/:id/restore"
+      {:middleware [auth-middleware]
+       :post {:handler (h delete/restore-entity-handler)
+              :summary "Restore a soft-deleted record"}}]
+
       ;; Inline editing routes (Week 2)
      ["/:entity/:id/:field/edit"
       {:middleware [auth-middleware]

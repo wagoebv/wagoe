@@ -50,6 +50,7 @@
    :entity-discovery {:mode :allowlist
                       :allowlist #{:test-users}}
    :entities {:test-users {:label "Test Users"
+                           :soft-delete true
                            :list-fields [:email :name :active]
                            :search-fields [:email :name]
                            :hide-fields #{:password-hash}
@@ -745,6 +746,30 @@
               response (*handler* request)]
           ;; Should return error or indicate no rows affected
           (is (some? response)))))))
+
+(deftest ^:contract a-soft-deleted-record-opens-with-a-banner-and-restores
+  ;; BOU-1187: it was a 404, and nothing undid the delete
+  (let [user-id (:id (create-test-user! "restore@example.com" "Restore User" true))
+        path    {:path {:entity "test-users" :id (str user-id)}}
+        page    #(*handler* (make-request :get (str "/web/admin/test-users/" user-id) % path))
+        restore #(*handler* (make-request :post (str "/web/admin/test-users/" user-id "/restore") % path))]
+    (*handler* (make-request :delete (str "/web/admin/test-users/" user-id) admin-user path))
+    (testing "the deleted record opens read-only, with when and a restore"
+      (let [{:keys [status body]} (page admin-user)]
+        (is (= 200 status))
+        (is (str/includes? body "deleted-banner"))
+        (is (str/includes? body (str "hx-post=\"/web/admin/test-users/" user-id "/restore\"")))
+        (is (not (str/includes? body "save-bar")) "nothing to save")))
+    (testing "one without the delete right cannot restore"
+      (is (= 403 (:status (restore regular-user)))))
+    (testing "restored: back to the record, live, no banner"
+      (let [resp (restore admin-user)]
+        (is (= 200 (:status resp)))
+        (is (= (str "/web/admin/test-users/" user-id) (get-in resp [:headers "HX-Redirect"])))
+        (is (str/includes? (get-in resp [:headers "X-Toast"]) "success")))
+      (is (not (str/includes? (:body (page admin-user)) "deleted-banner"))))
+    (testing "a live record cannot be restored"
+      (is (= 404 (:status (restore admin-user)))))))
 
 ;; =============================================================================
 ;; Bulk Delete Endpoint Tests

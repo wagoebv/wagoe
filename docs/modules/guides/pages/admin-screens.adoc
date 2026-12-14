@@ -71,7 +71,7 @@ the rest of the screen; a plain string works too.
 
 `:icon`:: The sidebar icon.
 
-`:soft-delete`:: A delete sets `deleted_at` and keeps the row.
+`:soft-delete`:: A delete sets `deleted_at` and keeps the row. The record's page still opens, read-only, with a banner and a Restore button for a user who may delete it.
 
 `:list-fields`, `:search-fields`:: The list's columns, and what the search box
 searches.

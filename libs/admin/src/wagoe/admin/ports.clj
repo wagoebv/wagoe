@@ -552,3 +552,21 @@
      `{:per-owner n}` keeps the first n items of each; :total still counts
      them all. `{:scopes scopes}` keeps only linked records inside them. A
      record without links is left out."))
+
+;; =============================================================================
+;; Soft-deleted records (BOU-1187)
+;; =============================================================================
+
+(defprotocol ISoftDeleted
+  "The records an entity with `:soft-delete true` has deleted, and their
+   restore. An entity without soft delete has none."
+
+  (get-deleted-entity [this entity-name id]
+    "The record `id` when it is soft-deleted, as `get-entity` returns a live
+     one, with its `:deleted-at`; nil when it is live, missing, or the entity
+     does not soft-delete.")
+
+  (restore-entity [this entity-name id]
+    "Clears the soft-deleted record's `:deleted-at`; its children deleted
+     with it stay deleted, and `:active` stays as the delete left it. The
+     restored record, or nil when `id` was not a soft-deleted record."))

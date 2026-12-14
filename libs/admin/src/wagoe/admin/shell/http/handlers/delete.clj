@@ -122,3 +122,25 @@
       (if refusal
         (refused request refusal)
         (bulk-delete-response request admin-service entity-name entity-config config user result)))))
+
+(defn restore-entity-handler
+  "Restores a soft-deleted record and opens it again (BOU-1187). Needs the
+   delete right; a record that is not soft-deleted, or outside the user's
+   write scopes, is not found."
+  [admin-service schema-provider _config]
+  (fn [request]
+    (let [user        (support/require-admin-user! request schema-provider)
+          entity-name (support/get-entity-name request)
+          id          (support/get-entity-id request)]
+      (when-not (ports/validate-entity-exists schema-provider entity-name)
+        (throw (ex-info "Unknown entity" {:type :not-found :entity-name entity-name})))
+      (let [entity-config (ports/get-entity-config schema-provider entity-name)]
+        (shell-permissions/assert-can-delete-entity! user entity-name entity-config)
+        (when-not (and (satisfies? ports/ISoftDeleted admin-service)
+                       (ports/restore-entity admin-service entity-name id))
+          (throw (ex-info "Entity not found" {:type :not-found :entity-name entity-name :id id})))
+        (toast/redirect-with-toast
+         (str "/web/admin/" (name entity-name) "/" id)
+         :success
+         (support/translate request :admin/toast-restored
+                            {:label (introspection/singular-label entity-config entity-name)}))))))

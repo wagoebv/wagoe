@@ -45,7 +45,11 @@
           _ (shell-permissions/assert-can-view-entity! user entity-name entity-config)
 
           ; Get entity record
-          record (ports/get-entity admin-service entity-name id)
+          live    (ports/get-entity admin-service entity-name id)
+          ;; A soft-deleted one opens read-only, with a banner to restore it (BOU-1187)
+          deleted (when (and (nil? live) (satisfies? ports/ISoftDeleted admin-service))
+                    (ports/get-deleted-entity admin-service entity-name id))
+          record  (or live deleted)
 
           ; Verify record exists
           _ (when-not record
@@ -61,9 +65,14 @@
                                    (permissions/scopes user entity-name :write entity-config)
                                    entity-config record)))
                         (assoc :can-edit false))
-          ctx         (support/build-entity-detail-opts admin-service schema-provider config entity-name entity-config record request)]
+          permissions (cond-> permissions
+                        deleted (assoc :can-edit false :can-delete false :can-create false
+                                       ;; Restore writes: delete right and write in its scope
+                                       :can-restore (and (:can-delete permissions) (:can-edit permissions))))
+          ctx         (cond-> (support/build-entity-detail-opts admin-service schema-provider config entity-name entity-config record request)
+                        deleted (assoc-in [:page-opts :deleted] {:deleted-at (:deleted-at deleted)}))]
 
-      (if (peek-request? request)
+      (if (and (peek-request? request) (not deleted))
         (support/html-response request
                                (admin-ui/record-drawer entity-name entity-config record
                                                        {:display         (drawer-display admin-service config request
