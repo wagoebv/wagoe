@@ -10,6 +10,7 @@
             [wagoe.admin.core.ui.cells :as cells]
             [wagoe.admin.core.ui.drawer :as drawer]
             [wagoe.admin.core.ui.filters :as filters]
+            [wagoe.shared.ui.core.form :as form]
             [wagoe.shared.ui.core.icons :as icons]
             [wagoe.shared.ui.core.table :as table-ui]
             [wagoe.shared.ui.core.alpine :as alpine]
@@ -403,13 +404,46 @@
         [:input {:type "checkbox" :value (name field) :data-view "column" :checked true}]
         " " label])]]])
 
+(defn- saved-filter-tabs
+  "The user's saved filters of the list as tabs, each with its delete, and a
+   form saving the current query under a name (BOU-1178). The query is the
+   one rendered; admin-ux.js sends the address bar's, which the list's own
+   controls keep current, and moves the active tab along."
+  [entity-name saved query-string]
+  (let [url    (base/list-path entity-name)
+        query  (or query-string "")
+        tab    (fn [href q label & [n]]
+                 [:a (cond-> {:class "saved-filter" :href href :data-query q}
+                       (= q query) (assoc :aria-current "true")
+                       n           (assoc :data-saved-filter n))
+                  label])]
+    [:nav.saved-filters {:aria-label [:t :admin/saved-filters]}
+     (tab url "" [:t :admin/saved-filters-all])
+     (map-indexed
+      (fn [i {:keys [name query]}]
+        [:span.saved-filter-tab
+         (tab (str url "?" query) query name (when (< i 9) (inc i)))
+         (form/form {:method "post" :action (str url "/saved-filters/delete") :class "saved-filter-delete"}
+                    [:input {:type "hidden" :name "name" :value name}]
+                    [:input {:type "hidden" :name "query" :value query-string :data-list-query true}]
+                    [:button.icon-button.ghost {:type "submit"
+                                                :aria-label [:t :admin/saved-filter-delete {:name name}]}
+                     (icons/icon :x {:size 12})])])
+      saved)
+     (form/form {:method "post" :action (str url "/saved-filters") :class "saved-filter-save"}
+                [:input {:type "hidden" :name "query" :value query-string :data-list-query true}]
+                [:input {:type "text" :name "name" :required true :maxlength 60
+                         :placeholder [:t :admin/saved-filter-name]
+                         :aria-label [:t :admin/saved-filter-name]}]
+                [:button.button.ghost {:type "submit"} [:t :admin/saved-filter-save]])]))
+
 (defn- keyboard-hints
   "The list's keys (keyboard.js), shown once below the table."
   []
   [:p {:class "kbd-hints" :aria-hidden "true"}
    (for [[ks label] [[["/"] :admin/kbd-search] [["j" "k"] :admin/kbd-move] [["PgUp" "PgDn"] :admin/kbd-page] ; i18n-ignore: key caps
                      [["x"] :admin/kbd-select] [["f"] :admin/kbd-filter] [["v"] :admin/kbd-view] [["↵"] :admin/kbd-open] [["e"] :admin/kbd-edit] [["i"] :admin/kbd-inline]
-                     [["q"] :admin/kbd-close]]]
+                     [["1–9"] :admin/kbd-saved-filter] [["q"] :admin/kbd-close]]]
      [:span (for [k ks] [:kbd k]) " " [:t label]])])
 
 (defn- bulk-bar
@@ -451,10 +485,10 @@
    Returns:
      Hiccup page structure"
   [entity-name records entity-config table-query total-count permissions & [opts]]
-  (let [{:keys [search filters flash display parent-trail saved-view]} opts
+  (let [{:keys [search filters flash display parent-trail saved-view saved-filters query-string]} opts
         search-fields (:search-fields entity-config)
         has-search? (seq search-fields)
-        search-value (:search search)]
+        search-value search]
     ;; Alpine.js bulk selection scope - wraps toolbar and table
     ;; selectedIds array is shared between delete button and checkboxes
     [:div.entity-list-page (merge (alpine/bulk-selection-attrs)
@@ -513,6 +547,8 @@
            [:t :admin/button-new {:entity (introspection/singular-label entity-config entity-name)}]])]]]
 
      (bulk-bar entity-name)
+
+     (saved-filter-tabs entity-name saved-filters query-string)
 
        ;; Filter builder + Table wrapper (THIS is the HTMX target for filter updates)
      (filter-table-container entity-name records entity-config table-query total-count

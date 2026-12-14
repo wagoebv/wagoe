@@ -1032,9 +1032,30 @@ document.addEventListener('alpine:init', function () {
   // Initialization
   // =========================================================================
 
+  /**
+   * Saved filters (BOU-1178): their forms send the address bar's query, which
+   * the list's own controls keep current, and the tab it matches is marked.
+   */
+  function initSavedFilters() {
+    var mark = function () {
+      var query = window.location.search.slice(1);
+      document.querySelectorAll('.saved-filters a.saved-filter').forEach(function (a) {
+        if (a.getAttribute('data-query') === query) a.setAttribute('aria-current', 'true');
+        else a.removeAttribute('aria-current');
+      });
+    };
+    document.addEventListener('submit', function (event) {
+      var input = event.target.querySelector && event.target.querySelector('input[data-list-query]');
+      if (input) input.value = window.location.search.slice(1);
+    });
+    document.addEventListener('htmx:pushedIntoHistory', mark);
+    document.addEventListener('htmx:replacedInHistory', mark);
+  }
+
   function init() {
     initListView();
     initInlineKeys();
+    initSavedFilters();
     // Progress bar on HTMX requests
     document.addEventListener('htmx:beforeRequest', function () {
       showProgress();

@@ -175,6 +175,11 @@ What exists, for work on the list screen:
   user's preferences (`IUserPreferences`, key `admin.view.<entity>`) and
   localStorage; the page renders the saved one as `data-view-saved`, which
   wins over the browser's.
+- **Saved filters** (`saved-filter-tabs`, keys `1`–`9`): tabs above the
+  table, each the list's query string under a name, per user
+  (`IUserPreferences`, key `admin.filters.<entity>`, at most 20). The forms
+  post to `/:entity/saved-filters` and `/:entity/saved-filters/delete` with the address
+  bar's query (`admin-ux.js` `initSavedFilters`) and land back on the list.
 - **Inline cell edit**: double-click a cell (`entity-cell`), or `i` on the
   j/k row for its first editable cell; Tab saves and edits the next once the
   table refresh settles (`admin-ux.js` `initInlineKeys`) →
