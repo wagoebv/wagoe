@@ -420,14 +420,14 @@
     [:nav.saved-filters {:aria-label [:t :admin/saved-filters]}
      (tab url "" [:t :admin/saved-filters-all])
      (map-indexed
-      (fn [i {:keys [name query]}]
+      (fn [i {saved-name :name saved-query :query}]
         [:span.saved-filter-tab
-         (tab (str url "?" query) query name (when (< i 9) (inc i)))
+         (tab (str url "?" saved-query) saved-query saved-name (when (< i 9) (inc i)))
          (form/form {:method "post" :action (str url "/saved-filters/delete") :class "saved-filter-delete"}
-                    [:input {:type "hidden" :name "name" :value name}]
+                    [:input {:type "hidden" :name "name" :value saved-name}]
                     [:input {:type "hidden" :name "query" :value query-string :data-list-query true}]
                     [:button.icon-button.ghost {:type "submit"
-                                                :aria-label [:t :admin/saved-filter-delete {:name name}]}
+                                                :aria-label [:t :admin/saved-filter-delete {:name saved-name}]}
                      (icons/icon :x {:size 12})])])
       saved)
      (form/form {:method "post" :action (str url "/saved-filters") :class "saved-filter-save"}

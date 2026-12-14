@@ -8,6 +8,7 @@
    [malli.core :as m]
    [wagoe.admin.ports :as ports]
    [wagoe.admin.core.ui :as admin-ui]
+   [wagoe.admin.core.ui.base :as base]
    [wagoe.admin.core.ui.filters :as filters]
    [wagoe.admin.core.permissions :as permissions]
    [wagoe.admin.shell.permissions :as shell-permissions]
@@ -233,28 +234,33 @@
        (str/join "&")))
 
 (defn- change-saved-filters-handler
-  "A POST changing the user's saved filters of a list to `(f filters
-   form-params)`, then back to the list at the form's `query`. 404 for an
-   unknown entity, :forbidden for one the user may not view, 400 when `f`
-   says :invalid."
+  "A POST changing the user's saved filters of a list to `(f filters name
+   query)`, from the form's `name` and `query` (page dropped), then back to
+   the list at that query. 404 for an unknown entity, :forbidden for one the
+   user may not view, 400 for a malformed query or when `f` says :invalid."
   [schema-provider user-service f]
   (fn [request]
     (let [user        (support/require-admin-user! request schema-provider)
-          entity-name (support/get-entity-name request)]
+          entity-name (support/get-entity-name request)
+          filter-name (get-in request [:form-params "name"])
+          query       (without-page (get-in request [:form-params "query"]))]
       (if-not (ports/validate-entity-exists schema-provider entity-name)
         {:status 404 :body ""}
         (do
           (shell-permissions/assert-can-view-entity!
            user entity-name (ports/get-entity-config schema-provider entity-name))
-          (let [changed (f (saved-filters user-service user entity-name) (:form-params request))
-                query   (without-page (get-in request [:form-params "query"]))]
-            (if (or (= :invalid changed) (not (m/validate ListQuery query)))
+          ;; ponytail: read-modify-write outside the row lock; two saves by one
+          ;; user at the same moment can drop one. A port that updates in place
+          ;; if that ever matters (IUserPreferences is stable: a new protocol).
+          (let [changed (when (m/validate ListQuery query)
+                          (f (saved-filters user-service user entity-name) (or filter-name "") query))]
+            (if (or (nil? changed) (= :invalid changed))
               {:status 400 :body ""}
               (do (when (satisfies? user-ports/IUserPreferences user-service)
                     (user-ports/save-user-preference user-service (:id user) (filters-key entity-name)
                                                      (not-empty changed)))
                   (ring-response/redirect
-                   (str "/web/admin/" (name entity-name) (when (seq query) (str "?" query)))
+                   (str (base/list-path entity-name) (when (seq query) (str "?" query)))
                    :see-other)))))))))
 
 (defn save-filter-handler
@@ -263,10 +269,10 @@
   [_admin-service schema-provider _config user-service]
   (change-saved-filters-handler
    schema-provider user-service
-   (fn [filters {:strs [name query]}]
-     (let [new {:name (str/trim (or name "")) :query (without-page query)}]
-       (if (m/validate SavedFilter new)
-         (->> (conj (filterv #(not= (:name new) (:name %)) filters) new)
+   (fn [filters filter-name query]
+     (let [entry {:name (str/trim filter-name) :query query}]
+       (if (m/validate SavedFilter entry)
+         (->> (conj (filterv #(not= (:name entry) (:name %)) filters) entry)
               (take-last max-saved-filters)
               vec)
          :invalid)))))
@@ -276,8 +282,8 @@
   [_admin-service schema-provider _config user-service]
   (change-saved-filters-handler
    schema-provider user-service
-   (fn [filters {:strs [name]}]
-     (filterv #(not= name (:name %)) filters))))
+   (fn [filters filter-name _query]
+     (filterv #(not= filter-name (:name %)) filters))))
 
 (defn entity-list-handler
   "The entity list page: table, search, sorting, paging, filters. Its own
@@ -314,7 +320,7 @@
                                                                      :display display
                                                                      :saved-view (saved-view user-service user entity-name)
                                                                      :saved-filters (saved-filters user-service user entity-name)
-                                                                     :query-string (:query-string request)
+                                                                     :query-string (without-page (:query-string request))
                                                                      :parent-trail (support/parent-trail
                                                                                     admin-service schema-provider
                                                                                     entity-name entity-config options)))
@@ -335,7 +341,7 @@
       (when-not (get-in request [:headers "hx-request"])
         (throw (ex-info "Redirect to full page"
                         {:type :redirect
-                         :location (str "/web/admin/" (name entity-name)
+                         :location (str (base/list-path entity-name)
                                         (when-let [qs (:query-string request)] (str "?" qs)))
                          :status 303})))
       (table-fragment-response request entity-name

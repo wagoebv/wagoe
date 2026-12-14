@@ -1034,11 +1034,18 @@ document.addEventListener('alpine:init', function () {
 
   /**
    * Saved filters (BOU-1178): their forms send the address bar's query, which
-   * the list's own controls keep current, and the tab it matches is marked.
+   * the list's own controls keep current, and the tab it matches is marked,
+   whatever page the list is on.
    */
   function initSavedFilters() {
+    // The address bar's query without its page, as the server saves it
+    var listQuery = function () {
+      return window.location.search.slice(1).split('&').filter(function (p) {
+        return p && p.indexOf('page=') !== 0;
+      }).join('&');
+    };
     var mark = function () {
-      var query = window.location.search.slice(1);
+      var query = listQuery();
       document.querySelectorAll('.saved-filters a.saved-filter').forEach(function (a) {
         if (a.getAttribute('data-query') === query) a.setAttribute('aria-current', 'true');
         else a.removeAttribute('aria-current');
@@ -1046,7 +1053,7 @@ document.addEventListener('alpine:init', function () {
     };
     document.addEventListener('submit', function (event) {
       var input = event.target.querySelector && event.target.querySelector('input[data-list-query]');
-      if (input) input.value = window.location.search.slice(1);
+      if (input) input.value = listQuery();
     });
     document.addEventListener('htmx:pushedIntoHistory', mark);
     document.addEventListener('htmx:replacedInHistory', mark);
