@@ -502,6 +502,33 @@
         (let [result (ports/list-entities *admin-service* :test-users {})]
           (is (= 0 (:total-count result))))))))
 
+(deftest ^:integration a-soft-deleted-record-is-found-and-restored
+  ;; BOU-1187
+  (let [user    (create-test-user! "restore@example.com" "Restore Me" true)
+        id      (:id user)
+        deleted #(ports/get-deleted-entity *admin-service* :test-users id)]
+    (testing "a live record is not a deleted one"
+      (is (nil? (deleted))))
+    (ports/delete-entity *admin-service* :test-users id)
+    (testing "once deleted: not live, found as deleted, with when"
+      (is (nil? (ports/get-entity *admin-service* :test-users id)))
+      (is (= "restore@example.com" (:email (deleted))))
+      (is (some? (:deleted-at (deleted)))))
+    (testing "restored: live again, back in the list, active as the delete left it"
+      (let [restored (ports/restore-entity *admin-service* :test-users id)]
+        (is (= "restore@example.com" (:email restored)))
+        (is (nil? (:deleted-at restored)))
+        (is (false? (:active restored))))
+      (is (some? (ports/get-entity *admin-service* :test-users id)))
+      (is (nil? (deleted)))
+      (is (= 1 (:total-count (ports/list-entities *admin-service* :test-users {})))))
+    (testing "a live record restores to nil"
+      (is (nil? (ports/restore-entity *admin-service* :test-users id))))
+    (testing "an entity without soft delete has no deleted records"
+      (let [item (create-test-item! "Hard" 1 1.0)]
+        (is (nil? (ports/get-deleted-entity *admin-service* :test-items (:id item))))
+        (is (nil? (ports/restore-entity *admin-service* :test-items (:id item))))))))
+
 (deftest ^:integration delete-entity-hard-delete-test
   (testing "Hard delete entity (test-items has no deleted-at column)"
     (let [item (create-test-item! "To Delete" 10 9.99)

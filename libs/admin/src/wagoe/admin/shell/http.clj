@@ -151,6 +151,12 @@
        :post {:handler (h delete/bulk-delete-handler)
               :summary "Bulk delete entities"}}]
 
+     ;; Before the inline routes: the literal wins over :field
+     ["/:entity/:id/restore"
+      {:middleware [auth-middleware]
+       :post {:handler (h delete/restore-entity-handler)
+              :summary "Restore a soft-deleted record"}}]
+
       ;; Inline editing routes (Week 2)
      ["/:entity/:id/:field/edit"
       {:middleware [auth-middleware]
@@ -248,6 +254,12 @@
               :post (api-doc (h api/bulk-delete-handler) "Delete admin records by id; body {ids: [...]}, at most the max page size"
                              (merge write-refusals {200 {:description "{successCount, failedCount}"}})
                              json-object)})]
+
+     ["/admin/:entity/:id/restore"
+      (merge record
+             {:middleware [auth]
+              :post (api-doc (h api/restore-handler) "Restore a soft-deleted admin record"
+                             (merge write-refusals {200 {:description "The record"}}))})]
 
      ["/admin/:entity/actions"
       (merge entity

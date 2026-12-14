@@ -46,7 +46,7 @@
                                                     :fields [:description :qty] :editable true
                                                     :on-delete :cascade :min 1}]}
                         :api-lines     {:label "Lines" :platform-fields #{:qty}}
-                        :api-tags      {:label "Tags" :title-field :name}}
+                        :api-tags      {:label "Tags" :title-field :name :soft-delete true}}
    :pagination         {:default-page-size 50 :max-page-size 200}})
 
 (def ^:private catalogue
@@ -110,7 +110,7 @@
                      (str "CREATE TABLE api_tokens (id UUID PRIMARY KEY,"
                           " api_customer_id UUID NOT NULL REFERENCES api_customers(id),"
                           " label VARCHAR(50), token_hash VARCHAR(100))")
-                     "CREATE TABLE api_tags (id UUID PRIMARY KEY, name VARCHAR(50) NOT NULL)"
+                     "CREATE TABLE api_tags (id UUID PRIMARY KEY, name VARCHAR(50) NOT NULL, deleted_at TIMESTAMP)"
                      (str "CREATE TABLE api_customer_tags (api_customer_id UUID NOT NULL REFERENCES api_customers(id),"
                           " api_tag_id UUID NOT NULL REFERENCES api_tags(id), PRIMARY KEY (api_customer_id, api_tag_id))")]]
           (db/execute-update! db-ctx {:raw (ddl stmt)}))
@@ -595,3 +595,18 @@
   (let [routes (:api (admin-http/admin-routes *svc* *provider* settings nil))]
     (is (seq routes))
     (is (every? #(= :self (:authorization (second %))) routes))))
+
+(deftest ^:integration a-soft-deleted-record-is-restored-through-the-api
+  ;; BOU-1187: the screen restores, so the API does too
+  (let [id (random-uuid)]
+    (db/execute-update! *db* {:insert-into :api_tags :values [{:id id :name "Gone"}]})
+    (is (= 204 (:status (call admin :delete (str "/admin/api-tags/" id)))))
+    (is (= 404 (:status (call admin :get (str "/admin/api-tags/" id)))))
+    (is (= 403 (:status (call regular :post (str "/admin/api-tags/" id "/restore")))))
+    (let [{:keys [status body]} (call admin :post (str "/admin/api-tags/" id "/restore"))]
+      (is (= 200 status))
+      (is (= "Gone" (:name body))))
+    (is (= 200 (:status (call admin :get (str "/admin/api-tags/" id)))))
+    (testing "404 for a live record, and for an entity without soft delete"
+      (is (= 404 (:status (call admin :post (str "/admin/api-tags/" id "/restore")))))
+      (is (= 404 (:status (call admin :post (str "/admin/api-customers/" (customer!) "/restore"))))))))

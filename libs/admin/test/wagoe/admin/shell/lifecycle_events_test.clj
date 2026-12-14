@@ -21,9 +21,10 @@
   {:enabled?         true
    :base-path        "/web/admin"
    :require-role     :admin
-   :entity-discovery {:mode :allowlist :allowlist #{:invoices :members}}
+   :entity-discovery {:mode :allowlist :allowlist #{:invoices :members :notes}}
    :entities         {:invoices {:label "Invoices" :hide-fields #{:internal-note}}
-                      :members  {:label "Members" :scope {:tenant-id :tenant-id}}}})
+                      :members  {:label "Members" :scope {:tenant-id :tenant-id}}
+                      :notes    {:label "Notes" :soft-delete true}}})
 
 (def ^:private admin-user
   {:id #uuid "00000000-0000-0000-0000-000000000001" :email "admin@example.com"
@@ -47,16 +48,22 @@
                                        id UUID PRIMARY KEY,
                                        name VARCHAR(50) NOT NULL,
                                        tenant_id VARCHAR(36))"})
+      (db/execute-update! ctx {:raw "CREATE TABLE IF NOT EXISTS notes (
+                                       id UUID PRIMARY KEY,
+                                       body VARCHAR(50) NOT NULL,
+                                       deleted_at TIMESTAMP)"})
       (try (binding [*db* ctx] (f))
            (finally
              (db/execute-update! ctx {:raw "DROP TABLE IF EXISTS invoices"})
              (db/execute-update! ctx {:raw "DROP TABLE IF EXISTS members"})
+             (db/execute-update! ctx {:raw "DROP TABLE IF EXISTS notes"})
              (db-factory/close-db-context! ctx))))))
 
 (use-fixtures :each
   (fn [f]
     (db/execute-update! *db* {:raw "DELETE FROM invoices"})
     (db/execute-update! *db* {:raw "DELETE FROM members"})
+    (db/execute-update! *db* {:raw "DELETE FROM notes"})
     (f)))
 
 (defn- handler
@@ -310,3 +317,22 @@
             tenant  "a0000000-0000-0000-0000-00000000000a"]
         (request :post "/web/admin/members" {"name" "M-A" "tenant-id" tenant})
         (is (= tenant (:tenant-id (await-event seen :admin/entity-created))))))))
+
+(deftest ^:integration a-restore-publishes-an-update
+  ;; BOU-1187: a restore changes deleted-at, as an update would
+  (with-bus
+    (fn [bus]
+      (let [seen    (collect! bus)
+            request (handler bus)
+            id      (random-uuid)]
+        (db/execute-update! *db* {:insert-into :notes :values [{:id id :body "Kept"}]})
+        (request :delete (str "/web/admin/notes/" id))
+        (await-event seen :admin/entity-deleted)
+        (reset! seen [])
+        (is (= 200 (:status (request :post (str "/web/admin/notes/" id "/restore")))))
+        (let [event (await-event seen :admin/entity-updated)]
+          (is (= {:entity :notes :id id} (select-keys (:payload event) [:entity :id])))
+          (is (= "Kept" (get-in event [:payload :attrs :body])) "the restored record")
+          (is (contains? (get-in event [:payload :attrs]) :deleted-at))
+          (is (nil? (get-in event [:payload :attrs :deleted-at])))
+          (is (some? (get-in event [:payload :prior :deleted-at]))))))))

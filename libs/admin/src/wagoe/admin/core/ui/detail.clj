@@ -895,6 +895,23 @@
                  (for [{:keys [label href]} (:detail-tabs entity-config)]
                    {:label label :href (str/replace href "{id}" (str id))}))))
 
+(defn- deleted-banner
+  "A soft-deleted record's banner: when, and its restore for a user who may
+   (BOU-1187)."
+  [entity-name entity-config record singular can-restore? display]
+  [:div {:class "alert alert-warning deleted-banner" :role "status"}
+   [:span [:t :admin/record-deleted {:label singular}]
+    ;; An entity hiding :deleted-at (users, tenants) shows no date either
+    (when (and (:deleted-at record) (not (contains? (set (:hide-fields entity-config)) :deleted-at)))
+      (list " · " (cells/cell :deleted-at record {:entity-config entity-config :display display :role :datetime
+                                                  :field-config (get-in entity-config [:fields :deleted-at])})))]
+   (when can-restore?
+     ;; As the delete button: htmx sends the CSRF token and follows HX-Redirect
+     [:button.button.primary
+      {:type    "button"
+       :hx-post (str (base/list-path entity-name) "/" (get record (:primary-key entity-config :id)) "/restore")}
+      [:t :admin/button-restore]])])
+
 (defn entity-detail-page
   "Entity detail/edit page.
 
@@ -933,6 +950,8 @@
                             (first (vals flash)))]
          [:div {:class (str "alert alert-" (name flash-type))}
           flash-msg]))
+     (when (:deleted? opts)
+       (deleted-banner entity-name entity-config record singular (:can-restore permissions) (:display opts)))
      [:div.page-header {:class "space-y-3"}
       [:div.page-header-row
        ;; The list is the way back: the breadcrumb, Cancel and the save bar

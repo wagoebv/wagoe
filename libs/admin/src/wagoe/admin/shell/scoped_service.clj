@@ -69,6 +69,12 @@
                        :errors (into {} (map (fn [field] [field [message]]))
                                      (vals (permissions/scope-fields entity-config)))})))))
 
+(defn- in-scopes?
+  "Whether `record` lies inside `user`'s scopes for `action`."
+  [schema-provider user entity-name action record]
+  (permissions/record-in-scope? (scopes-of schema-provider user entity-name action)
+                                (ports/get-entity-config schema-provider entity-name) record))
+
 (defn- stored
   "The record `id` as stored, once `inside!` admits it for writing: a delay,
    read only when the write's scopes need it."
@@ -150,6 +156,20 @@
     (:admin/links data) (assoc :admin/link-scopes (link-scopes schema-provider user entity-name))))
 
 (defrecord ScopedAdminService [inner schema-provider user]
+  ;; A deleted record is outside the list, so its scope is checked on the
+  ;; record itself: nil outside the read scopes, as for a missing one
+  ports/ISoftDeleted
+  (get-deleted-entity [_ entity-name id]
+    (when (satisfies? ports/ISoftDeleted inner)
+      (when-let [record (ports/get-deleted-entity inner entity-name id)]
+        (when (in-scopes? schema-provider user entity-name :read record)
+          record))))
+  (restore-entity [_ entity-name id]
+    (when (satisfies? ports/ISoftDeleted inner)
+      (when-let [record (ports/get-deleted-entity inner entity-name id)]
+        (when (in-scopes? schema-provider user entity-name :write record)
+          (ports/restore-entity inner entity-name id)))))
+
   ;; An action runs only on records the user may write; none when `inner` runs none
   ports/IActionExecutor
   (execute-action [_ action-name entity-name ids data]
