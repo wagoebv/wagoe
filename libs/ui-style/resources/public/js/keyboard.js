@@ -51,6 +51,9 @@
       'f': function () { return rowAction('openFilters'); },
       'i': function () { return rowAction('inlineEditCursorRow'); },
       'v': toggleViewMenu,
+      // 1–9: the list's saved filter of that number (BOU-1178)
+      '1': savedFilter, '2': savedFilter, '3': savedFilter, '4': savedFilter, '5': savedFilter,
+      '6': savedFilter, '7': savedFilter, '8': savedFilter, '9': savedFilter,
       'u': handleUpToList,
       // Previous / next record of the list, on a detail or edit page
       '[': function () { return clickIfThere('[data-nav="prev"]'); },
@@ -60,6 +63,13 @@
       'q': closeOrClear
     }
   };
+
+  /**
+   * Open the list's saved filter numbered by the key pressed
+   */
+  function savedFilter(event) {
+    return clickIfThere('.saved-filters a[data-saved-filter="' + event.key + '"]');
+  }
 
   /**
    * Open or close a list's view menu (density, columns); open, focus its first choice
@@ -364,7 +374,7 @@
       if (window.stitch && window.stitch.debug) {
         console.log('[Stitch] Executing single-key shortcut:', key);
       }
-      const handled = handler();
+      const handled = handler(event);
       if (handled) {
         event.preventDefault();
       }
@@ -388,6 +398,7 @@
     console.log('f    - Filters');
     console.log('i    - Edit the row\'s first cell in place; Tab saves and edits the next');
     console.log('v    - View: density and columns, kept for you');
+    console.log('1–9  - Open that saved filter of the list');
     console.log('u    - Up to the list (from a detail or edit page)');
     console.log('[ ]  - Previous / next record of that list');
     console.log('⌘↵   - Save and back to the list');

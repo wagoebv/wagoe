@@ -214,3 +214,114 @@
     (is (not (re-find #"data-view-saved"
                       (:body ((list/entity-list-handler service schema {} (prefs-service store))
                               (request "/web/admin/users" {}))))))))
+
+(defn- post-filter
+  "Posts `params` to `handler`, a save or delete of a saved filter."
+  [handler store params]
+  ((handler service schema {} (prefs-service store))
+   (assoc (request "/web/admin/users/saved-filters" {}) :request-method :post :form-params params)))
+
+(deftest ^:unit a-saved-filter-is-kept-for-the-user-and-opens-the-list-at-its-query
+  ;; BOU-1178
+  (let [store (atom {})
+        save  #(post-filter list/save-filter-handler store %)
+        kept  #(get @store [(:id admin) "admin.filters.users"])]
+    (let [resp (save {"name" " Active " "query" "filters%5Bactive%5D%5Bvalue%5D=true&page=3&sort=email"})]
+      (is (= 303 (:status resp)))
+      (is (= "/web/admin/users?filters%5Bactive%5D%5Bvalue%5D=true&sort=email"
+             (get-in resp [:headers "Location"])) "back on page one"))
+    (is (= [{:name "Active" :query "filters%5Bactive%5D%5Bvalue%5D=true&sort=email"}] (kept)))
+    (testing "the same name replaces it, and goes last"
+      (save {"name" "Other" "query" "sort=name"})
+      (save {"name" "Active" "query" "search=x"})
+      (is (= ["Other" "Active"] (map :name (kept))))
+      (is (= "search=x" (:query (last (kept))))))
+    (testing "past twenty the oldest goes"
+      (doseq [i (range 25)] (save {"name" (str "f" i) "query" ""}))
+      (is (= 20 (count (kept))))
+      (is (= "f24" (:name (last (kept))))))
+    (testing "refused, and nothing changed"
+      (let [before (kept)]
+        (doseq [bad [{"name" "" "query" "a=1"} {"name" "  " "query" "a=1"}
+                     {"name" (apply str (repeat 61 "x")) "query" "a=1"}
+                     {"name" "x" "query" "a=1\r\nSet-Cookie: s=1"} {"name" "x" "query" "a=1#frag"}
+                     {"name" "x" "query" (apply str (repeat 2001 "a"))}]]
+          (is (= 400 (:status (save bad))) (pr-str bad)))
+        (is (= before (kept)))))
+    (testing "delete drops that one, the last leaves no key value"
+      (reset! store {[(:id admin) "admin.filters.users"] [{"name" "A" "query" "a=1"} {"name" "B" "query" "b=1"}]})
+      (let [resp (post-filter list/delete-filter-handler store {"name" "A" "query" "b=1"})]
+        (is (= 303 (:status resp)))
+        (is (= "/web/admin/users?b=1" (get-in resp [:headers "Location"])) "back where the user was"))
+      (is (= [{:name "B" :query "b=1"}] (kept)))
+      (post-filter list/delete-filter-handler store {"name" "B"})
+      (is (nil? (kept))))))
+
+(deftest ^:unit the-list-shows-the-saved-filters-as-tabs
+  (let [store (atom {[(:id admin) "admin.filters.users"] [{"name" "Active" "query" "sort=email"}
+                                                          {"name" "bad"} "junk"]})
+        page  #(:body ((list/entity-list-handler service schema {} (prefs-service store))
+                       (assoc (request "/web/admin/users" {}) :query-string %)))]
+    (is (re-find #"<a aria-current=\"true\" class=\"saved-filter\" data-query=\"sort=email\" data-saved-filter=\"1\" href=\"/web/admin/users\?sort=email\">Active</a>"
+                 (page "sort=email"))
+        "the tab of the current query is marked; 1 opens it")
+    (is (re-find #"<a aria-current=\"true\" class=\"saved-filter\" data-query=\"sort=email\""
+                 (page "sort=email&page=2"))
+        "on another page of it too")
+    (is (not (re-find #">bad<" (page nil))) "a malformed entry is skipped")
+    (testing "only the matching tab is current: All for no query, none for another"
+      (is (re-find #"<a aria-current=\"true\" class=\"saved-filter\" data-query=\"\" href=\"/web/admin/users\">" (page nil)))
+      (is (= 1 (count (re-seq #"aria-current=\"true\" class=\"saved-filter\"" (page nil)))))
+      (is (not (re-find #"aria-current=\"true\" class=\"saved-filter\"" (page "x=1")))))
+    (testing "keys 1-9 reach the first nine tabs, none past them"
+      (reset! store {[(:id admin) "admin.filters.users"] (vec (for [i (range 10)] {"name" (str "f" i) "query" (str "q=" i)}))})
+      (let [body (page nil)]
+        (is (= (map str (range 1 10)) (map second (re-seq #"data-saved-filter=\"(\d+)\"" body))))
+        (is (re-find #">f9<" body) "the tenth still shows")))
+    (is (re-find #"action=\"/web/admin/users/saved-filters\"" (page nil)))
+    (is (re-find #"<kbd>1–9</kbd>" (page nil)))
+    (testing "a tab's search is in the search box"
+      (is (re-find #"name=\"search\"[^>]*value=\"admin\"|value=\"admin\"[^>]*name=\"search\""
+                   (:body ((list/entity-list-handler service schema {} nil)
+                           (assoc-in (request "/web/admin/users" {}) [:query-params "search"] "admin"))))))
+    (testing "no store: only All, and the save form"
+      (let [body (:body ((list/entity-list-handler service schema {} nil) (request "/web/admin/users" {})))]
+        (is (= 1 (count (re-seq #"class=\"saved-filter\"" body))))))))
+
+(deftest ^:unit ^:security a-filter-is-saved-only-for-a-list-the-user-may-read
+  (let [store  (atom {})
+        reader (wagoe.admin.core.permissions/with-access
+                 {:id (random-uuid) :active true}
+                 {:mode :enforce :platform-admin? false :rights [{:permission :admin.groups/read}]})]
+    (doseq [handler [list/save-filter-handler list/delete-filter-handler]]
+      (is (= :forbidden
+             (try ((handler service schema {} (prefs-service store))
+                   (assoc (request "/web/admin/users/saved-filters" {}) :user reader :request-method :post
+                          :form-params {"name" "x" "query" ""}))
+                  (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))))
+    (is (= {} @store))))
+
+(deftest ^:unit a-saved-filter-post-for-no-entity-or-no-store
+  (let [store (atom {})
+        none  #_{:clj-kondo/ignore [:missing-protocol-method]}
+        (reify ports/ISchemaProvider
+          (validate-entity-exists [_ _] false)
+          (get-entity-config [_ _] nil)
+          (list-available-entities [_] []))
+        post  (fn [schema user-service]
+                ((list/save-filter-handler service schema {} user-service)
+                 (assoc (request "/web/admin/nope/saved-filters" {}) :request-method :post
+                        :path-params {:entity "nope"} :form-params {"name" "x" "query" "a=1"})))]
+    (is (= 404 (:status (post none (prefs-service store)))))
+    (is (= {} @store))
+    (testing "no store: back to the list, nothing kept"
+      (is (= "/web/admin/nope?a=1" (get-in (post schema nil) [:headers "Location"]))))))
+
+(deftest ^:unit ^:security a-saved-filter-and-the-query-are-escaped
+  ;; The name is free text, and users.preferences can be edited by hand
+  (let [store (atom {[(:id admin) "admin.filters.users"] [{"name" "\"><x>" "query" "a=%22"}]})
+        body  (:body ((list/entity-list-handler service schema {} (prefs-service store))
+                      (assoc (request "/web/admin/users" {}) :query-string "b=\"><y>")))]
+    (is (not (re-find #"<x>|<y>" body)))
+    (is (re-find #"&quot;&gt;&lt;x&gt;" body))
+    (is (re-find #"b=&quot;&gt;&lt;y&gt;" body))))

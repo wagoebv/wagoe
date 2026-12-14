@@ -4058,6 +4058,19 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
 .view-menu-panel fieldset + fieldset { border-top: 1px solid var(--border-subtle); padding-top: 8px; }
 .view-menu-panel legend { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-muted); padding: 0 0 4px; }
 .view-menu-panel label { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 13px; cursor: pointer; white-space: nowrap; }
+
+/* Saved filters: tabs above the list (BOU-1178) */
+.saved-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; border-bottom: 1px solid var(--border-subtle); padding-bottom: 6px; }
+.saved-filter-tab { display: inline-flex; align-items: center; }
+.saved-filters form { display: inline-flex; align-items: center; gap: 4px; margin: 0; }
+.saved-filters a.saved-filter { padding: 4px 10px; border-radius: var(--radius-field); font-size: 13px; color: var(--text-muted); text-decoration: none; }
+.saved-filters a.saved-filter:hover { color: inherit; background: var(--color-base-200); }
+.saved-filters a.saved-filter[aria-current="true"] { color: inherit; font-weight: 600; background: var(--color-base-200); }
+.saved-filter-delete .icon-button { width: 20px; height: 20px; padding: 0; opacity: 0.5; }
+.saved-filter-delete .icon-button:hover { opacity: 1; }
+.saved-filter-save { margin-left: auto !important; }
+.saved-filter-save input[type="text"] { width: 160px; height: 28px; font-size: 13px; padding: 0 8px; }
+.saved-filter-save .button { height: 28px; font-size: 13px; }
 .view-menu-panel input { accent-color: var(--accent-primary); margin: 0; }
 
 .record-summary .record-summary-blank { color: var(--text-faint); }
