@@ -720,3 +720,15 @@
   ;; survives JSON (string keys come back as strings). user-preference returns
   ;; nil for none; saving nil removes it. On the service and the user
   ;; repository both. BOU-1177.
+
+(defprotocol ISharedPreferences
+  (shared-preferences [this tenant-id k])
+  (share-preference [this tenant-id k owner-id v])
+  (update-shared-preference [this tenant-id k id v]))
+  ;; Settings a user shares with everyone of their tenant (tenant-id nil: of
+  ;; no tenant), several under one key `k`, each with its owner. `v` as in
+  ;; IUserPreferences. shared-preferences: [{:id :owner-id :value}], oldest
+  ;; first. share-preference: the new entry's id. update-shared-preference:
+  ;; replaces the value of entry `id` under `k` in that tenant, nil deletes it;
+  ;; true when there was one. Who may change an entry is the caller's to
+  ;; decide. On the service and the user repository both. BOU-1184.

@@ -121,6 +121,11 @@
        :post {:handler (h #(list-handlers/delete-filter-handler %1 %2 %3 user-service))
               :summary "Delete a saved filter of the list"}}]
 
+     ["/:entity/saved-filters/unshare"
+      {:middleware [auth-middleware]
+       :post {:handler (h #(list-handlers/unshare-filter-handler %1 %2 %3 user-service))
+              :summary "Stop sharing a shared filter of the list"}}]
+
      ["/:entity/table"
       {:middleware [auth-middleware]
        :get {:handler (h list-handlers/entity-table-fragment-handler)

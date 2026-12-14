@@ -985,6 +985,20 @@
     (when (satisfies? ports/IUserPreferences user-repository)
       (ports/save-user-preference user-repository user-id k v)))
 
+  ports/ISharedPreferences
+  (shared-preferences [_ tenant-id k]
+    (if (satisfies? ports/ISharedPreferences user-repository)
+      (ports/shared-preferences user-repository tenant-id k)
+      []))
+
+  (share-preference [_ tenant-id k owner-id v]
+    (when (satisfies? ports/ISharedPreferences user-repository)
+      (ports/share-preference user-repository tenant-id k owner-id v)))
+
+  (update-shared-preference [_ tenant-id k id v]
+    (and (satisfies? ports/ISharedPreferences user-repository)
+         (ports/update-shared-preference user-repository tenant-id k id v)))
+
   ports/IJwtSessions
   (jwt-session-live? [_ user-id session-id]
     ;; ponytail: reads the user's active sessions per bearer request; a lookup by id if that shows

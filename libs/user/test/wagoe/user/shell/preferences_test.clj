@@ -67,3 +67,49 @@
             (is (= {"x" 1} (ports/user-preference svc a "k")) junk)))
         (testing "the user's other fields are not touched"
           (is (= "P" (:name (ports/find-user-by-id users a)))))))))
+
+(deftest ^:integration a-shared-preference-is-kept-per-tenant-and-key
+  ;; BOU-1184
+  (test-db/with-db "user_shared_prefs"
+    (fn [ctx]
+      (persistence/initialize-user-schema! ctx)
+      (let [users (persistence/create-user-repository ctx)
+            svc   (service/create-user-service
+                   users (persistence/create-session-repository ctx)
+                   (persistence/create-audit-repository ctx {:default-limit 20}) {}
+                   nil)
+            owner (:id (new-user users))
+            t1    (UUID/randomUUID)
+            t2    (UUID/randomUUID)
+            k     "admin.filters.users"
+            a     (ports/share-preference svc t1 k owner {"name" "A" "query" "q=a"})
+            b     (ports/share-preference svc t1 k owner {"name" "B" "query" "q=b"})]
+        (ports/share-preference svc t2 k owner {"name" "Other tenant"})
+        (ports/share-preference svc nil k owner {"name" "No tenant"})
+        (ports/share-preference svc t1 "admin.filters.groups" owner {"name" "Other key"})
+        (is (= [{:id a :owner-id owner :value {"name" "A" "query" "q=a"}}
+                {:id b :owner-id owner :value {"name" "B" "query" "q=b"}}]
+               (ports/shared-preferences svc t1 k))
+            "the tenant's under that key, oldest first")
+        (is (= [{"name" "No tenant"}] (mapv :value (ports/shared-preferences svc nil k))) "no tenant is its own")
+        (testing "an update replaces the value, in that tenant and key only"
+          (is (true? (ports/update-shared-preference svc t1 k a {"name" "A2" "query" ""})))
+          (is (= {"name" "A2" "query" ""} (:value (first (ports/shared-preferences svc t1 k)))))
+          (is (false? (ports/update-shared-preference svc t2 k a {"name" "x"})) "not from another tenant")
+          (is (false? (ports/update-shared-preference svc nil k a nil)) "nor from no tenant")
+          (is (false? (ports/update-shared-preference svc t1 "admin.filters.groups" a nil)) "nor under another key"))
+        (testing "nil deletes it"
+          (is (true? (ports/update-shared-preference svc t1 k a nil)))
+          (is (= [b] (mapv :id (ports/shared-preferences svc t1 k))))
+          (is (false? (ports/update-shared-preference svc t1 k a nil)) "once"))
+        (testing "a value that is not JSON is skipped"
+          (db/execute-update! ctx {:update :user_shared_preferences :set {:preference_value "not json"} :where [:= :id (str b)]})
+          (is (= [] (ports/shared-preferences svc t1 k))))))))
+
+(deftest ^:unit a-service-over-a-repository-without-the-shared-store-shares-nothing
+  (let [svc (service/create-user-service
+             #_{:clj-kondo/ignore [:missing-protocol-method]}
+             (reify ports/IUserRepository (find-user-by-id [_ _] nil)) nil nil {} nil)]
+    (is (= [] (ports/shared-preferences svc nil "k")))
+    (is (nil? (ports/share-preference svc nil "k" (UUID/randomUUID) {})))
+    (is (false? (ports/update-shared-preference svc nil "k" (UUID/randomUUID) nil)))))

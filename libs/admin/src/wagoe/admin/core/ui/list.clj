@@ -404,37 +404,62 @@
         [:input {:type "checkbox" :value (name field) :data-view "column" :checked true}]
         " " label])]]])
 
+(defn- filter-button
+  "A small form posting `fields` and the list's query to `action`."
+  [action query-string fields label icon]
+  (form/form {:method "post" :action action :class "saved-filter-action"}
+             (for [[k v] fields] [:input {:type "hidden" :name k :value v}])
+             [:input {:type "hidden" :name "query" :value query-string :data-list-query true}]
+             [:button.icon-button.ghost {:type "submit" :aria-label label :title label}
+              (icons/icon icon {:size 12})]))
+
 (defn- saved-filter-tabs
-  "The user's saved filters of the list as tabs, each with its delete, and a
-   form saving the current query under a name (BOU-1178). The query is the
-   one rendered; admin-ux.js sends the address bar's, which the list's own
-   controls keep current, and moves the active tab along."
-  [entity-name saved query-string]
+  "The user's saved filters of the list as tabs, each with its delete, then
+   the ones shared in their tenant, and a form saving the current query under
+   a name (BOU-1178), shared when `can-share?` and asked (BOU-1184). A shared
+   one's owner or an admin (`:can-manage`) may unshare or delete it. The
+   query is the one rendered; admin-ux.js sends the address bar's, which the
+   list's own controls keep current, and moves the active tab along."
+  [entity-name saved shared can-share? query-string]
   (let [url    (base/list-path entity-name)
         query  (or query-string "")
-        tab    (fn [href q label & [n]]
+        tab    (fn [href q label n & [title]]
                  [:a (cond-> {:class "saved-filter" :href href :data-query q}
                        (= q query) (assoc :aria-current "true")
-                       n           (assoc :data-saved-filter n))
-                  label])]
+                       (and n (< n 9)) (assoc :data-saved-filter (inc n))
+                       title       (assoc :title title))
+                  label])
+        own    (count saved)]
     [:nav.saved-filters {:aria-label [:t :admin/saved-filters]}
-     (tab url "" [:t :admin/saved-filters-all])
+     (tab url "" [:t :admin/saved-filters-all] nil)
      (map-indexed
       (fn [i {saved-name :name saved-query :query}]
         [:span.saved-filter-tab
-         (tab (str url "?" saved-query) saved-query saved-name (when (< i 9) (inc i)))
-         (form/form {:method "post" :action (str url "/saved-filters/delete") :class "saved-filter-delete"}
-                    [:input {:type "hidden" :name "name" :value saved-name}]
-                    [:input {:type "hidden" :name "query" :value query-string :data-list-query true}]
-                    [:button.icon-button.ghost {:type "submit"
-                                                :aria-label [:t :admin/saved-filter-delete {:name saved-name}]}
-                     (icons/icon :x {:size 12})])])
+         (tab (str url "?" saved-query) saved-query saved-name i)
+         (filter-button (str url "/saved-filters/delete") query-string {"name" saved-name}
+                        [:t :admin/saved-filter-delete {:name saved-name}] :x)])
       saved)
+     (map-indexed
+      (fn [i {saved-name :name saved-query :query id :id can-manage :can-manage}]
+        [:span.saved-filter-tab.shared
+         (icons/icon :users {:size 12})
+         (tab (str url "?" saved-query) saved-query saved-name (+ own i) [:t :admin/saved-filter-shared])
+         (when can-manage
+           (list
+            (filter-button (str url "/saved-filters/unshare") query-string {"shared-id" (str id)}
+                           [:t :admin/saved-filter-unshare {:name saved-name}] :lock)
+            (filter-button (str url "/saved-filters/delete") query-string {"shared-id" (str id)}
+                           [:t :admin/saved-filter-delete {:name saved-name}] :x)))])
+      shared)
      (form/form {:method "post" :action (str url "/saved-filters") :class "saved-filter-save"}
                 [:input {:type "hidden" :name "query" :value query-string :data-list-query true}]
                 [:input {:type "text" :name "name" :required true :maxlength 60
                          :placeholder [:t :admin/saved-filter-name]
                          :aria-label [:t :admin/saved-filter-name]}]
+                (when can-share?
+                  [:label.saved-filter-share
+                   [:input {:type "checkbox" :name "shared" :value "true"}]
+                   " " [:t :admin/saved-filter-share]])
                 [:button.button.ghost {:type "submit"} [:t :admin/saved-filter-save]])]))
 
 (defn- keyboard-hints
@@ -485,7 +510,7 @@
    Returns:
      Hiccup page structure"
   [entity-name records entity-config table-query total-count permissions & [opts]]
-  (let [{:keys [search filters flash display parent-trail saved-view saved-filters query-string]} opts
+  (let [{:keys [search filters flash display parent-trail saved-view saved-filters shared-filters query-string]} opts
         search-fields (:search-fields entity-config)
         has-search? (seq search-fields)
         search-value search]
@@ -548,7 +573,7 @@
 
      (bulk-bar entity-name)
 
-     (saved-filter-tabs entity-name saved-filters query-string)
+     (saved-filter-tabs entity-name saved-filters shared-filters (:can-edit permissions) query-string)
 
        ;; Filter builder + Table wrapper (THIS is the HTMX target for filter updates)
      (filter-table-container entity-name records entity-config table-query total-count

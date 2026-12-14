@@ -206,7 +206,8 @@
    "user_group_members" user-schema/UserGroupMember
    "user_group_grants"  user-schema/UserGroupGrant
    "user_roles"         user-schema/UserRole
-   "user_group_roles"   user-schema/UserGroupRole})
+   "user_group_roles"   user-schema/UserGroupRole
+   "user_shared_preferences" user-schema/SharedPreference})
 
 (defn- backfill-account-tenants!
   "Give each auth_users row its profile's tenant, for rows made before the
@@ -644,6 +645,16 @@
               (as-> s (try (cheshire.core/parse-string s) (catch Exception _ nil)))
               (as-> m (when (map? m) m)))
       {}))
+
+(defn- tenant-is
+  "`col` equal to tenant `tenant-id`, nil meaning no tenant."
+  [col tenant-id]
+  (if tenant-id [:= col (type-conversion/uuid->string tenant-id)] [:is col nil]))
+
+(defn- read-json-value
+  "`s` parsed, nil when unreadable."
+  [s]
+  (try (cheshire.core/parse-string s) (catch Exception _ nil)))
 
 (defrecord DatabaseUserRepository [ctx]
   ports/IUserRepository
@@ -1237,6 +1248,39 @@
                                 :set    {:preferences (when (seq prefs) (cheshire.core/generate-string prefs))}
                                 :where  [:= :id (type-conversion/uuid->string user-id)]})
         nil)))
+
+  ports/ISharedPreferences
+  (shared-preferences [_ tenant-id k]
+    (->> (db/execute-query! ctx {:select   [:id :owner_id :preference_value]
+                                 :from     [:user_shared_preferences]
+                                 :where    [:and [:= :preference_key k] (tenant-is :tenant_id tenant-id)]
+                                 :order-by [[:created_at :asc] [:id :asc]]})
+         (keep (fn [{:keys [id owner-id preference-value]}]
+                 (when-some [v (read-json-value preference-value)]
+                   {:id       (type-conversion/string->uuid (str id))
+                    :owner-id (type-conversion/string->uuid (str owner-id))
+                    :value    v})))
+         vec))
+
+  (share-preference [_ tenant-id k owner-id v]
+    (let [id (UUID/randomUUID)]
+      (db/execute-update! ctx {:insert-into :user_shared_preferences
+                               :values      [{:id             (type-conversion/uuid->string id)
+                                              :tenant_id      (some-> tenant-id type-conversion/uuid->string)
+                                              :preference_key k
+                                              :owner_id       (type-conversion/uuid->string owner-id)
+                                              :preference_value (cheshire.core/generate-string v)
+                                              :created_at     (java.time.Instant/now)}]})
+      id))
+
+  (update-shared-preference [_ tenant-id k id v]
+    (let [where [:and [:= :id (type-conversion/uuid->string id)] [:= :preference_key k]
+                 (tenant-is :tenant_id tenant-id)]]
+      (pos? (if (some? v)
+              (db/execute-update! ctx {:update :user_shared_preferences
+                                       :set    {:preference_value (cheshire.core/generate-string v)}
+                                       :where  where})
+              (db/execute-update! ctx {:delete-from :user_shared_preferences :where where})))))
 
   ports/IAdminLock
   (with-admins-locked [_ f]

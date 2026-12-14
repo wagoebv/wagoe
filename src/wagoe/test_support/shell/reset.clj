@@ -23,6 +23,7 @@
    "user_group_roles"
    "user_roles"
    "user_group_members"
+   "user_shared_preferences"
    "tenant_memberships"
    "tenant_member_invites"
    "users"

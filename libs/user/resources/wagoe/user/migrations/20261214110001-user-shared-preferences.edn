@@ -1,0 +1,5 @@
+;; user_shared_preferences, for ISharedPreferences (BOU-1184). The same
+;; idempotent definition, which creates the table a database lacks.
+{:ns      wagoe.user.shell.user-tables
+ :up-fn   "up"
+ :down-fn "down"}
