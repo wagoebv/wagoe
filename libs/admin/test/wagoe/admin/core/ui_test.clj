@@ -1716,6 +1716,18 @@
     (testing "One holding a value or an error opens by itself, out of the line"
       (is (empty? (runs (ui/entity-form :users sample-grouped-entity-config {:id 1 :role "admin"} nil sample-permissions))))
       (is (empty? (runs (ui/entity-form :users sample-grouped-entity-config nil {:bio ["too long"]} sample-permissions)))))
+    (testing "A required or open group splits the runs; every group stays, in order"
+      (let [opt  (fn [id] {:id id :label (name id) :fields [id]})
+            cfg  (-> sample-grouped-entity-config
+                     (assoc :editable-fields [:email :name :a :b :c :d :e]
+                            :field-groups [(opt :a) {:id :identity :label "Identity" :fields [:email :name]}
+                                           (opt :b) (opt :c) (opt :d) (opt :e)])
+                     (update :fields merge (zipmap [:a :b :c :d :e] (repeat {:type :string :label "x"}))))
+            form (ui/entity-form :users cfg {:id 1 :c "set"} nil sample-permissions)
+            ids  (->> (tree-seq coll? seq form)
+                      (keep #(when (and (vector? %) (map? (second %))) (get-in % [1 :data-group-id]))))]
+        (is (= [["d" "e"]] (runs form)) "a and b are lone: identity and the open c split them off")
+        (is (= ["a" "identity" "b" "c" "d" "e"] ids))))
     (testing "A lone folded group is not wrapped"
       (is (empty? (runs (ui/entity-form :users (assoc sample-grouped-entity-config :editable-fields [:email :name :role :active])
                                         nil nil sample-permissions)))))))

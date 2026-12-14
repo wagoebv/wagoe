@@ -3783,9 +3783,10 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
 .entity-detail-page details.form-section:not([open]) .form-section-header { flex-direction: row; align-items: baseline; gap: 8px; margin: 0; }
 .entity-detail-page details.form-section:not([open]) .form-section-description { margin: 0; }
 /* Folded groups next to each other share one line; one opened takes the row */
-.entity-detail-page .folded-groups { display: flex; flex-wrap: wrap; column-gap: 24px; border-top: 1px solid var(--color-base-300); }
+.entity-detail-page .folded-groups { display: flex; flex-wrap: wrap; column-gap: 24px; margin: 0; border-top: 1px solid var(--color-base-300); }
 .entity-detail-page .folded-groups > details { border-top: 0; }
 .entity-detail-page .folded-groups > details[open] { flex-basis: 100%; }
+.entity-detail-page .folded-groups > details[open]:not(:first-child) { border-top: 1px solid var(--color-base-300); }
 .entity-detail-page .form-section-toggle { cursor: pointer; list-style: none; align-items: flex-start; gap: 8px; }
 .entity-detail-page .form-section-toggle::-webkit-details-marker { display: none; }
 .entity-detail-page .form-section-toggle-icon {
