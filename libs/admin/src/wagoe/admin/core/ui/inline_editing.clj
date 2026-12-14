@@ -115,8 +115,7 @@
   [entity-name record-id field value field-config & [display]]
   (let [widget-type (inline-widget field-config)
         step (base/number-input-step (:type field-config))
-        required? (:required field-config false)
-        _cancel-url (str "/web/admin/" (name entity-name) "/" record-id "/" (name field) "/cancel")]
+        required? (:required field-config false)]
     [:form.inline-edit-form
      {:hx-patch (str "/web/admin/" (name entity-name) "/" record-id "/" (name field))
       :hx-target "closest td"

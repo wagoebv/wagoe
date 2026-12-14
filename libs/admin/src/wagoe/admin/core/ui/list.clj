@@ -408,7 +408,7 @@
   []
   [:p {:class "kbd-hints" :aria-hidden "true"}
    (for [[ks label] [[["/"] :admin/kbd-search] [["j" "k"] :admin/kbd-move] [["PgUp" "PgDn"] :admin/kbd-page] ; i18n-ignore: key caps
-                     [["x"] :admin/kbd-select] [["f"] :admin/kbd-filter] [["v"] :admin/kbd-view] [["↵"] :admin/kbd-open] [["e"] :admin/kbd-edit]
+                     [["x"] :admin/kbd-select] [["f"] :admin/kbd-filter] [["v"] :admin/kbd-view] [["↵"] :admin/kbd-open] [["e"] :admin/kbd-edit] [["i"] :admin/kbd-inline]
                      [["q"] :admin/kbd-close]]]
      [:span (for [k ks] [:kbd k]) " " [:t label]])])
 

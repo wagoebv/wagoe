@@ -937,6 +937,7 @@
  :admin/kbd-select                  "selecteren"
  :admin/kbd-open                    "openen"
  :admin/kbd-edit                    "bewerken"
+ :admin/kbd-inline                  "cel bewerken"
  :admin/kbd-close                   "sluiten"
  :admin/kbd-filter                  "filters"
  :admin/kbd-view                    "weergave"

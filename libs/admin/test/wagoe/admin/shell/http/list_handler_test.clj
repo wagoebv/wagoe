@@ -142,8 +142,9 @@
     (testing "another list's view is not this one's"
       (is (not (re-find #"data-view-saved"
                         (page (prefs-service (atom {[(:id admin) "admin.view.groups"] {"hidden" ["x"]}})))))))
-    (testing "the v key is on the hints"
-      (is (re-find #"<kbd>v</kbd>" (page nil))))
+    (testing "the v and i keys are on the hints"
+      (is (re-find #"<kbd>v</kbd>" (page nil)))
+      (is (re-find #"<kbd>i</kbd>" (page nil))))
     (testing "none saved, or no store: the browser's choice applies"
       (is (not (re-find #"data-view-saved" (page (prefs-service (atom {}))))))
       (is (not (re-find #"data-view-saved" (page nil)))))))

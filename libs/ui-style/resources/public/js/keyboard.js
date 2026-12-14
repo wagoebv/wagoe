@@ -49,6 +49,7 @@
       'PageUp': function () { return rowAction('turnPage', 'prev'); },
       'x': function () { return rowAction('toggleCursorRow'); },
       'f': function () { return rowAction('openFilters'); },
+      'i': function () { return rowAction('inlineEditCursorRow'); },
       'v': toggleViewMenu,
       'u': handleUpToList,
       // Previous / next record of the list, on a detail or edit page
@@ -385,6 +386,7 @@
     console.log('o ↵  - Open the row');
     console.log('x    - Select the row');
     console.log('f    - Filters');
+    console.log('i    - Edit the row\'s first cell in place; Tab saves and edits the next');
     console.log('v    - View: density and columns, kept for you');
     console.log('u    - Up to the list (from a detail or edit page)');
     console.log('[ ]  - Previous / next record of that list');

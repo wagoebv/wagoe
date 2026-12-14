@@ -939,6 +939,7 @@
  :admin/kbd-select                  "select"
  :admin/kbd-open                    "open"
  :admin/kbd-edit                    "edit"
+ :admin/kbd-inline                  "edit cell"
  :admin/kbd-close                   "close"
  :admin/kbd-filter                  "filters"
  :admin/kbd-view                    "view"

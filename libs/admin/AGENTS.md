@@ -175,7 +175,9 @@ What exists, for work on the list screen:
   user's preferences (`IUserPreferences`, key `admin.view.<entity>`) and
   localStorage; the page renders the saved one as `data-view-saved`, which
   wins over the browser's.
-- **Inline cell edit**: double-click a cell (`entity-cell`) →
+- **Inline cell edit**: double-click a cell (`entity-cell`), or `i` on the
+  j/k row for its first editable cell; Tab saves and edits the next once the
+  table refresh settles (`admin-ux.js` `initInlineKeys`) →
   `GET /:entity/:id/:field/edit`, `PATCH /:entity/:id/:field`,
   `GET …/cancel`; `handlers/inline.clj` and `core.ui.inline-editing`.
 - **Filters**: chips (`filter-summary`) and a drawer
