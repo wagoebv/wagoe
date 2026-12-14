@@ -406,6 +406,14 @@
   [v]
   (or (nil? v) (false? v) (and (string? v) (str/blank? v))))
 
+(defn- folded?
+  "Whether `group` renders folded: optional, and none of its fields holds a
+   value or an error."
+  [group entity-config record errors]
+  (let [fields (:fields group)]
+    (and (not-any? #(true? (get-in entity-config [:fields % :required])) fields)
+         (not-any? #(or (seq (get errors %)) (not (blank-value? (get record %)))) fields))))
+
 (defn- render-field-group
   "Render a single field group: its title beside its fields.
 
@@ -697,8 +705,12 @@
          ;; Priority 1: Use configured field groups if present
          field-groups
          [:div.form-sections {:class "form-sections"}
-          (for [group field-groups]
-            (render-field-group group entity-config values errors display))]
+          ;; Folded groups next to each other share one line (BOU-1188)
+          (for [run (partition-by #(folded? % entity-config values errors) field-groups)
+                :let [groups (map #(render-field-group % entity-config values errors display) run)]]
+            (if (and (next run) (folded? (first run) entity-config values errors))
+              [:div.folded-groups groups]
+              groups))]
 
          ;; Priority 2: Split into required/optional sections if both exist
          (and (seq required-fields) (seq optional-fields))
