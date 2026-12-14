@@ -332,5 +332,7 @@
         (is (= 200 (:status (request :post (str "/web/admin/notes/" id "/restore")))))
         (let [event (await-event seen :admin/entity-updated)]
           (is (= {:entity :notes :id id} (select-keys (:payload event) [:entity :id])))
+          (is (= "Kept" (get-in event [:payload :attrs :body])) "the restored record")
+          (is (contains? (get-in event [:payload :attrs]) :deleted-at))
           (is (nil? (get-in event [:payload :attrs :deleted-at])))
           (is (some? (get-in event [:payload :prior :deleted-at]))))))))

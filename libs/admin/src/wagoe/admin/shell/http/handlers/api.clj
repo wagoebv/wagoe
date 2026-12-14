@@ -425,6 +425,21 @@
         (catch clojure.lang.ExceptionInfo e
           (write-failure request cfg e))))))
 
+(defn restore-handler
+  "POST /admin/:entity/:id/restore: the soft-deleted record back, 200 with
+   it; 404 when it is not soft-deleted or its entity cannot restore (BOU-1187)."
+  [admin-service schema-provider _config]
+  (fn [request]
+    (let [[_ entity-name cfg] (entity! schema-provider request shell-permissions/assert-can-delete-entity!)
+          id (support/get-entity-id request)]
+      (try
+        (if-let [record (and (satisfies? ports/ISoftDeleted admin-service)
+                             (ports/restore-entity admin-service entity-name id))]
+          (ok (record-out admin-service entity-name cfg record))
+          (throw (ex-info "Entity not found" {:type :not-found :entity-name entity-name :id id})))
+        (catch clojure.lang.ExceptionInfo e
+          (if (= :not-found (:type (ex-data e))) (throw e) (write-failure request cfg e)))))))
+
 (defn bulk-delete-handler
   "POST /admin/:entity/bulk-delete with {ids}: how many went and how many not."
   [admin-service schema-provider config]

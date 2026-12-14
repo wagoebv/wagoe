@@ -136,11 +136,14 @@
         (throw (ex-info "Unknown entity" {:type :not-found :entity-name entity-name})))
       (let [entity-config (ports/get-entity-config schema-provider entity-name)]
         (shell-permissions/assert-can-delete-entity! user entity-name entity-config)
-        (when-not (and (satisfies? ports/ISoftDeleted admin-service)
-                       (ports/restore-entity admin-service entity-name id))
-          (throw (ex-info "Entity not found" {:type :not-found :entity-name entity-name :id id})))
-        (toast/redirect-with-toast
-         (str "/web/admin/" (name entity-name) "/" id)
-         :success
-         (support/translate request :admin/toast-restored
-                            {:label (introspection/singular-label entity-config entity-name)}))))))
+        (let [[restored refusal] (support/attempt #(and (satisfies? ports/ISoftDeleted admin-service)
+                                                        (ports/restore-entity admin-service entity-name id)))]
+          (cond
+            ;; A unique key a live record took since the delete, say
+            refusal (refused request refusal)
+            (not restored) (throw (ex-info "Entity not found" {:type :not-found :entity-name entity-name :id id}))
+            :else (toast/redirect-with-toast
+                   (str "/web/admin/" (name entity-name) "/" id)
+                   :success
+                   (support/translate request :admin/toast-restored
+                                      {:label (introspection/singular-label entity-config entity-name)}))))))))

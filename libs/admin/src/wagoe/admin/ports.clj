@@ -569,4 +569,9 @@
   (restore-entity [this entity-name id]
     "Clears the soft-deleted record's `:deleted-at`; its children deleted
      with it stay deleted, and `:active` stays as the delete left it. The
-     restored record, or nil when `id` was not a soft-deleted record."))
+     restored record, or nil when `id` was not a soft-deleted record, or its
+     entity has a `:writer`: that module deleted it and owns undoing it.
+
+     A deleted record is outside every list, so a scoped caller's scopes are
+     checked on the record itself: a scope key mapped to a condition (a fn)
+     admits no deleted record."))

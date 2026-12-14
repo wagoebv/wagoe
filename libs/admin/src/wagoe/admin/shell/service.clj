@@ -1359,23 +1359,35 @@
    db-ctx))
 
 (defn- restore-row!
-  "Clears `deleted_at` of the soft-deleted row `id`, on both tables of a
-   split-table entity. True when the row was deleted."
+  "Clears `deleted_at` of the soft-deleted row `id` where `delete-row!` set
+   it. True when the row was deleted. An entity with a :writer is deleted by
+   its module, which owns undoing that too: never restored here."
   [db-ctx schema-provider entity-name id]
   (let [entity-config (ports/get-entity-config schema-provider entity-name)
         primary-key   (:primary-key entity-config :id)
         id-str        (type-conversion/uuid->string id)
         {:keys [soft-delete-table]} (resolve-query-config entity-config)
-        secondary     (get-in entity-config [:split-table-update :secondary-table])
+        split-cfg     (:split-table-update entity-config)
+        ;; delete-row!'s split branch: deleted_at on both tables
+        tables        (if (and split-cfg
+                               (contains? (:secondary-fields split-cfg #{}) :active)
+                               (contains? (:fields entity-config) :active))
+                        [(:secondary-table split-cfg) (:table-name entity-config)]
+                        [soft-delete-table])
         clear!        (fn [tx table]
                         (db/execute-update! tx {:update table
                                                 :set    {:deleted_at nil}
                                                 :where  [:and [:= primary-key id-str] [:not= :deleted_at nil]]}))]
     (and (:soft-delete entity-config false)
-         (db/with-transaction* db-ctx
-           (fn [tx]
-             (when secondary (clear! tx secondary))
-             (pos? (clear! tx soft-delete-table)))))))
+         (not (:writer entity-config))
+         (persist-interceptors/execute-persistence-operation
+          :admin-restore-entity
+          {:entity (name entity-name) :id id}
+          (fn [_]
+            (db/with-transaction* db-ctx
+              (fn [tx]
+                (pos? (last (mapv #(clear! tx %) tables))))))
+          db-ctx))))
 
 (defrecord AdminService [db-ctx schema-provider logger error-reporter config workflows writers]
   ports/ISoftDeleted

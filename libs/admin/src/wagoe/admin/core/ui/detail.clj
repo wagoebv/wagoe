@@ -901,9 +901,9 @@
   [entity-name entity-config record singular can-restore? display]
   [:div {:class "alert alert-warning deleted-banner" :role "status"}
    [:span [:t :admin/record-deleted {:label singular}]
-    (when (:deleted-at record)
-      (list " · " (cells/cell :deleted-at record {:entity-config entity-config :display display
-                                                  :overview (:overview display) :role :datetime
+    ;; An entity hiding :deleted-at (users, tenants) shows no date either
+    (when (and (:deleted-at record) (not (contains? (set (:hide-fields entity-config)) :deleted-at)))
+      (list " · " (cells/cell :deleted-at record {:entity-config entity-config :display display :role :datetime
                                                   :field-config (get-in entity-config [:fields :deleted-at])})))]
    (when can-restore?
      ;; As the delete button: htmx sends the CSRF token and follows HX-Redirect
@@ -950,7 +950,7 @@
                             (first (vals flash)))]
          [:div {:class (str "alert alert-" (name flash-type))}
           flash-msg]))
-     (when (:deleted opts)
+     (when (:deleted? opts)
        (deleted-banner entity-name entity-config record singular (:can-restore permissions) (:display opts)))
      [:div.page-header {:class "space-y-3"}
       [:div.page-header-row

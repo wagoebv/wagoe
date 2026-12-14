@@ -255,6 +255,12 @@
                              (merge write-refusals {200 {:description "{successCount, failedCount}"}})
                              json-object)})]
 
+     ["/admin/:entity/:id/restore"
+      (merge record
+             {:middleware [auth]
+              :post (api-doc (h api/restore-handler) "Restore a soft-deleted admin record"
+                             (merge write-refusals {200 {:description "The record"}}))})]
+
      ["/admin/:entity/actions"
       (merge entity
              {:middleware [auth]

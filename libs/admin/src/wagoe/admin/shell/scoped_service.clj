@@ -72,9 +72,8 @@
 (defn- in-scopes?
   "Whether `record` lies inside `user`'s scopes for `action`."
   [schema-provider user entity-name action record]
-  (let [scopes (scopes-of schema-provider user entity-name action)]
-    (or (scope/everywhere? scopes)
-        (permissions/record-in-scope? scopes (ports/get-entity-config schema-provider entity-name) record))))
+  (permissions/record-in-scope? (scopes-of schema-provider user entity-name action)
+                                (ports/get-entity-config schema-provider entity-name) record))
 
 (defn- stored
   "The record `id` as stored, once `inside!` admits it for writing: a delay,

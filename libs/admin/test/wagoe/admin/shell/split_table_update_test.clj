@@ -96,6 +96,7 @@
            id         UUID         PRIMARY KEY,
            email      VARCHAR(255) NOT NULL UNIQUE,
            active     BOOLEAN      NOT NULL DEFAULT TRUE,
+           deleted_at TIMESTAMP,
            updated_at TIMESTAMP,
            created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP)"})
   ;; Primary table (profile-like, entity name maps here for schema discovery)
@@ -104,6 +105,7 @@
    {:raw "CREATE TABLE IF NOT EXISTS test_profiles (
            id         UUID         PRIMARY KEY,
            name       VARCHAR(255) NOT NULL,
+           deleted_at TIMESTAMP,
            updated_at TIMESTAMP,
            created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP)"})
   ;; Single-table regression guard entity
@@ -296,3 +298,34 @@
     (testing "a :create-redirect-url makes it creatable"
       (let [sp (schema-repo/create-schema-repository *db-ctx* admin-config)]
         (is (= 303 (:status ((detail/new-entity-handler *admin-service* sp admin-config) request))))))))
+
+(deftest ^:integration a-soft-deleted-split-table-record-is-restored-on-both-tables
+  ;; BOU-1187: the delete sets deleted_at on both tables, so the restore clears both
+  (let [cfg      (-> admin-config
+                     (assoc-in [:entities :test-profiles :soft-delete] true)
+                     (assoc-in [:entities :test-profiles :query-overrides :field-aliases :deleted-at] :a.deleted_at))
+        provider (schema-repo/create-schema-repository *db-ctx* cfg)
+        svc      (service/create-admin-service *db-ctx* provider
+                                               (logging-no-op/create-logging-component {})
+                                               (error-reporting-no-op/create-error-reporting-component {})
+                                               cfg)
+        id       (insert-split-user! "gone@example.com" "Gone")]
+    (is (true? (ports/delete-entity svc :test-profiles id)))
+    (is (some? (:deleted-at (fetch-auth-row id))))
+    (is (some? (:deleted-at (fetch-profile-row id))))
+    (is (nil? (ports/get-entity svc :test-profiles id)))
+    (is (= "gone@example.com" (:email (ports/get-deleted-entity svc :test-profiles id))))
+    (let [restored (ports/restore-entity svc :test-profiles id)]
+      (is (= "Gone" (:name restored)))
+      (is (false? (:active restored)) "active as the delete left it"))
+    (is (nil? (:deleted-at (fetch-auth-row id))))
+    (is (nil? (:deleted-at (fetch-profile-row id))))
+    (testing "an entity with a :writer is its module's to restore"
+      (let [cfg (assoc-in cfg [:entities :test-profiles :writer] :profiles)
+            svc (service/create-admin-service *db-ctx* (schema-repo/create-schema-repository *db-ctx* cfg)
+                                              (logging-no-op/create-logging-component {})
+                                              (error-reporting-no-op/create-error-reporting-component {})
+                                              cfg)]
+        (db/execute-update! *db-ctx* {:update :test_auth :set {:deleted_at (str (Instant/now))} :where [:= :id id]})
+        (is (nil? (ports/restore-entity svc :test-profiles id)))
+        (is (some? (:deleted-at (fetch-auth-row id))))))))

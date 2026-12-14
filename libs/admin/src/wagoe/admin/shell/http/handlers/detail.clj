@@ -67,12 +67,19 @@
                         (assoc :can-edit false))
           permissions (cond-> permissions
                         deleted (assoc :can-edit false :can-delete false :can-create false
-                                       ;; Restore writes: delete right and write in its scope
-                                       :can-restore (and (:can-delete permissions) (:can-edit permissions))))
+                                       ;; Restore writes: delete right and write in its scope;
+                                       ;; a :writer's module owns undoing its delete
+                                       :can-restore (and (:can-delete permissions) (:can-edit permissions)
+                                                         (not (:writer entity-config)))))
           ctx         (cond-> (support/build-entity-detail-opts admin-service schema-provider config entity-name entity-config record request)
-                        deleted (assoc-in [:page-opts :deleted] {:deleted-at (:deleted-at deleted)}))]
+                        deleted (assoc-in [:page-opts :deleted?] true))]
 
-      (if (and (peek-request? request) (not deleted))
+      (cond
+        ;; A list behind the times: the drawer cannot hold the banner, the page can
+        (and deleted (peek-request? request))
+        {:status 200 :headers {"HX-Redirect" (str "/web/admin/" (name entity-name) "/" id)} :body ""}
+
+        (peek-request? request)
         (support/html-response request
                                (admin-ui/record-drawer entity-name entity-config record
                                                        {:display         (drawer-display admin-service config request
@@ -80,6 +87,8 @@
                                                         :related-records (get-in ctx [:page-opts :related-records])
                                                         :return-to       (support/safe-return-to request)
                                                         :permissions     permissions}))
+
+        :else
         (support/html-response request
                                (admin-ui/admin-layout
                                 (admin-ui/entity-detail-page entity-name entity-config record {} permissions (:page-opts ctx))

@@ -42,4 +42,30 @@
       (is (nil? (ports/restore-entity editor :orders "out")) "outside")
       (is (= [] @restored))
       (is (= "in" (:id (ports/restore-entity editor :orders "in"))))
-      (is (= ["in"] @restored)))))
+      (is (= ["in"] @restored)))
+    (testing "an inner service without the port has no deleted records"
+      (let [plain (reify ports/IAdminService)
+            svc   (scoped/for-user plain provider (user [{:permission :admin.orders/write :scope {:domain-id #{42}}}]))]
+        (is (nil? (ports/get-deleted-entity svc :orders "in")))
+        (is (nil? (ports/restore-entity svc :orders "in")))))))
+
+(deftest ^:unit ^:security a-tenant-bound-admin-reaches-only-its-tenants-deleted-records
+  (let [restored (atom [])
+        rows     {"a" {:id "a" :tenant-id "A" :deleted-at "2026-12-01"}
+                  "b" {:id "b" :tenant-id "B" :deleted-at "2026-12-01"}}
+        inner    (reify
+          ports/IAdminService
+          ports/ISoftDeleted
+          (get-deleted-entity [_ _ id] (get rows id))
+          (restore-entity [_ _ id] (swap! restored conj id) (get rows id)))
+        tenants  #_{:clj-kondo/ignore [:missing-protocol-method]}
+        (reify ports/ISchemaProvider
+          (get-entity-config [_ _] {:primary-key :id :scope {:tenant-id :tenant-id}
+                                    :fields {:id {:type :string} :tenant-id {:type :string}}}))
+        svc      (scoped/->ScopedAdminService inner tenants {:id (random-uuid) :role :admin
+                                                             ::scoped/tenant-id "A"})]
+    (is (= "a" (:id (ports/get-deleted-entity svc :members "a"))))
+    (is (nil? (ports/get-deleted-entity svc :members "b")) "another tenant's is missing")
+    (is (nil? (ports/restore-entity svc :members "b")))
+    (is (= [] @restored))
+    (is (= "a" (:id (ports/restore-entity svc :members "a"))))))

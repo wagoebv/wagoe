@@ -759,7 +759,12 @@
         (is (= 200 status))
         (is (str/includes? body "deleted-banner"))
         (is (str/includes? body (str "hx-post=\"/web/admin/test-users/" user-id "/restore\"")))
-        (is (not (str/includes? body "save-bar")) "nothing to save")))
+        (is (not (str/includes? body "save-bar")) "nothing to save")
+        (is (not (str/includes? body "hx-delete")) "nothing to delete")))
+    (testing "a row click from a list behind the times goes to the page"
+      (let [resp (*handler* (make-request :get (str "/web/admin/test-users/" user-id) admin-user
+                                          (assoc path :headers {"hx-request" "true"} :query {"peek" "1"})))]
+        (is (= (str "/web/admin/test-users/" user-id) (get-in resp [:headers "HX-Redirect"])))))
     (testing "one without the delete right cannot restore"
       (is (= 403 (:status (restore regular-user)))))
     (testing "restored: back to the record, live, no banner"
@@ -767,7 +772,9 @@
         (is (= 200 (:status resp)))
         (is (= (str "/web/admin/test-users/" user-id) (get-in resp [:headers "HX-Redirect"])))
         (is (str/includes? (get-in resp [:headers "X-Toast"]) "success")))
-      (is (not (str/includes? (:body (page admin-user)) "deleted-banner"))))
+      (let [body (:body (page admin-user))]
+        (is (not (str/includes? body "deleted-banner")))
+        (is (str/includes? body "save-bar") "editable again")))
     (testing "a live record cannot be restored"
       (is (= 404 (:status (restore admin-user)))))))
 

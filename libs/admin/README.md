@@ -582,6 +582,7 @@ Starting a workflow when an invoice is created in the admin:
 | `/web/admin/:entity/:id` | PUT | Update entity |
 | `/web/admin/:entity/:id` | DELETE | Delete entity |
 | `/web/admin/:entity/bulk-delete` | POST | Bulk delete |
+| `/web/admin/:entity/:id/restore` | POST | Restore a soft-deleted record |
 | `/web/admin/:entity/:id/:field` | PATCH | Inline edit of one field |
 
 ---
@@ -610,6 +611,7 @@ validation of one field (a write answers 422 with every field's errors).
 | `/api/v1/admin/:entity/:id` | GET | One record |
 | `/api/v1/admin/:entity/:id` | PATCH, PUT | Change the fields sent; the others stay |
 | `/api/v1/admin/:entity/:id` | DELETE | Delete (204) |
+| `/api/v1/admin/:entity/:id/restore` | POST | Restore a soft-deleted record (200 with it); 404 when it is not one |
 | `/api/v1/admin/:entity/bulk-delete` | POST | `{ids}`, at most the max page size; answers `{successCount, failedCount}` |
 | `/api/v1/admin/:entity/:id/related/:relationship` | GET | A has-many's records, named by its entity; `limit` |
 | `/api/v1/admin/:entity/options/:field` | GET | What a foreign key or timezone field offers for `q` |
