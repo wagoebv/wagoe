@@ -232,6 +232,17 @@
    [:created-at inst?]
    [:expires-at {:optional true} [:maybe inst?]]])
 
+(def SharedPreference
+  "A setting one user shares with their tenant, as ISharedPreferences keeps it:
+   several under one key, each with its owner (BOU-1184)."
+  [:map {:title "Shared Preference"}
+   [:id :uuid]
+   [:tenant-id {:optional true} [:maybe :uuid]]
+   [:preference-key [:string {:max 255}]]
+   [:owner-id :uuid]
+   [:preference-value {:column-type :text} :string]
+   [:created-at inst?]])
+
 (def RoleRequest
   "What creating or changing a managed role takes."
   [:map {:title "Role Request" :closed true}

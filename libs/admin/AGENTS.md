@@ -180,6 +180,11 @@ What exists, for work on the list screen:
   (`IUserPreferences`, key `admin.filters.<entity>`, at most 20). The forms
   post to `/:entity/saved-filters` and `/:entity/saved-filters/delete` with the address
   bar's query (`admin-ux.js` `initSavedFilters`) and land back on the list.
+  A user who may write the entity can tick Share: the filter then goes to
+  the tenant's shared ones (`ISharedPreferences`, user module), shown after
+  the user's own to all who read the list. Only its owner or an admin may
+  replace, unshare (`/:entity/saved-filters/unshare`, back to the owner's
+  own) or delete it; the forms name it by `shared-id`.
 - **Inline cell edit**: double-click a cell (`entity-cell`), or `i` on the
   j/k row for its first editable cell; Tab saves and edits the next once the
   table refresh settles (`admin-ux.js` `initInlineKeys`) →
@@ -192,10 +197,9 @@ What exists, for work on the list screen:
 - **Record drawer**: a row click opens the record beside the list
   (`core.ui.drawer`).
 
-Open: there is no admin port yet for state kept per user (saved filters,
-column choice). It needs a new protocol, not a method on an existing one,
-delegated in both wrappers (see Layers). Nor does the admin have migrations
-yet: framework migrations live in `libs/<lib>/resources/wagoe/<lib>/migrations`
+State kept per user or tenant (column choice, saved filters) lives in the
+user module (`IUserPreferences`, `ISharedPreferences`). The admin has no
+migrations yet: framework migrations live in `libs/<lib>/resources/wagoe/<lib>/migrations`
 and new ids end in an odd second (development reference). An unfinished
 protocol goes in a `^:no-doc` namespace until its ticket is done
 (CONTRIBUTING "Unfinished work on main").

@@ -7,6 +7,7 @@
    [clojure.string :as str]
    [malli.core :as m]
    [wagoe.admin.ports :as ports]
+   [wagoe.core.http.access :as access]
    [wagoe.admin.core.ui :as admin-ui]
    [wagoe.admin.core.ui.base :as base]
    [wagoe.admin.core.ui.filters :as filters]
@@ -233,6 +234,11 @@
        (remove #(or (str/blank? %) (str/starts-with? % "page=")))
        (str/join "&")))
 
+(defn- back-to-list
+  "Back to the list at `query`."
+  [entity-name query]
+  (ring-response/redirect (str (base/list-path entity-name) (when (seq query) (str "?" query))) :see-other))
+
 (defn- change-saved-filters-handler
   "A POST changing the user's saved filters of a list to `(f filters name
    query)`, from the form's `name` and `query` (page dropped), then back to
@@ -259,31 +265,143 @@
               (do (when (satisfies? user-ports/IUserPreferences user-service)
                     (user-ports/save-user-preference user-service (:id user) (filters-key entity-name)
                                                      (not-empty changed)))
-                  (ring-response/redirect
-                   (str (base/list-path entity-name) (when (seq query) (str "?" query)))
-                   :see-other)))))))))
+                  (back-to-list entity-name query)))))))))
+
+(defn- with-filter
+  "`filters` with `entry` last, replacing one of its name, the oldest dropped past the limit."
+  [filters entry]
+  (->> (conj (filterv #(not= (:name entry) (:name %)) filters) entry)
+       (take-last max-saved-filters)
+       vec))
+
+(defn- request-tenant
+  "The tenant whose shared filters `request` sees: the one it resolved, else the user's own."
+  [request user]
+  (or (get-in request [:tenant :id]) (:tenant-id user)))
+
+(defn- shared-filters
+  "The list's filters shared in `tenant`, oldest first, as {:id :owner-id
+   :name :query}; [] for none or no store (BOU-1184). Entries of another
+   shape are skipped."
+  [user-service tenant entity-name]
+  (if (satisfies? user-ports/ISharedPreferences user-service)
+    (into [] (keep (fn [{:keys [id owner-id value]}]
+                     (let [entry (when (map? value) (update-keys value keyword))]
+                       (when (m/validate SavedFilter entry)
+                         (assoc entry :id id :owner-id owner-id)))))
+          (user-ports/shared-preferences user-service tenant (filters-key entity-name)))
+    []))
+
+(defn- manages?
+  "Whether `user` may change shared filter `entry`: its owner, or an admin."
+  [user entry]
+  (or (access/same-id? (:id user) (:owner-id entry)) (permissions/is-admin? user)))
+
+(defn- assert-manages!
+  [user entry]
+  (when-not (manages? user entry)
+    (throw (ex-info "Only its owner or an admin may change a shared filter"
+                    {:type :forbidden :shared-filter (:id entry)}))))
+
+(defn- change-shared-filter
+  "Runs `f` on a ctx map of the list's shared filters after the view check;
+   :invalid is 400, :none 404, else back to the list (BOU-1184)."
+  [schema-provider user-service request f]
+  (let [user        (support/require-admin-user! request schema-provider)
+        entity-name (support/get-entity-name request)
+        query       (without-page (get-in request [:form-params "query"]))]
+    (if-not (ports/validate-entity-exists schema-provider entity-name)
+      {:status 404 :body ""}
+      (let [config (ports/get-entity-config schema-provider entity-name)
+            tenant (request-tenant request user)]
+        (shell-permissions/assert-can-view-entity! user entity-name config)
+        (if-not (and (m/validate ListQuery query) (satisfies? user-ports/ISharedPreferences user-service))
+          {:status 400 :body ""}
+          (case (f {:user user :entity-name entity-name :config config :tenant tenant
+                    :key (filters-key entity-name) :query query :params (:form-params request)
+                    :shared (shared-filters user-service tenant entity-name)})
+            :invalid {:status 400 :body ""}
+            :none    {:status 404 :body ""}
+            (back-to-list entity-name query)))))))
+
+(defn- shared-entry
+  "The shared filter the form's `shared-id` names, :none for none."
+  [{:keys [shared params]}]
+  (let [id (some-> (get params "shared-id") parse-uuid)]
+    (or (when id (first (filter #(= id (:id %)) shared))) :none)))
+
+(defn- share-filter
+  "Shares the list's current query under a name, replacing a shared one of
+   that name its owner or an admin asks for. Needs write on the entity; past
+   the limit refused, as the oldest is someone else's (BOU-1184)."
+  [user-service {:keys [user entity-name config tenant key query params shared]}]
+  (shell-permissions/assert-can-edit-entity! user entity-name config)
+  (let [entry {:name (str/trim (get params "name" "")) :query query}
+        same  (first (filter #(= (:name entry) (:name %)) shared))]
+    (cond
+      (not (m/validate SavedFilter entry))     :invalid
+      ;; Another's name is taken, not forbidden: names are no secret
+      (and same (not (manages? user same)))    :invalid
+      same                                     (user-ports/update-shared-preference user-service tenant key (:id same) entry)
+      (>= (count shared) max-saved-filters)    :invalid
+      :else                                    (user-ports/share-preference user-service tenant key (:id user) entry))))
 
 (defn save-filter-handler
   "Saves the list's current query under a name, replacing one of that name;
-   past the limit the oldest goes (BOU-1178)."
+   past the limit the oldest goes (BOU-1178). With `shared` in the form it is
+   shared with the user's tenant instead (BOU-1184)."
   [_admin-service schema-provider _config user-service]
-  (change-saved-filters-handler
-   schema-provider user-service
-   (fn [filters filter-name query]
-     (let [entry {:name (str/trim filter-name) :query query}]
-       (if (m/validate SavedFilter entry)
-         (->> (conj (filterv #(not= (:name entry) (:name %)) filters) entry)
-              (take-last max-saved-filters)
-              vec)
-         :invalid)))))
+  (let [own (change-saved-filters-handler
+             schema-provider user-service
+             (fn [filters filter-name query]
+               (let [entry {:name (str/trim filter-name) :query query}]
+                 (if (m/validate SavedFilter entry) (with-filter filters entry) :invalid))))]
+    (fn [request]
+      (if (get-in request [:form-params "shared"])
+        (change-shared-filter schema-provider user-service request (partial share-filter user-service))
+        (own request)))))
 
 (defn delete-filter-handler
-  "Drops the saved filter of that name (BOU-1178)."
+  "Drops the saved filter of that name (BOU-1178), or with `shared-id` the
+   shared one, for its owner or an admin (BOU-1184)."
   [_admin-service schema-provider _config user-service]
-  (change-saved-filters-handler
-   schema-provider user-service
-   (fn [filters filter-name _query]
-     (filterv #(not= filter-name (:name %)) filters))))
+  (let [own (change-saved-filters-handler
+             schema-provider user-service
+             (fn [filters filter-name _query]
+               (filterv #(not= filter-name (:name %)) filters)))]
+    (fn [request]
+      (if (get-in request [:form-params "shared-id"])
+        (change-shared-filter
+         schema-provider user-service request
+         (fn [{:keys [user tenant key] :as ctx}]
+           (let [entry (shared-entry ctx)]
+             (if (= :none entry)
+               :none
+               (do (assert-manages! user entry)
+                   (user-ports/update-shared-preference user-service tenant key (:id entry) nil))))))
+        (own request)))))
+
+(defn unshare-filter-handler
+  "Stops sharing a shared filter: it goes back to its owner's own filters.
+   For its owner or an admin; refused without a store for those, as the
+   filter would be lost (BOU-1184)."
+  [_admin-service schema-provider _config user-service]
+  (fn [request]
+    (change-shared-filter
+     schema-provider user-service request
+     (fn [{:keys [user entity-name tenant key] :as ctx}]
+       (let [entry (shared-entry ctx)]
+         (cond
+           (= :none entry) :none
+           (not (satisfies? user-ports/IUserPreferences user-service)) :invalid
+           :else
+           (do
+             (assert-manages! user entry)
+             (user-ports/save-user-preference
+              user-service (:owner-id entry) key
+              (with-filter (saved-filters user-service {:id (:owner-id entry)} entity-name)
+                (select-keys entry [:name :query])))
+             (user-ports/update-shared-preference user-service tenant key (:id entry) nil))))))))
 
 (defn entity-list-handler
   "The entity list page: table, search, sorting, paging, filters. Its own
@@ -320,6 +438,8 @@
                                                                      :display display
                                                                      :saved-view (saved-view user-service user entity-name)
                                                                      :saved-filters (saved-filters user-service user entity-name)
+                                                                     :shared-filters (mapv #(assoc % :can-manage (manages? user %))
+                                                                                           (shared-filters user-service (request-tenant request user) entity-name))
                                                                      :query-string (without-page (:query-string request))
                                                                      :parent-trail (support/parent-trail
                                                                                     admin-service schema-provider

@@ -583,6 +583,9 @@ Starting a workflow when an invoice is created in the admin:
 | `/web/admin/:entity/:id` | DELETE | Delete entity |
 | `/web/admin/:entity/bulk-delete` | POST | Bulk delete |
 | `/web/admin/:entity/:id/restore` | POST | Restore a soft-deleted record |
+| `/web/admin/:entity/saved-filters` | POST | Save the list's query under a name; with `shared`, for the whole tenant |
+| `/web/admin/:entity/saved-filters/delete` | POST | Delete a saved filter, or with `shared-id` a shared one (its owner or an admin) |
+| `/web/admin/:entity/saved-filters/unshare` | POST | Stop sharing a filter: it goes back to its owner's own (its owner or an admin) |
 | `/web/admin/:entity/:id/:field` | PATCH | Inline edit of one field |
 
 ---

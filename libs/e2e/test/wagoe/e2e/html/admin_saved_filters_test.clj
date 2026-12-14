@@ -1,6 +1,6 @@
 (ns wagoe.e2e.html.admin-saved-filters-test
   "A list's query is saved under a name, shows as a tab, and a digit opens it
-   again (BOU-1178)."
+   again (BOU-1178); shared, it shows for the tenant until unshared (BOU-1184)."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
             [com.blockether.spel.core :as spel]
             [com.blockether.spel.page :as page]
@@ -38,5 +38,19 @@
       (page/wait-for-load-state pg)
       (wait! pg "document.querySelector('input[name=search]').value === 'admin'"))
     (testing "deleted, its tab is gone"
-      (loc/click (page/locator pg ".saved-filter-delete button[type=submit]"))
-      (wait! pg "!document.querySelector('.saved-filters a[data-saved-filter]')"))))
+      (loc/click (page/locator pg ".saved-filter-action button[type=submit]"))
+      (wait! pg "!document.querySelector('.saved-filters a[data-saved-filter]')"))
+    (testing "shared, it is a shared tab; unshared, the admin's own again"
+      (loc/fill (page/locator pg ".saved-filter-save input[name=name]") "Everyone's")
+      (loc/check (page/locator pg ".saved-filter-save input[name=shared]"))
+      (loc/click (page/locator pg ".saved-filter-save button[type=submit]"))
+      (wait! pg "!!document.querySelector('.saved-filter-tab.shared a[data-saved-filter=\"1\"]')")
+      (page/navigate pg (admin/admin-url "/users"))
+      (page/wait-for-load-state pg)
+      (loc/click (page/locator pg ".admin-topbar"))
+      (page/keyboard-press pg "1")
+      (wait! pg "location.search.includes('search=admin')")
+      (page/wait-for-load-state pg)
+      (loc/click (page/locator pg "form[action$='/saved-filters/unshare'] button[type=submit]"))
+      (wait! pg "!document.querySelector('.saved-filter-tab.shared')")
+      (is (= "Everyone's" (page/evaluate pg "document.querySelector('.saved-filters a[data-saved-filter=\"1\"]').textContent"))))))
