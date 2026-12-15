@@ -87,6 +87,8 @@
            hx-target hx-swap hx-push-url? extra-params]
     :or {hx-swap "outerHTML"}}]
   (let [active?  (= current-sort field)
+        ;; ?sort=name without a dir sorts ascending (BOU-1174)
+        current-dir (or current-dir :asc)
         next-dir (if (and active? (= current-dir :asc)) :desc :asc)
         icon-symbol (cond
                       (not active?) nil

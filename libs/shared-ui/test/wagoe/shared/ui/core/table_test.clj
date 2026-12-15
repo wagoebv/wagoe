@@ -35,7 +35,18 @@
       (is (str/includes? (:hx-get attrs) "dir=asc"))
       (is (str/includes? (:hx-push-url attrs) "dir=asc"))
       (is (= "descending" (get-in th [1 :aria-sort])))
-      (is (= [:span.sort-icon {:aria-hidden "true"} "↓"] (last (last th)))))))
+      (is (= [:span.sort-icon {:aria-hidden "true"} "↓"] (last (last th))))))
+
+  (testing "a sort without a direction is ascending (?sort=email, BOU-1174)"
+    (let [th (table-ui/sortable-th {:label "Email"
+                                    :field :email
+                                    :current-sort :email
+                                    :current-dir nil
+                                    :base-url "/web/admin/users/table"
+                                    :page-size 20})]
+      (is (str/includes? (get-in th [2 1 :hx-get]) "dir=desc"))
+      (is (= "ascending" (get-in th [1 :aria-sort])))
+      (is (str/includes? (get-in th [1 :class]) "sort-dir-asc")))))
 
 (deftest ^:unit sortable-th-is-a-header-holding-a-button-test
   ;; A role on the th hid it as a column header, and Enter did not sort
