@@ -68,7 +68,7 @@
    - :label         string label to display
    - :field         keyword used as :sort in TableQuery
    - :current-sort  current :sort from TableQuery
-   - :current-dir   current :dir from TableQuery
+   - :current-dir   current :dir from TableQuery; nil means :asc
    - :base-url      base path (e.g. \"/web/users\")
    - :page          current page (integer)
    - :page-size     current page-size (integer)
