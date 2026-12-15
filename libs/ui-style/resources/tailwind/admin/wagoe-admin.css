@@ -734,15 +734,15 @@
 /* =============================================================================
    Data Tables - Compact 40px rows
    ============================================================================= */
+/* app.css fixes every data-table's layout. In the admin only an entity list,
+   the one with a select column, needs it for its sticky identifier column, and
+   the audit list for its ellipsed emails; the rest size to content (BOU-1175) */
 .admin-content .data-table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: auto;
 }
-/* app.css fixes every data-table's layout. In the admin only an entity list,
-   the one with a select column, needs it for its sticky identifier column;
-   other tables size to their content (BOU-1175) */
-.admin-content .data-table { table-layout: auto; }
-.admin-content .data-table:has(th.checkbox-header) {
+.admin-content .data-table:is(:has(th.checkbox-header), .audit-table) {
   table-layout: fixed;
 }
 
@@ -752,7 +752,6 @@
   z-index: 1;
 }
 
-/* Force equal distribution for debugging */
 .admin-content .data-table th:where(:not(table.data-table th.actions-header)),
 .admin-content .data-table td {
   width: auto;
@@ -2679,19 +2678,6 @@ button.htmx-request::after,
   @apply mt-3;
 }
 
-.audit-table-card #audit-table {
-  @apply table-fixed;
-}
-
-.audit-table-card #audit-table th:first-child,
-.audit-table-card #audit-table td:first-child {
-  @apply font-mono text-sm;
-}
-
-.audit-table-card #audit-table td {
-  @apply align-top;
-}
-
 .audit-detail-modal h3 {
   @apply text-lg font-semibold;
 }
@@ -4250,10 +4236,6 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
 
 /* .admin-content pads it already; the grid gap spaces the filter form */
 .workflow-page { display: grid; gap: var(--space-5); padding: 0; }
-/* Not an entity list: no checkbox, sticky identifier or actions column */
-.admin-content .workflow-page .data-table :is(th, td) { width: auto; text-align: left; box-shadow: none; }
-/* Not th: a sort button's hit area spans its positioned header cell */
-.admin-content .workflow-page .data-table td { position: static; }
 .workflow-card {
   background: var(--surface-0);
   border: 1px solid var(--border-default);
@@ -4284,8 +4266,6 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
    ----------------------------------------------------------------------------- */
 
 .rights-list-page .list-intro { margin: 0; color: var(--text-muted); font-size: var(--text-sm); }
-/* Not an entity list: no checkbox or sticky identifier column */
-.admin-content .rights-list-page .data-table td { position: static; box-shadow: none; }
 /* A module's heading row in a list grouped by module */
 .admin-content .data-table tbody tr.list-group-row,
 .admin-content .data-table tbody tr.list-group-row:hover { background: var(--surface-1); }
