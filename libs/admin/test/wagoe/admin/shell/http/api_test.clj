@@ -313,6 +313,16 @@
     (is (= 404 (:status (call admin :patch (str "/admin/api-tags/" id) :body {:name "Back"}))))
     (is (= "Gone" (column :api_tags id :name)))))
 
+(deftest ^:integration ^:security a-soft-deleted-record-is-not-deleted-again
+  ;; BOU-1192
+  (let [id (tag! "Gone")]
+    (is (= 204 (:status (call admin :delete (str "/admin/api-tags/" id)))))
+    (let [first-delete (column :api_tags id :deleted_at)
+          {:keys [status body]} (call admin :post "/admin/api-tags/bulk-delete" :body {:ids [id]})]
+      (is (= 200 status))
+      (is (= {:successCount 0 :failedCount 1} (select-keys body [:successCount :failedCount])))
+      (is (= first-delete (column :api_tags id :deleted_at))))))
+
 (deftest ^:integration delete-and-bulk-delete
   (let [lone (customer!)
         with-order (customer!)]
