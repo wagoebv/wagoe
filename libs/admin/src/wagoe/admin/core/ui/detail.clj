@@ -820,7 +820,8 @@
    fields as a create form's child rows (`forms/child-param`)."
   [relationship index id values errors display]
   (let [{:keys [delete? link? fields]} (:manage relationship)
-        child-cfg (:entity-config relationship)
+        ;; A new child as the create form has it: a column with a default may be left empty
+        child-cfg (cond-> (:entity-config relationship) (nil? id) introspection/for-create)
         child     (:entity relationship)
         swap      {:hx-target (str "#" (panel-id relationship)) :hx-swap "outerHTML"}
         singular  (introspection/singular-label child-cfg child)]
@@ -838,8 +839,8 @@
         [:button.button.ghost (merge {:type "button" :hx-post (children-url relationship id "unlink")} swap)
          [:t :admin/child-unlink]])
       (when (and id delete?)
-        [:button.button.ghost (merge {:type       "button" :hx-post (children-url relationship id "delete")
-                                      :hx-confirm [:t :admin/child-remove-confirm {:entity singular}]}
+        [:button.button.ghost (merge {:type "button" :hx-post (children-url relationship id "delete")}
+                                     (modal/confirm-attrs (str (panel-id relationship) "-remove"))
                                      swap)
          (icons/icon :trash {:size 14}) [:t :admin/button-remove-row]])]]))
 
@@ -870,6 +871,12 @@
        [:p.empty-state [:t :admin/relationship-empty-state {:label (:label relationship)}]])
      (map-indexed (fn [i record] (row i (str (get record pk)) record)) records)
      (when create? (row (count records) nil {}))
+     (when (and (:delete? (:manage relationship)) (seq records))
+       (modal/confirm-modal {:id      (str (panel-id relationship) "-remove")
+                             :title   [:t :admin/button-remove-row]
+                             :message [:t :admin/child-remove-confirm
+                                       {:entity (introspection/singular-label child-cfg (:entity relationship))}]
+                             :danger? true}))
      (when link?
        [:form.child-link {:class     "child-link" :hx-post (children-url relationship nil "link")
                           :hx-target (str "#" (panel-id relationship)) :hx-swap "outerHTML"}
