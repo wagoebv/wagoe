@@ -113,3 +113,13 @@
       (page/reload pg)
       (page/wait-for-load-state pg)
       (is (= "no-such-workflow" (loc/input-value (page/locator pg "#workflow-filter-workflow-id")))))))
+
+(deftest ^:integration ^:e2e only-an-entity-list-fixes-its-table-layout
+  ;; BOU-1175: every admin table was fixed, each other list opting back out
+  (spel/with-testing-page [pg]
+    (admin/login-as-admin! pg fx/*seed*)
+    (let [layout #(page/evaluate pg "getComputedStyle(document.querySelector('.admin-content .data-table')).tableLayout")]
+      (open! pg "/web/admin/roles")
+      (is (= "auto" (layout)) "a list without a select column sizes to its content")
+      (open! pg "/web/admin/users")
+      (is (= "fixed" (layout)) "an entity list keeps its fixed columns"))))
