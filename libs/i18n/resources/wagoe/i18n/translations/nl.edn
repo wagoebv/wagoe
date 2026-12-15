@@ -816,6 +816,8 @@
  :admin/child-link                 "Koppelen"
  :admin/child-link-placeholder     "Bestaande {entity} koppelen…"
  :admin/child-remove-confirm       "Deze {entity} verwijderen?"
+ :admin/child-gone                 "Deze rij is intussen gewijzigd: laad de pagina opnieuw"
+ :admin/child-link-choose          "Kies er een om te koppelen"
  :admin/button-add-record          "Rij toevoegen"
  :admin/json-invalid               "Geen geldige JSON"
  :admin/json-shape-invalid         "Niet de vorm die dit veld aanneemt"

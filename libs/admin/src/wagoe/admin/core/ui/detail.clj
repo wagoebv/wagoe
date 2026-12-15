@@ -443,7 +443,7 @@
     (if optional?
       [:details {:class         "form-section form-field-group form-section-optional"
                  :data-group-id group-id
-                 :open          open?}
+                 :open          (boolean open?)}
        [:summary {:class "form-section-toggle"}
         [:div.form-section-header
          [:h3.form-section-title (:label group)]

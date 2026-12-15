@@ -818,6 +818,8 @@
  :admin/child-link                 "Link"
  :admin/child-link-placeholder     "Link an existing {entity}…"
  :admin/child-remove-confirm       "Remove this {entity}?"
+ :admin/child-gone                 "This row was changed meanwhile: reload the page"
+ :admin/child-link-choose          "Choose one to link"
  :admin/button-add-record          "Add row"
  :admin/json-invalid               "Not valid JSON"
  :admin/json-shape-invalid         "Not the shape this field takes"

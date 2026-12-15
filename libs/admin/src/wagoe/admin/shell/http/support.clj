@@ -795,35 +795,35 @@
    (foreign-key-options admin-service config entity-configs entity-name
                         (get-in entity-configs [entity-name :editable-fields]) values))
   ([admin-service config entity-configs entity-name fields values]
-   (let [entity-config (get entity-configs entity-name)
-         page-size     (get-in config [:pagination :max-page-size] 200)]
-     (into (into {} (for [field fields :when (timezone-field? entity-config field)]
-                      [field (timezone-combobox entity-name field values)]))
-           (for [[field parent] (introspection/declared-parents entity-name entity-configs)
-                 :when (some #{field} fields)
-                 :let  [parent-cfg (get entity-configs parent)
-                        label      (label-field parent-cfg)
-                        page       (try (ports/list-entities admin-service parent
-                                                             {:limit page-size :sort label :sort-dir :asc})
-                                        (catch Exception e
-                                          (log/warn e "foreign key left as a text input: parent rows unreadable"
-                                                    {:entity entity-name :field field :parent parent})
-                                          ::unreadable))
-                        rows       (:records page)
-                        current    (some-> (get values field) str)
-                        readable?  (not= ::unreadable page)
-                        fits?      (and readable? (<= (:total-count page 0) (count rows)))]
-                 :when (and readable? (or fits? (text-label? parent-cfg)))]
-             (if-not fits?
-               [field {:url   (options-url entity-name field)
-                       :label (when current (current-label admin-service parent parent-cfg rows current))}]
-               (let [options (mapv #(row->option parent-cfg %) rows)]
-                 [field (cond->> (cond-> options
+  (let [entity-config (get entity-configs entity-name)
+        page-size     (get-in config [:pagination :max-page-size] 200)]
+    (into (into {} (for [field fields :when (timezone-field? entity-config field)]
+                     [field (timezone-combobox entity-name field values)]))
+          (for [[field parent] (introspection/declared-parents entity-name entity-configs)
+                :when (some #{field} fields)
+                :let  [parent-cfg (get entity-configs parent)
+                       label      (label-field parent-cfg)
+                       page       (try (ports/list-entities admin-service parent
+                                                            {:limit page-size :sort label :sort-dir :asc})
+                                       (catch Exception e
+                                         (log/warn e "foreign key left as a text input: parent rows unreadable"
+                                                   {:entity entity-name :field field :parent parent})
+                                         ::unreadable))
+                       rows       (:records page)
+                       current    (some-> (get values field) str)
+                       readable?  (not= ::unreadable page)
+                       fits?      (and readable? (<= (:total-count page 0) (count rows)))]
+                :when (and readable? (or fits? (text-label? parent-cfg)))]
+            (if-not fits?
+              [field {:url   (options-url entity-name field)
+                      :label (when current (current-label admin-service parent parent-cfg rows current))}]
+              (let [options (mapv #(row->option parent-cfg %) rows)]
+                [field (cond->> (cond-> options
                                   ;; A parent the list does not show (soft-deleted): kept,
                                   ;; so saving the form does not change it.
-                                   (and current (not-any? #(= current (first %)) options))
-                                   (conj [current current]))
-                          (not (get-in entity-config [:fields field :required])) (into [["" "—"]]))])))))))
+                                  (and current (not-any? #(= current (first %)) options))
+                                  (conj [current current]))
+                         (not (get-in entity-config [:fields field :required])) (into [["" "—"]]))])))))))
 
 (defn- all-entity-configs [schema-provider]
   (:configs (entity-configs schema-provider)))
@@ -911,7 +911,7 @@
   [admin-service child-cfg rel q]
   (when (text-label? child-cfg)
     (let [label (label-field child-cfg)
-          fk    (some-> (:foreign-key rel) name (str/replace "_" "-") keyword)]
+          fk    (get-in rel [:manage :fk])]
       (mapv #(row->option child-cfg %)
             (:records (ports/list-entities admin-service (:entity rel)
                                            {:limit   combobox/limit :sort label :sort-dir :asc
@@ -1230,7 +1230,7 @@
   500)
 
 (defn- managed-relationship
-  "`rel` with :manage {:create? :edit? :delete? :link? :fields} when `user`
+  "`rel` with :manage {:create? :edit? :delete? :link? :fields :fk} when `user`
    changes its children on the parent's page (BOU-1189): an editable has-many
    whose child the user may edit, written here or by its :writer, its foreign
    key on its form. Each flag is a permission of the user's on the child."
@@ -1247,7 +1247,17 @@
                       :edit?   true
                       :delete? (boolean (:can-delete perms))
                       :link?   (forms/linkable? rel child-cfg)
-                      :fields  (vec (remove #{fk} (:editable-fields child-cfg)))}))))
+                      :fields  (vec (remove #{fk} (:editable-fields child-cfg)))
+                      :fk      fk}))))
+
+(defn managed
+  "Has-many `rel` with the child's config and, where `user` changes its
+   children on the parent's page, :manage (BOU-1189)."
+  [admin-service entity-configs rel user]
+  (cond-> (managed-relationship (assoc rel :entity-config (get entity-configs (:entity rel)))
+                                (get entity-configs (:entity rel)) user)
+    ;; A service without the port links nothing
+    (not (satisfies? ports/IChildLinks admin-service)) (update :manage #(some-> % (assoc :link? false)))))
 
 (defn related-panel
   "Has-many `rel` of record `record-id` as its page shows it: [rel page],
@@ -1261,17 +1271,13 @@
         ;; One row more tells whether there are others
         rows       (ports/list-related-entities admin-service entity-name record-id (assoc rel :limit (inc panel-size)))
         page       (vec (take panel-size rows))
-        rel        (cond-> (assoc rel
-                                  :entity-config (get entity-configs child)
+        rel        (cond-> (assoc (managed admin-service entity-configs rel user)
                                   :parent-entity entity-name
                                   :parent-id record-id
                                   :has-more? (> (count rows) panel-size))
                      (:editable rel) (assoc :return-to (str "/web/admin/" (name entity-name) "/" record-id))
                      (seq page)
-                     (assoc :overview (overview admin-service child {:overview/fields (:fields rel)} page)))
-        rel        (cond-> (managed-relationship rel (:entity-config rel) user)
-                     ;; A service without the port links nothing
-                     (not (satisfies? ports/IChildLinks admin-service)) (update :manage #(some-> % (assoc :link? false))))]
+                     (assoc :overview (overview admin-service child {:overview/fields (:fields rel)} page)))]
     [(cond-> rel
        (:manage rel)
        (update :entity-config admin-ui/with-field-options
@@ -1284,9 +1290,8 @@
   [admin-service config rel request]
   (let [[zones params] (form-zone-options config request (or (:form-params request) {}))
         [_ child-params] (forms/split-child-params params)
-        [index raw]    (first (get child-params (:entity rel)))
-        fk             (some-> (:foreign-key rel) name (str/replace "_" "-") keyword)]
-    (parse-child-row admin-service (assoc rel :fk fk :fields (get-in rel [:manage :fields])
+        [index raw]    (first (get child-params (:entity rel)))]
+    (parse-child-row admin-service (assoc rel :fk (get-in rel [:manage :fk]) :fields (get-in rel [:manage :fields])
                                           :entity-config (:entity-config rel))
                      zones (or index "0") (or raw {}))))
 

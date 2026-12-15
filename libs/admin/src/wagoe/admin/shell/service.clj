@@ -1389,14 +1389,23 @@
                 (pos? (last (mapv #(clear! tx %) tables))))))
           db-ctx))))
 
+(defn child-links!
+  "Throw a :validation-error unless `service` links children (IChildLinks),
+   for a wrapper over a service that may not."
+  [service]
+  (when-not (satisfies? ports/IChildLinks service)
+    (throw (ex-info "Children are not linked by this admin service" {:type :validation-error}))))
+
 (defn- linkable-rel
   "The has-many of `entity-name` over `child` and the child's config, when
    `forms/linkable?` admits it; else a :validation-error."
   [schema-provider entity-name child]
   (let [rel       (some #(when (= child (:entity %)) %)
                         (:has-many (ports/get-entity-config schema-provider entity-name)))
-        child-cfg (some->> rel (child-config schema-provider))]
-    (when-not (forms/linkable? rel child-cfg)
+        child-cfg (some->> rel (child-config schema-provider))
+        fk        (some-> (:foreign-key rel) name (str/replace "_" "-") keyword)]
+    ;; A foreign key an update leaves out is not linked either
+    (when-not (and (forms/linkable? rel child-cfg) (not (some #{fk} (unwritten-keys child-cfg))))
       (throw (ex-info (str (name child) " of " (name entity-name) " cannot be linked or unlinked")
                       {:type :validation-error :entity-name entity-name :child child})))
     [rel child-cfg]))
@@ -1405,7 +1414,8 @@
   "Sets `child-id`'s foreign key in has-many `child` of `entity-name` to
    `parent-id` (link) or nil (unlink), the row being a live child of no
    parent or of `parent-id` respectively. An unlink keeps the has-many's
-   :min, counted after it in its transaction, which then rolls back.
+   :min, counted after it in its transaction, which then rolls back; as
+   check-minimums!, two unlinks at once may still pass it.
    The child, read back."
   [db-ctx schema-provider entity-name parent-id child child-id link?]
   (let [[rel child-cfg] (linkable-rel schema-provider entity-name child)
@@ -1983,11 +1993,13 @@
   ;; A link or unlink is an update of the child's foreign key
   ports/IChildLinks
   (link-child [_ entity-name parent-id child child-id]
+    (child-links! inner)
     (let [prior  (ports/get-entity inner child child-id)
           record (ports/link-child inner entity-name parent-id child child-id)]
       (publish-lifecycle! publisher schema-provider :admin/entity-updated child child-id record prior)
       record))
   (unlink-child [_ entity-name parent-id child child-id]
+    (child-links! inner)
     (let [prior  (ports/get-entity inner child child-id)
           record (ports/unlink-child inner entity-name parent-id child child-id)]
       (publish-lifecycle! publisher schema-provider :admin/entity-updated child child-id record prior)

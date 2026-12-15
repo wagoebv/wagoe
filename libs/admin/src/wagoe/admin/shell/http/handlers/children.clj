@@ -4,7 +4,6 @@
    again. The child's own permissions and checks decide, as on its pages:
    a remove keeps the has-many's :min, through delete-entity."
   (:require
-   [clojure.string :as str]
    [ring.util.response :as ring-response]
    [wagoe.admin.core.ui :as admin-ui]
    [wagoe.admin.ports :as ports]
@@ -34,12 +33,12 @@
         rel         (or (some #(when (= child (:entity %)) %) (:has-many cfg))
                         (not-found "No such relationship" {:entity-name entity-name :child child}))
         configs     (:configs (support/entity-configs schema-provider))
-        panel       #(support/related-panel admin-service config configs entity-name parent-id rel user)
-        [managed]   (panel)]
+        managed     (support/managed admin-service configs rel user)]
     (when-not (:manage managed)
       (not-found "Its children are not changed here" {:entity-name entity-name :child child}))
-    {:user user :entity-name entity-name :parent-id parent-id :child child :rel managed :panel panel
-     :child-cfg (:entity-config managed)}))
+    {:user user :entity-name entity-name :parent-id parent-id :child child :rel managed
+     :child-cfg (:entity-config managed) :fk (get-in managed [:manage :fk])
+     :panel #(support/related-panel admin-service config configs entity-name parent-id rel user)}))
 
 (defn- respond
   "The panel, with `rejected` {:id :values :errors} shown on its row."
@@ -51,12 +50,16 @@
       status (ring-response/status status))))
 
 (defn- refused
-  "A refused change: 409 and an error toast, the panel left as it is."
+  "A refused change: 409 and an error toast, the panel left as it is. A row
+   gone or moved meanwhile says so, as the panel is out of date."
   [request e]
-  (-> (ring-response/response "")
-      (ring-response/status 409)
-      (ring-response/header "HX-Reswap" "none")
-      (toast/with-error-toast (support/refusal-message request e))))
+  (let [e (if (and (= :not-found (:type (ex-data e))) (not (:message-key (ex-data e))))
+            (ex-info "Child gone" (assoc (ex-data e) :message-key :admin/child-gone))
+            e)]
+    (-> (ring-response/response "")
+        (ring-response/status 409)
+        (ring-response/header "HX-Reswap" "none")
+        (toast/with-error-toast (support/refusal-message request e)))))
 
 (defn- change
   "Runs `f` with the context, then answers the panel; a refusal of the
@@ -68,15 +71,11 @@
         (f ctx request)
         (respond config request ctx)
         (catch clojure.lang.ExceptionInfo e
-          (let [{:keys [type errors]} (ex-data e)]
+          (let [{:keys [type] ::keys [rejected]} (ex-data e)]
             (cond
-              (::rejected (ex-data e))                            (respond config request ctx 422 (::rejected (ex-data e)))
-              (and (= :validation-error type) (map? errors))      (respond config request ctx 422
-                                                                           {:id     (get-in request [:path-params :child-id])
-                                                                            :values (::values (ex-data e))
-                                                                            :errors errors})
-              (#{:conflict :not-found :validation-error} type)    (refused request e)
-              :else                                               (throw e))))))))
+              rejected                                         (respond config request ctx 422 rejected)
+              (#{:conflict :not-found :validation-error} type) (refused request e)
+              :else                                            (throw e))))))))
 
 (defn- row!
   "The submitted row's data, or an ex-info naming the row and its errors."
@@ -89,11 +88,16 @@
     data))
 
 (defn- written!
-  "Runs the write `f` of `data`; a refusal on its fields keeps the values."
-  [data f]
+  "Runs the write `f` of `data`; a refusal on its fields is the row again."
+  [request data f]
   (try (f)
        (catch clojure.lang.ExceptionInfo e
-         (throw (ex-info (ex-message e) (assoc (ex-data e) ::values data) e)))))
+         (let [errors (:errors (ex-data e))]
+           (throw (if (map? errors)
+                    (ex-info "Child row refused"
+                             (assoc (ex-data e) ::rejected {:id (get-in request [:path-params :child-id])
+                                                            :values data :errors errors}) e)
+                    e))))))
 
 (defn- child-id [request]
   (get-in request [:path-params :child-id]))
@@ -103,20 +107,18 @@
    blank row."
   [admin-service schema-provider config]
   (change admin-service schema-provider config
-          (fn [{:keys [user child child-cfg parent-id rel] :as ctx} request]
+          (fn [{:keys [user child child-cfg parent-id rel fk] :as ctx} request]
             (shell-permissions/assert-can-create-entity! user child child-cfg)
             (when-not (get-in rel [:manage :create?])
               (throw (ex-info "Children are not added here" {:type :forbidden})))
-            (let [data (row! admin-service config ctx request)
-                  fk   (some #(when (= (name (:foreign-key rel)) (name %)) %) (:editable-fields child-cfg))]
-              (written! data #(ports/create-entity admin-service child (assoc data (or fk (:foreign-key rel)) parent-id)))))))
+            (let [data (row! admin-service config ctx request)]
+              (written! request data #(ports/create-entity admin-service child (assoc data fk parent-id)))))))
 
 (defn- own-child!
   "Throw :not-found unless `id` is a child of this parent, so a row of
    another parent is not changed through this one's page."
-  [admin-service {:keys [child parent-id rel]} id]
-  (let [record (ports/get-entity admin-service child id)
-        fk     (some-> (:foreign-key rel) name (str/replace "_" "-") keyword)]
+  [admin-service {:keys [child parent-id fk]} id]
+  (let [record (ports/get-entity admin-service child id)]
     (when-not (and record (= parent-id (str (get record fk))))
       (not-found "Not a child of this record" {:entity-name child :id id}))
     record))
@@ -129,7 +131,7 @@
             (shell-permissions/assert-can-edit-entity! user child child-cfg)
             (own-child! admin-service ctx (child-id request))
             (let [data (row! admin-service config ctx request)]
-              (written! data #(ports/update-entity admin-service child (child-id request) data))))))
+              (written! request data #(ports/update-entity admin-service child (child-id request) data))))))
 
 (defn delete-child-handler
   "POST /:entity/:id/children/:child/:child-id/delete — the child removed,
@@ -157,7 +159,7 @@
             (linking! ctx)
             (let [id (not-empty (get-in request [:form-params "child-id"]))]
               (when-not id
-                (throw (ex-info "Choose one to link" {:type :validation-error})))
+                (throw (ex-info "Choose one to link" {:type :validation-error :message-key :admin/child-link-choose})))
               (ports/link-child admin-service entity-name parent-id child id)))))
 
 (defn unlink-child-handler
