@@ -1651,6 +1651,9 @@
                          :field field
                          :entity entity-name})))
 
+      ;; 404 before any field error; a writer entity reads it twice, once more in update-entity
+      (live! db-ctx schema-provider entity-config entity-name id)
+
       (when (some #{field} (unwritten-keys entity-config))
         (throw (ex-info "Cannot update readonly field"
                         {:type :readonly-field
@@ -1679,7 +1682,6 @@
                          :field field
                          :errors errors})))
 
-      (live! db-ctx schema-provider entity-config entity-name id)
       (if (entity-writer writers entity-config)
         (ports/update-entity this entity-name id {field value})
         (persist-interceptors/execute-persistence-operation

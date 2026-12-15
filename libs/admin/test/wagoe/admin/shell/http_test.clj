@@ -790,12 +790,16 @@
                                                    {:path path :form {"name" "Back"}})))))
       (is (= "Gone User" (name-of))))
     (testing "an inline edit"
+      (is (= 404 (:status (*handler* (make-request :get (str url "/name/edit") admin-user
+                                                   {:path (assoc path :field "name")})))))
       (is (= 404 (:status (*handler* (make-request :patch (str url "/name") admin-user
                                                    {:path (assoc path :field "name") :form {"name" "Back"}})))))
       (is (= "Gone User" (name-of))))
     (testing "the service, below the handlers"
-      (is (thrown-with-msg? clojure.lang.ExceptionInfo #"Entity not found"
-                            (admin-ports/update-entity *admin-service* :test-users user-id {:name "Back"})))
+      (doseq [update! [#(admin-ports/update-entity *admin-service* :test-users user-id {:name "Back"})
+                       #(admin-ports/update-entity-field *admin-service* :test-users user-id :name "Back")]]
+        (is (= :not-found (try (update!) nil
+                               (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))))
       (is (= "Gone User" (name-of))))))
 
 ;; =============================================================================
