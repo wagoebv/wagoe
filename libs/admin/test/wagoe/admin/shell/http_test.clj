@@ -802,6 +802,30 @@
                                (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))))
       (is (= "Gone User" (name-of))))))
 
+(deftest ^:contract ^:security a-soft-deleted-record-is-not-deleted-again
+  ;; BOU-1192: the unscoped path set deleted_at again and reported success
+  (let [user-id    (:id (create-test-user! "gone-twice@example.com" "Gone Twice" true))
+        url        (str "/web/admin/test-users/" user-id)
+        path       {:entity "test-users" :id (str user-id)}
+        deleted-at #(:deleted-at (db/execute-one! *db-ctx* {:select [:deleted_at] :from [:test-users]
+                                                            :where [:= :id user-id]}))]
+    (*handler* (make-request :delete url admin-user {:path path}))
+    (let [first-delete (deleted-at)]
+      (is (some? first-delete))
+      (testing "a delete answers 404"
+        (is (= 404 (:status (*handler* (make-request :delete url admin-user {:path path}))))))
+      (testing "a bulk delete does not count it"
+        (let [resp (*handler* (make-request :post "/web/admin/test-users/bulk-delete" admin-user
+                                            {:path {:entity "test-users"} :form {"ids[]" [(str user-id)]}}))]
+          (is (= 200 (:status resp)))
+          (is (not (str/includes? (:body resp) "alert-success")))
+          (is (str/includes? (:body resp) "alert-warning") "0 deleted, 1 not")))
+      (is (= first-delete (deleted-at)) "deleted_at is not restarted"))
+    (testing "a delete of an id that does not exist answers 404, not 500"
+      (let [missing (str (random-uuid))]
+        (is (= 404 (:status (*handler* (make-request :delete (str "/web/admin/test-users/" missing) admin-user
+                                                     {:path {:entity "test-users" :id missing}})))))))))
+
 ;; =============================================================================
 ;; Bulk Delete Endpoint Tests
 ;; =============================================================================

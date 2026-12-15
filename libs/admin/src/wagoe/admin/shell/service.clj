@@ -773,7 +773,7 @@
           :let  [entity-type (get-in (ports/get-entity-config schema-provider entity) [:workflow :entity-type])]
           :when entity-type]
     (entity-workflows/remove! workflows (assoc tx :transaction-of (:datasource db-ctx))
-                               entity-type (parse-uuid id))))
+                              entity-type (parse-uuid id))))
 
 (defn- delete-records!
   "Delete `ids` of `entity-name` with their children, in one transaction.
@@ -930,7 +930,7 @@
     [(ports/get-entity svc entity-name id) extra]))
 
 (defn- written-delete!
-  "Delete `ids` through `writer`, all or none (BOU-673). Returns
+  "Delete `ids` through `writer`, all or none of the live ones (BOU-673). Returns
    {:entity :id :prior} per record deleted, like delete-records!."
   [{:keys [db-ctx schema-provider]} writer entity-config entity-name ids priors?]
   (let [soft?   (:soft-delete entity-config false)
@@ -962,19 +962,26 @@
    checked before the operation, like the split-table create check, so they
    are not logged as failed database operations."
   [{:keys [db-ctx schema-provider workflows writers] :as svc} entity-name ids priors?]
-  (let [entity-config (ports/get-entity-config schema-provider entity-name)]
-    (if-let [writer (entity-writer writers entity-config)]
-      (written-delete! svc writer entity-config entity-name ids priors?)
-      (do
-        (check-minimums! db-ctx schema-provider entity-name
-                         (live-records db-ctx schema-provider entity-name ids))
-        (assert-unrestricted! db-ctx schema-provider entity-name ids)
-        (persist-interceptors/execute-persistence-operation
-         :admin-delete-entities
-         {:entity (name entity-name) :count (count ids)}
-         (fn [{:keys [_params]}]
-           (delete-records! db-ctx schema-provider workflows entity-name ids priors?))
-         db-ctx)))))
+  (let [entity-config (ports/get-entity-config schema-provider entity-name)
+        live          (live-records db-ctx schema-provider entity-name ids)
+        ;; a soft-deleted or missing id is left alone: deleting it again would
+        ;; restart its deleted_at and take children restored since (BOU-1192)
+        live-ids      (set (map #(str (get % (:primary-key entity-config :id))) live))
+        ids           (filterv #(live-ids (str %)) ids)]
+    ;; ponytail: read before the write; two deletes at once can both stamp deleted_at
+    (if (empty? ids)
+      []
+      (if-let [writer (entity-writer writers entity-config)]
+        (written-delete! svc writer entity-config entity-name ids priors?)
+        (do
+          (check-minimums! db-ctx schema-provider entity-name live)
+          (assert-unrestricted! db-ctx schema-provider entity-name ids)
+          (persist-interceptors/execute-persistence-operation
+           :admin-delete-entities
+           {:entity (name entity-name) :count (count ids)}
+           (fn [{:keys [_params]}]
+             (delete-records! db-ctx schema-provider workflows entity-name ids priors?))
+           db-ctx))))))
 
 ;; =============================================================================
 ;; Creates

@@ -56,10 +56,9 @@
          (support/translate request :admin/toast-deleted
                             {:label (introspection/singular-label entity-config entity-name)}))
 
-        ; Failed to delete
+        ;; Missing, or soft-deleted already (BOU-1192)
         :else
-        (-> (ring-response/response "")
-            (ring-response/status 500))))))
+        (throw (ex-info "Entity not found" {:type :not-found :entity-name entity-name :id id}))))))
 
 (defn- bulk-delete-response
   "The refreshed table after a bulk delete, with a toast counting it."

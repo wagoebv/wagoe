@@ -105,6 +105,24 @@
     (testing "the child list no longer shows them"
       (is (= 2 (:total-count (ports/list-entities svc :dc-lines {})))))))
 
+(deftest ^:integration ^:security a-soft-deleted-parent-is-not-deleted-again
+  ;; BOU-1192: a second delete restarted deleted_at and took a child restored since
+  (let [{:keys [svc]} (svc (config {:soft-delete true} {:soft-delete true}))
+        {:keys [id lines]} (invoice!)
+        live (invoice!)]
+    (is (true? (ports/delete-entity svc :dc-invoices id)))
+    (let [deleted-at (:deleted-at (row :dc_invoices id))
+          restored   (first lines)]
+      (db/execute-update! *db* {:update :dc_lines :set {:deleted_at nil} :where [:= :id restored]})
+      (is (false? (ports/delete-entity svc :dc-invoices id)))
+      (testing "a bulk of it and a live one deletes only the live one"
+        (is (= {:success-count 1 :failed-count 1}
+               (select-keys (ports/bulk-delete-entities svc :dc-invoices [id (:id live)])
+                            [:success-count :failed-count])))
+        (is (some? (:deleted-at (row :dc_invoices (:id live))))))
+      (is (= deleted-at (:deleted-at (row :dc_invoices id))) "deleted_at is not restarted")
+      (is (nil? (:deleted-at (row :dc_lines restored))) "the restored child stays"))))
+
 (deftest ^:integration bulk-delete-takes-the-children-too
   (let [{:keys [svc]} (svc (config {}))
         a (invoice!)

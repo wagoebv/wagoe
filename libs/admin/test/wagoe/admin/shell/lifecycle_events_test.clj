@@ -181,7 +181,9 @@
     (fn [bus]
       (let [seen    (collect! bus)
             request (handler bus)]
-        (is (not= 200 (:status (request :delete (str "/web/admin/invoices/" (UUID/randomUUID))))))
+        ;; no error middleware here: the 404 arrives as the :not-found it is thrown as
+        (is (= :not-found (try (request :delete (str "/web/admin/invoices/" (UUID/randomUUID))) nil
+                               (catch clojure.lang.ExceptionInfo e (:type (ex-data e))))))
         (request :post "/web/admin/invoices/bulk-delete" {"ids[]" [(str (UUID/randomUUID))]})
         ;; Nothing to wait for; give a stray event the time it would need.
         (Thread/sleep 200)
