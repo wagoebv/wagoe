@@ -305,6 +305,13 @@
     (testing "404 for an unknown id"
       (is (= 404 (:status (call admin :patch (str "/admin/api-customers/" (random-uuid)) :body {:name "X"})))))))
 
+(deftest ^:integration ^:security a-soft-deleted-record-is-not-updated
+  ;; BOU-1190
+  (let [id (tag! "Gone")]
+    (is (= 204 (:status (call admin :delete (str "/admin/api-tags/" id)))))
+    (is (= 404 (:status (call admin :patch (str "/admin/api-tags/" id) :body {:name "Back"}))))
+    (is (= "Gone" (column :api_tags id :name)))))
+
 (deftest ^:integration delete-and-bulk-delete
   (let [lone (customer!)
         with-order (customer!)]
