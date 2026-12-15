@@ -35,7 +35,18 @@
       (is (str/includes? (:hx-get attrs) "dir=asc"))
       (is (str/includes? (:hx-push-url attrs) "dir=asc"))
       (is (= "descending" (get-in th [1 :aria-sort])))
-      (is (= [:span.sort-icon {:aria-hidden "true"} "↓"] (last (last th)))))))
+      (is (= [:span.sort-icon {:aria-hidden "true"} "↓"] (last (last th))))))
+
+  (testing "a sort without a direction is ascending (?sort=email, BOU-1174)"
+    (let [th (table-ui/sortable-th {:label "Email"
+                                    :field :email
+                                    :current-sort :email
+                                    :current-dir nil
+                                    :base-url "/web/admin/users/table"
+                                    :page-size 20})]
+      (is (str/includes? (get-in th [2 1 :hx-get]) "dir=desc"))
+      (is (= "ascending" (get-in th [1 :aria-sort])))
+      (is (str/includes? (get-in th [1 :class]) "sort-dir-asc")))))
 
 (deftest ^:unit sortable-th-is-a-header-holding-a-button-test
   ;; A role on the th hid it as a column header, and Enter did not sort
@@ -201,6 +212,18 @@
   (testing ":attrs win"
     (is (= "text" (get-in (table-ui/filter-input {:name "q" :url "/o" :attrs {:type "text"}})
                           [1 :type])))))
+
+(deftest ^:unit a-url-sort-without-a-direction-renders-ascending
+  ;; ?sort=number parses without :dir; the table used to answer 500 (BOU-1174)
+  (let [table (table-ui/data-table
+               {:url         "/orders"
+                :hx-target   "#orders"
+                :table-query (table-ui/parse-table-params {"sort" "number"})
+                :columns     [{:field :number :label "Number"}]
+                :rows        []})
+        th    (first (tagged :th (first (tagged :tr table))))]
+    (is (= "ascending" (get-in th [1 :aria-sort])))
+    (is (str/includes? (get-in th [2 1 :hx-get]) "dir=desc"))))
 
 (deftest ^:unit data-table-test
   (let [table (table-ui/data-table
