@@ -290,6 +290,11 @@ bb e2e                                       # browser suite; needs Chromium
   a delete that leaves too few children.
 - An `:editable` has-many with `:min` puts child rows in the create form
   (`__child.<entity>.<index>.<field>`, at most `forms/max-child-rows`).
+- On the parent's page an `:editable` has-many whose child the user may edit
+  is a row of fields per child, saved, added and removed in place through the
+  child's own create/update/delete (`handlers/children.clj`). Link and unlink
+  go through `IChildLinks`, only where the child's foreign key may be empty
+  (`forms/linkable?`); unlink keeps `:min` in its transaction.
 - The create insert writes only the form's fields: a `NOT NULL` column without
   a default that is read-only or hidden fails every create, and the create
   page says so (500). Give it a default, make it editable, or point

@@ -773,7 +773,7 @@
           :let  [entity-type (get-in (ports/get-entity-config schema-provider entity) [:workflow :entity-type])]
           :when entity-type]
     (entity-workflows/remove! workflows (assoc tx :transaction-of (:datasource db-ctx))
-                               entity-type (parse-uuid id))))
+                              entity-type (parse-uuid id))))
 
 (defn- delete-records!
   "Delete `ids` of `entity-name` with their children, in one transaction.
@@ -1389,7 +1389,69 @@
                 (pos? (last (mapv #(clear! tx %) tables))))))
           db-ctx))))
 
+(defn- linkable-rel
+  "The has-many of `entity-name` over `child` and the child's config, when
+   `forms/linkable?` admits it; else a :validation-error."
+  [schema-provider entity-name child]
+  (let [rel       (some #(when (= child (:entity %)) %)
+                        (:has-many (ports/get-entity-config schema-provider entity-name)))
+        child-cfg (some->> rel (child-config schema-provider))]
+    (when-not (forms/linkable? rel child-cfg)
+      (throw (ex-info (str (name child) " of " (name entity-name) " cannot be linked or unlinked")
+                      {:type :validation-error :entity-name entity-name :child child})))
+    [rel child-cfg]))
+
+(defn- set-parent!
+  "Sets `child-id`'s foreign key in has-many `child` of `entity-name` to
+   `parent-id` (link) or nil (unlink), the row being a live child of no
+   parent or of `parent-id` respectively. An unlink keeps the has-many's
+   :min, counted after it in its transaction, which then rolls back.
+   The child, read back."
+  [db-ctx schema-provider entity-name parent-id child child-id link?]
+  (let [[rel child-cfg] (linkable-rel schema-provider entity-name child)
+        fk-col     (keyword (str/replace (name (:foreign-key rel)) "-" "_"))
+        pk         (:primary-key child-cfg :id)
+        parent-id  (str parent-id)
+        not-found  #(throw (ex-info "Entity not found" {:type :not-found :entity-name child :id child-id}))
+        live       (when (:soft-delete child-cfg false) [:= :deleted_at nil])]
+    (when (and link? (nil? (fetch-record db-ctx schema-provider entity-name parent-id false)))
+      (throw (ex-info "Entity not found" {:type :not-found :entity-name entity-name :id parent-id})))
+    (persist-interceptors/execute-persistence-operation
+     (if link? :admin-link-child :admin-unlink-child)
+     {:entity (name entity-name) :child (name child) :id child-id}
+     (fn [_]
+       (db/with-transaction* db-ctx
+         (fn [tx]
+           (when-not (pos? (db/execute-update! tx {:update (:table-name child-cfg)
+                                                   :set    (cond-> {fk-col (when link? parent-id)}
+                                                             (contains? (:fields child-cfg) :updated-at)
+                                                             (assoc :updated_at (Instant/now)))
+                                                   :where  (cond-> [:and [:= pk (str child-id)]
+                                                                    (if link? [:= fk-col nil] [:= fk-col parent-id])]
+                                                             live (conj live))}))
+             (not-found))
+           (when (and (not link?) (pos-int? (:min rel)))
+             (let [{:keys [query]} (related-query schema-provider parent-id rel)
+                   left (:total (db/execute-one! tx (assoc query :select [[:%count.* :total]])) 0)]
+               (when (< left (:min rel))
+                 (throw (ex-info (str (text (:label rel) (name child)) ": at least " (:min rel) " required")
+                                 {:type           :conflict
+                                  :message-key    :admin/delete-below-min
+                                  :message-params {:child  (:label rel (name child))
+                                                   :min    (:min rel)
+                                                   :parent (:label (ports/get-entity-config schema-provider entity-name) "")
+                                                   :left   (max left 0)}
+                                  :entity-name child :parent-id parent-id :min (:min rel)}))))))))
+     db-ctx)
+    (fetch-record db-ctx schema-provider child child-id false)))
+
 (defrecord AdminService [db-ctx schema-provider logger error-reporter config workflows writers]
+  ports/IChildLinks
+  (link-child [_ entity-name parent-id child child-id]
+    (set-parent! db-ctx schema-provider entity-name parent-id child child-id true))
+  (unlink-child [_ entity-name parent-id child child-id]
+    (set-parent! db-ctx schema-provider entity-name parent-id child child-id false))
+
   ports/ISoftDeleted
   (get-deleted-entity [_ entity-name id]
     (fetch-record db-ctx schema-provider entity-name id true))
@@ -1918,6 +1980,19 @@
   ;; without one runs exactly the code it did before. Each write publishes
   ;; after it returns, which is after it committed. Reads for :prior happen
   ;; only here, for the same reason.
+  ;; A link or unlink is an update of the child's foreign key
+  ports/IChildLinks
+  (link-child [_ entity-name parent-id child child-id]
+    (let [prior  (ports/get-entity inner child child-id)
+          record (ports/link-child inner entity-name parent-id child child-id)]
+      (publish-lifecycle! publisher schema-provider :admin/entity-updated child child-id record prior)
+      record))
+  (unlink-child [_ entity-name parent-id child child-id]
+    (let [prior  (ports/get-entity inner child child-id)
+          record (ports/unlink-child inner entity-name parent-id child child-id)]
+      (publish-lifecycle! publisher schema-provider :admin/entity-updated child child-id record prior)
+      record))
+
   ports/ISoftDeleted
   (get-deleted-entity [_ entity-name id]
     (when (satisfies? ports/ISoftDeleted inner) (ports/get-deleted-entity inner entity-name id)))

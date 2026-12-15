@@ -20,6 +20,7 @@
    [wagoe.admin.shell.http.handlers.api :as api]
    [wagoe.admin.shell.http.handlers.crud :as crud]
    [wagoe.admin.shell.http.handlers.delete :as delete]
+   [wagoe.admin.shell.http.handlers.children :as children]
    [wagoe.admin.shell.http.handlers.detail :as detail]
    [wagoe.admin.shell.http.handlers.inline :as inline]
    [wagoe.admin.shell.http.handlers.list :as list-handlers]
@@ -162,6 +163,33 @@
        :post {:handler (h delete/restore-entity-handler)
               :summary "Restore a soft-deleted record"}}]
 
+     ;; A parent's children changed on its page (BOU-1189); the literal
+     ;; `children` wins over the inline routes' :field
+     ["/:entity/:id/children/:child"
+      {:middleware [auth-middleware]
+       :post {:handler (h children/add-child-handler)
+              :summary "Add a child from the parent's page"}}]
+     ["/:entity/:id/children/:child/options"
+      {:middleware [auth-middleware]
+       :get {:handler (h children/link-options-handler)
+             :summary "Children without a parent, to link one"}}]
+     ["/:entity/:id/children/:child/link"
+      {:middleware [auth-middleware]
+       :post {:handler (h children/link-child-handler)
+              :summary "Link a child without a parent"}}]
+     ["/:entity/:id/children/:child/:child-id"
+      {:middleware [auth-middleware]
+       :post {:handler (h children/save-child-handler)
+              :summary "Save a child from the parent's page"}}]
+     ["/:entity/:id/children/:child/:child-id/delete"
+      {:middleware [auth-middleware]
+       :post {:handler (h children/delete-child-handler)
+              :summary "Remove a child from the parent's page"}}]
+     ["/:entity/:id/children/:child/:child-id/unlink"
+      {:middleware [auth-middleware]
+       :post {:handler (h children/unlink-child-handler)
+              :summary "Unlink a child, keeping it"}}]
+
       ;; Inline editing routes (Week 2)
      ["/:entity/:id/:field/edit"
       {:middleware [auth-middleware]
@@ -277,6 +305,20 @@
              {:middleware [auth]
               :post (api-doc (h api/execute-action-handler) "Run a custom action; body {ids: [...], data: {...}}"
                              (merge write-refusals {200 {:description "The action's result"}})
+                             json-object)})]
+
+     ["/admin/:entity/:id/related/:relationship/link"
+      (merge (path-params "entity" "id" "relationship")
+             {:middleware [auth]
+              :post (api-doc (h api/link-child-handler) "Link a child without a parent; body {id} (BOU-1189)"
+                             (merge write-refusals {200 {:description "The child"}})
+                             json-object)})]
+
+     ["/admin/:entity/:id/related/:relationship/unlink"
+      (merge (path-params "entity" "id" "relationship")
+             {:middleware [auth]
+              :post (api-doc (h api/unlink-child-handler) "Unlink a child, keeping it; body {id} (BOU-1189)"
+                             (merge write-refusals {200 {:description "The child"}})
                              json-object)})]
 
      ["/admin/:entity/:id/related/:relationship"

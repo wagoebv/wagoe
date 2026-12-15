@@ -50,9 +50,14 @@ image::admin/reference-drawer.png[The record drawer beside the users list: field
 The full record page: tabs that modules contribute, field groups, required
 markers, the id and timestamps aside, and the sticky save bar with its keys. An
 optional group with nothing in it folds to one line.
-Has-many relations as editable tables will extend it.
 
 image::admin/reference-record.png[A user's record page: Details, Sessions and Rights tabs, field groups and the save bar]
+
+An editable has-many below the form: each child a row of its fields with Save
+and Remove, a blank row that adds one, and where the child's parent may be
+empty, Unlink and a box linking a child without one.
+
+image::admin/reference-record-children.png[An order's page: its lines as rows of fields, each saved by itself, and a blank row adding one]
 
 == The rules
 

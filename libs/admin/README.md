@@ -207,7 +207,9 @@ This is the full schema for a single entity config file. All keys are optional u
     :foreign-key :order-id             ; FK column in the related table (kebab-case keyword)
     :label       "Order Items"         ; Section heading
     :fields      [:product-name :quantity :total-cents]  ; Columns to show
-    :editable    true                  ; false = read-only inline table
+    :editable    true                  ; false = read-only inline table; true = each child a row
+                                       ; saved, added and removed on the parent's page, and
+                                       ; linked/unlinked when its foreign key may be empty
     :min         1                     ; create with, and never delete below, 1 child
     :on-delete   :cascade}]            ; delete children with the parent; default :restrict
 
@@ -583,6 +585,9 @@ Starting a workflow when an invoice is created in the admin:
 | `/web/admin/:entity/:id` | DELETE | Delete entity |
 | `/web/admin/:entity/bulk-delete` | POST | Bulk delete |
 | `/web/admin/:entity/:id/restore` | POST | Restore a soft-deleted record |
+| `/web/admin/:entity/:id/children/:child` | POST | Add a child from the parent's page (HTMX, answers the panel) |
+| `/web/admin/:entity/:id/children/:child/:child-id` | POST | Save a child's row; `/delete` removes it, `/unlink` clears its parent |
+| `/web/admin/:entity/:id/children/:child/link` | POST | Link a child without a parent (`child-id`); `/options` searches them |
 | `/web/admin/:entity/saved-filters` | POST | Save the list's query under a name; with `shared`, for the whole tenant |
 | `/web/admin/:entity/saved-filters/delete` | POST | Delete a saved filter, or with `shared-id` a shared one (its owner or an admin) |
 | `/web/admin/:entity/saved-filters/unshare` | POST | Stop sharing a filter: it goes back to its owner's own (its owner or an admin) |
@@ -617,6 +622,8 @@ validation of one field (a write answers 422 with every field's errors).
 | `/api/v1/admin/:entity/:id/restore` | POST | Restore a soft-deleted record (200 with it); 404 when it is not one |
 | `/api/v1/admin/:entity/bulk-delete` | POST | `{ids}`, at most the max page size; answers `{successCount, failedCount}` |
 | `/api/v1/admin/:entity/:id/related/:relationship` | GET | A has-many's records, named by its entity; `limit` |
+| `/api/v1/admin/:entity/:id/related/:relationship/link` | POST | `{id}`: link a child without a parent, where its foreign key may be empty (200 with it) |
+| `/api/v1/admin/:entity/:id/related/:relationship/unlink` | POST | `{id}`: unlink a child of this record, kept without a parent; 409 below the has-many's `:min` |
 | `/api/v1/admin/:entity/options/:field` | GET | What a foreign key or timezone field offers for `q` |
 | `/api/v1/admin/:entity/actions` | GET | Custom actions, when the service implements `IActionExecutor` |
 | `/api/v1/admin/:entity/actions/:action` | POST | Run one; `{ids, data}`; takes write on the entity |

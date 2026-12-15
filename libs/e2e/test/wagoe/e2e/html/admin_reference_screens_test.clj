@@ -48,4 +48,15 @@
     (testing "record"
       (page/navigate pg (admin/admin-url (str "/users/" (-> fx/*seed* :user :id))))
       (page/wait-for-load-state pg)
-      (is (bytes? (capture! pg "record" ".save-kbd")) "no screenshot"))))
+      (is (bytes? (capture! pg "record" ".save-kbd")) "no screenshot"))
+    (testing "record with children: an order and its lines, changed in place (BOU-1189)"
+      (page/navigate pg (admin/admin-url "/e2e-orders/new"))
+      (page/wait-for-load-state pg)
+      (loc/fill (page/locator pg "input[name='number']") "ORD-1")
+      (loc/fill (page/locator pg "form.entity-form .child-row [name$='.description']") "Hours")
+      (admin/submit-entity-form! pg)
+      (page/navigate pg (admin/admin-url "/e2e-orders"))
+      (page/wait-for-load-state pg)
+      (page/navigate pg (page/evaluate pg "() => document.querySelector(\"table tbody a[href*='/e2e-orders/']\").href"))
+      (page/wait-for-load-state pg)
+      (is (bytes? (capture! pg "record-children" ".related-records")) "no screenshot"))))

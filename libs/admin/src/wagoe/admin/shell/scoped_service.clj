@@ -156,6 +156,17 @@
     (:admin/links data) (assoc :admin/link-scopes (link-scopes schema-provider user entity-name))))
 
 (defrecord ScopedAdminService [inner schema-provider user]
+  ;; The parent read, the child written: each inside the user's scopes
+  ports/IChildLinks
+  (link-child [_ entity-name parent-id child child-id]
+    (inside! inner schema-provider user entity-name :read [parent-id])
+    (inside! inner schema-provider user child :write [child-id])
+    (ports/link-child inner entity-name parent-id child child-id))
+  (unlink-child [_ entity-name parent-id child child-id]
+    (inside! inner schema-provider user entity-name :read [parent-id])
+    (inside! inner schema-provider user child :write [child-id])
+    (ports/unlink-child inner entity-name parent-id child child-id))
+
   ;; A deleted record is outside the list, so its scope is checked on the
   ;; record itself: nil outside the read scopes, as for a missing one
   ports/ISoftDeleted

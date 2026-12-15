@@ -97,6 +97,22 @@
                 :fk fk
                 :fields (vec (remove #{fk} (:editable-fields child)))))))
 
+;; =============================================================================
+;; Linking an existing child (BOU-1189)
+;; =============================================================================
+
+(defn linkable?
+  "Whether children of has-many `rel` are linked and unlinked by hand: it is
+   editable, the child has its own config, written here (no :writer or split
+   table), and its foreign key may be empty, so an unlinked child still is."
+  [rel child-cfg]
+  (let [fk (some-> (:foreign-key rel) kebab-keyword)]
+    (boolean (and (:editable rel) child-cfg fk
+                  (not (:writer child-cfg))
+                  (not (:split-table-update child-cfg))
+                  (contains? (:fields child-cfg) fk)
+                  (not (get-in child-cfg [:fields fk :required]))))))
+
 ;; Nine digits at most, so every index reads as a long.
 (def ^:private child-param-pattern #"__child\.([^.]+)\.(\d{1,9})\.(.+)")
 

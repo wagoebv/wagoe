@@ -443,7 +443,7 @@
     (if optional?
       [:details {:class         "form-section form-field-group form-section-optional"
                  :data-group-id group-id
-                 :open          (boolean open?)}
+                 :open          open?}
        [:summary {:class "form-section-toggle"}
         [:div.form-section-header
          [:h3.form-section-title (:label group)]
@@ -802,6 +802,88 @@
       (str (base/entity-create-url entity child-cfg) "?" fk-param "=" parent-id
            (when return-qs (str "&" return-qs))))))
 
+(defn children-url
+  "Where the children of has-many `relationship` on its parent's page are
+   changed (BOU-1189): the panel, or `child-id`'s row, with `op` appended."
+  [relationship & [child-id op]]
+  (str (base/list-path (:parent-entity relationship)) "/" (:parent-id relationship)
+       "/children/" (name (:entity relationship))
+       (when child-id (str "/" child-id))
+       (when op (str "/" op))))
+
+(defn- panel-id [relationship]
+  (str "children-" (name (:entity relationship))))
+
+(defn- managed-row
+  "One child on its parent's page, saved by itself: its fields, and remove or
+   unlink. Without `id`, the blank row that adds one. `index` names its
+   fields as a create form's child rows (`forms/child-param`)."
+  [relationship index id values errors display]
+  (let [{:keys [delete? link? fields]} (:manage relationship)
+        child-cfg (:entity-config relationship)
+        child     (:entity relationship)
+        swap      {:hx-target (str "#" (panel-id relationship)) :hx-swap "outerHTML"}
+        singular  (introspection/singular-label child-cfg child)]
+    [:form.child-row (merge {:class "child-row" :hx-post (children-url relationship id) :data-child-id id} swap)
+     [:div.form-fields {:class "form-fields"}
+      (for [field fields]
+        (render-field-widget (keyword (forms/child-param child index field)) (get values field)
+                             (get-in child-cfg [:fields field]) (get errors field) display))]
+     [:div.child-row-actions
+      [:button.button.secondary {:type "submit"}
+       (if id
+         [:t :admin/child-save]
+         (list (icons/icon :plus {:size 14}) [:t :admin/button-add-row {:entity singular}]))]
+      (when (and id link?)
+        [:button.button.ghost (merge {:type "button" :hx-post (children-url relationship id "unlink")} swap)
+         [:t :admin/child-unlink]])
+      (when (and id delete?)
+        [:button.button.ghost (merge {:type       "button" :hx-post (children-url relationship id "delete")
+                                      :hx-confirm [:t :admin/child-remove-confirm {:entity singular}]}
+                                     swap)
+         (icons/icon :trash {:size 14}) [:t :admin/button-remove-row]])]]))
+
+(defn- managed-children
+  "A has-many changed on its parent's page (BOU-1189): each child a row of
+   fields saved by itself, a blank row adding one, and a combobox linking a
+   child without a parent. `:manage` says which of these the user may do;
+   `:rejected` {:id :values :errors} is a row the save refused, shown again."
+  [relationship records display]
+  (let [{:keys [create? link? rejected]} (:manage relationship)
+        child-cfg (:entity-config relationship)
+        fk-param  (some-> (:foreign-key relationship) name (str/replace "_" "-"))
+        pk        (:primary-key child-cfg :id)
+        row       (fn [index id values]
+                    (let [mine? (and rejected (= id (:id rejected)))]
+                      (managed-row relationship index id
+                                   (if mine? (:values rejected) values)
+                                   (when mine? (:errors rejected)) display)))]
+    [:div.related-records {:id (panel-id relationship) :class "related-records managed-children space-y-3 mt-6"}
+     [:h2.section-title (:label relationship)]
+     (when-let [url (new-child-url relationship (name (:entity relationship)) fk-param
+                                   (some->> (:return-to relationship) base/url-encode (str "return_to=")))]
+       ;; The child's own form, for what a row does not show
+       [:a.button.secondary {:class "gap-2" :href url}
+        (icons/icon :plus {:size 16})
+        [:t :admin/button-new {:entity (or (:label child-cfg) (:label relationship))}]])
+     (when (empty? records)
+       [:p.empty-state [:t :admin/relationship-empty-state {:label (:label relationship)}]])
+     (map-indexed (fn [i record] (row i (str (get record pk)) record)) records)
+     (when create? (row (count records) nil {}))
+     (when link?
+       [:form.child-link {:class     "child-link" :hx-post (children-url relationship nil "link")
+                          :hx-target (str "#" (panel-id relationship)) :hx-swap "outerHTML"}
+        (combobox/combobox (keyword (str "link-" (name (:entity relationship))))
+                           {:url         (children-url relationship nil "options")
+                            :name        "child-id"
+                            :required    true
+                            :placeholder [:t :admin/child-link-placeholder
+                                          {:entity (introspection/singular-label child-cfg (:entity relationship))}]})
+        [:button.button.secondary {:type "submit"} [:t :admin/child-link]]])
+     (when (:has-more? relationship)
+       [:a.button.secondary {:href (base/filtered-list-url (name (:entity relationship)) fk-param (:parent-id relationship))}
+        [:t :admin/relationship-view-all {:label (:label relationship)}]])]))
+
 (defn related-records-table
   "Render a table of related records for a has-many relationship.
    When :editable true, adds an Edit link per row and a link to create a child
@@ -821,51 +903,53 @@
    Returns:
      Hiccup table structure"
   [relationship records & [display]]
-  (let [fields    (:fields relationship)
-        label     (:label relationship)
-        editable? (:editable relationship)
-        entity    (name (:entity relationship))
-        return-qs (when-let [rt (:return-to relationship)]
-                    (str "return_to=" (base/url-encode rt)))
+  (if (:manage relationship)
+    (managed-children relationship records display)
+    (let [fields    (:fields relationship)
+          label     (:label relationship)
+          editable? (:editable relationship)
+          entity    (name (:entity relationship))
+          return-qs (when-let [rt (:return-to relationship)]
+                      (str "return_to=" (base/url-encode rt)))
         ;; The create form names its fields in kebab-case; a snake_case
         ;; :foreign-key would not match one.
-        fk-param  (some-> (:foreign-key relationship) name (str/replace "_" "-"))
-        new-url   (new-child-url relationship entity fk-param return-qs)]
-    [:div.related-records {:class "space-y-3 mt-6"}
-     [:h2.section-title label]
-     (when new-url
-       [:a.button.secondary {:class "gap-2" :href new-url}
-        (icons/icon :plus {:size 16})
-        [:t :admin/button-new {:entity (or (get-in relationship [:entity-config :label]) label)}]])
-     (if (empty? records)
-       [:p.empty-state [:t :admin/relationship-empty-state {:label label}]]
-       (let [child-cfg (:entity-config relationship)
-             cols      (cells/columns child-cfg fields)
-             display   (assoc display :overview (:overview relationship))]
-         [:div.table-wrapper
-          [:table.related-table
-           [:thead
-            [:tr
-             (for [{:keys [label] role-class :class} cols]
-               [:th {:class role-class} label])
-             (when editable?
-               [:th])]]
-           [:tbody
-            (for [record records
-                  :let [edit-url (str "/web/admin/" entity "/" (get record (:primary-key child-cfg :id))
-                                      (when return-qs (str "?" return-qs)))]]
+          fk-param  (some-> (:foreign-key relationship) name (str/replace "_" "-"))
+          new-url   (new-child-url relationship entity fk-param return-qs)]
+      [:div.related-records {:class "space-y-3 mt-6"}
+       [:h2.section-title label]
+       (when new-url
+         [:a.button.secondary {:class "gap-2" :href new-url}
+          (icons/icon :plus {:size 16})
+          [:t :admin/button-new {:entity (or (get-in relationship [:entity-config :label]) label)}]])
+       (if (empty? records)
+         [:p.empty-state [:t :admin/relationship-empty-state {:label label}]]
+         (let [child-cfg (:entity-config relationship)
+               cols      (cells/columns child-cfg fields)
+               display   (assoc display :overview (:overview relationship))]
+           [:div.table-wrapper
+            [:table.related-table
+             [:thead
               [:tr
-               ;; The list's cells, read-only (ADR-040)
-               (for [column cols]
-                 (list/entity-cell entity record child-cfg nil display column
-                                   (when editable? edit-url)))
+               (for [{:keys [label] role-class :class} cols]
+                 [:th {:class role-class} label])
                (when editable?
-                 [:td
-                  [:a.button.secondary {:href edit-url}
-                   [:t :common/button-edit]]])])]]]))
-     (when (and (:has-more? relationship) fk-param (some? (:parent-id relationship)))
-       [:a.button.secondary {:href (base/filtered-list-url entity fk-param (:parent-id relationship))}
-        [:t :admin/relationship-view-all {:label label}]])]))
+                 [:th])]]
+             [:tbody
+              (for [record records
+                    :let [edit-url (str "/web/admin/" entity "/" (get record (:primary-key child-cfg :id))
+                                        (when return-qs (str "?" return-qs)))]]
+                [:tr
+               ;; The list's cells, read-only (ADR-040)
+                 (for [column cols]
+                   (list/entity-cell entity record child-cfg nil display column
+                                     (when editable? edit-url)))
+                 (when editable?
+                   [:td
+                    [:a.button.secondary {:href edit-url}
+                     [:t :common/button-edit]]])])]]]))
+       (when (and (:has-more? relationship) fk-param (some? (:parent-id relationship)))
+         [:a.button.secondary {:href (base/filtered-list-url entity fk-param (:parent-id relationship))}
+          [:t :admin/relationship-view-all {:label label}]])])))
 
 (defn with-field-options
   "`entity-config` with each field in `field-options` rendered as a select
