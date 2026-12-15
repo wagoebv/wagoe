@@ -3,7 +3,8 @@
    module's database session. Unsigned, since only toast text is read back."
   (:require [clojure.edn :as edn]
             [clojure.tools.logging :as log]
-            [wagoe.core.utils.redirect :as redirect]))
+            [wagoe.core.utils.redirect :as redirect]
+            [wagoe.platform.core.http.error-pages :as error-pages]))
 
 (def cookie-name "wagoe-flash")
 
@@ -46,20 +47,17 @@
    :same-site :lax :secure secure?})
 
 (defn- htmx-redirect
-  "A redirect with a flash answering an htmx request, as HX-Redirect: htmx
-   would follow a 3xx itself and swap in the page, losing the flash. The
-   browser now loads that page, which renders the flash from the cookie
-   (BOU-1181). A redirect without a flash may name a fragment htmx should
-   swap, and a boosted request swaps the whole body: both are left alone."
+  "An htmx request's redirect as HX-Redirect, so the browser loads the page
+   and shows the flash from the cookie; htmx would swap it in and lose it."
   [request response]
-  (let [headers  (:headers request)
-        location (get-in response [:headers "Location"])]
+  (let [location (get-in response [:headers "Location"])]
     ;; htmx sets location.href: a javascript: or off-site Location would run
-    ;; or leave, where a browser's own 303 would not
+    ;; or leave, where a browser's own 303 would not. A boosted request swaps
+    ;; the whole body and is left alone.
     (if (and (redirect/local-path? location)
              (redirect-statuses (:status response))
-             (= "true" (get headers "hx-request"))
-             (not= "true" (get headers "hx-boosted")))
+             (error-pages/htmx? request)
+             (not= "true" (get-in request [:headers "hx-boosted"])))
       (-> response
           (assoc :status 200 :body "")
           (update :headers #(-> % (dissoc "Location") (assoc "HX-Redirect" location))))
@@ -82,7 +80,8 @@
                cookie (cond value (flash-cookie secure? value 60)
                             (and sent (or (contains? response :flash)
                                           (not (redirect-statuses (:status response)))))
-                            (flash-cookie secure? "" 0))]
-           (cond->> (cond-> (dissoc response :flash)
-                      cookie (assoc-in [:cookies cookie-name] cookie))
-             value (htmx-redirect request))))))))
+                            (flash-cookie secure? "" 0))
+               response (cond-> (dissoc response :flash)
+                          cookie (assoc-in [:cookies cookie-name] cookie))]
+           ;; only with a flash: a bare redirect may name a fragment htmx swaps
+           (if value (htmx-redirect request response) response)))))))
