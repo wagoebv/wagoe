@@ -80,3 +80,11 @@
     (testing "a redirect without a flash may name a fragment htmx swaps"
       (let [plain (flash/wrap-flash (fn [_] {:status 303 :headers {"Location" "/orders/table"}}))]
         (is (= 303 (:status (plain htmx))))))))
+
+(deftest ^:unit ^:security only-a-local-redirect-becomes-hx-redirect
+  (doseq [location ["javascript:alert(1)" "https://evil.test/" "//evil.test/"]]
+    (let [handler  (flash/wrap-flash (fn [_] {:status 303 :headers {"Location" location}
+                                              :flash {:success "Saved"}}))
+          response (handler {:headers {"hx-request" "true"}})]
+      (is (= 303 (:status response)) location)
+      (is (nil? (get-in response [:headers "HX-Redirect"])) location))))

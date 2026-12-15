@@ -2,7 +2,8 @@
   "Ring flash in a cookie, not the Ring session: `:session` is the user
    module's database session. Unsigned, since only toast text is read back."
   (:require [clojure.edn :as edn]
-            [clojure.tools.logging :as log]))
+            [clojure.tools.logging :as log]
+            [wagoe.core.utils.redirect :as redirect]))
 
 (def cookie-name "wagoe-flash")
 
@@ -53,7 +54,9 @@
   [request response]
   (let [headers  (:headers request)
         location (get-in response [:headers "Location"])]
-    (if (and location
+    ;; htmx sets location.href: a javascript: or off-site Location would run
+    ;; or leave, where a browser's own 303 would not
+    (if (and (redirect/local-path? location)
              (redirect-statuses (:status response))
              (= "true" (get headers "hx-request"))
              (not= "true" (get headers "hx-boosted")))
