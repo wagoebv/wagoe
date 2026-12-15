@@ -175,3 +175,16 @@
                                  {:email "a@b.nl" :name "Ann" :role "user"}
                                  {:email {:type :string} :name {:type :string}
                                   :role {:type :enum :options [[:admin "Admin"] [:user "User"]]}}))))
+
+(deftest ^:unit linkable-test
+  (let [rel   {:entity :tasks :foreign-key :project_id :editable true}
+        child {:fields {:project-id {:type :uuid} :title {:type :string}}}]
+    (is (true? (forms/linkable? rel child)) "an editable has-many whose foreign key may be empty")
+    (testing "not when"
+      (doseq [[why r c] [["not editable" (dissoc rel :editable) child]
+                         ["no child config" rel nil]
+                         ["written by a :writer" rel (assoc child :writer :tasks)]
+                         ["split over tables" rel (assoc child :split-table-update {})]
+                         ["the key is not a field" rel (update child :fields dissoc :project-id)]
+                         ["the key is required" rel (assoc-in child [:fields :project-id :required] true)]]]
+        (is (false? (forms/linkable? r c)) why)))))

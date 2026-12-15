@@ -4,7 +4,8 @@
    outside them is not found; a write that would leave a record outside them
    is refused. Built per request around the shared service, so every list the
    handlers ask for, a foreign key's options included, is scoped."
-  (:require [wagoe.core.http.access :as access]
+  (:require [clojure.string :as str]
+            [wagoe.core.http.access :as access]
             [wagoe.admin.core.display :as display]
             [wagoe.admin.core.permissions :as permissions]
             [wagoe.admin.ports :as ports]
@@ -131,6 +132,21 @@
   (writable! schema-provider user entity-name (if before (delay (merge @before data)) data))
   (targets-readable! inner schema-provider user entity-name data before))
 
+(defn- parent-set!
+  "Throw unless `user` may read parent `parent-id` and set `child-id`'s
+   foreign key to `value`, checked as an update of that field would be: a
+   platform field, and the child as the change leaves it inside their write scopes."
+  [inner schema-provider user entity-name parent-id child child-id value]
+  (inside! inner schema-provider user entity-name :read [parent-id])
+  (let [rel (some #(when (= child (:entity %)) %) (:has-many (ports/get-entity-config schema-provider entity-name)))
+        fk  (some-> (:foreign-key rel) name (str/replace "_" "-") keyword)
+        rec (stored inner schema-provider user child child-id)]
+    (when (and (contains? (set (:platform-fields (ports/get-entity-config schema-provider child))) fk)
+               (not (access/platform-admin? user)))
+      (throw (ex-info "Only a platform admin changes this field"
+                      {:type :forbidden :entity child :field fk :reason :platform-admin-only})))
+    (when fk (checked! inner schema-provider user child {fk value} rec))))
+
 (defn- without-platform-fields
   "`data` without the entity's `:platform-fields` unless `user` is a platform
    admin: to anyone else they are read-only (BOU-1011)."
@@ -156,6 +172,17 @@
     (:admin/links data) (assoc :admin/link-scopes (link-scopes schema-provider user entity-name))))
 
 (defrecord ScopedAdminService [inner schema-provider user]
+  ;; The parent read, the child written: each inside the user's scopes
+  ports/IChildLinks
+  (link-child [_ entity-name parent-id child child-id]
+    (service/child-links! inner)
+    (parent-set! inner schema-provider user entity-name parent-id child child-id parent-id)
+    (ports/link-child inner entity-name parent-id child child-id))
+  (unlink-child [_ entity-name parent-id child child-id]
+    (service/child-links! inner)
+    (parent-set! inner schema-provider user entity-name parent-id child child-id nil)
+    (ports/unlink-child inner entity-name parent-id child child-id))
+
   ;; A deleted record is outside the list, so its scope is checked on the
   ;; record itself: nil outside the read scopes, as for a missing one
   ports/ISoftDeleted

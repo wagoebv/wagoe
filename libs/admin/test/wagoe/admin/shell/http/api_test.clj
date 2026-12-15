@@ -35,7 +35,8 @@
                                         :fields          {:tier {:type :enum :options [[:gold "Gold"] [:silver "Silver"]]}}
                                         :has-many        [{:entity :api-orders :table :api_orders
                                                            :foreign-key :api-customer-id :label "Orders"
-                                                           :fields [:number] :on-delete :restrict}
+                                                           ;; Editable: an order may be without a customer, so linked (BOU-1189)
+                                                           :fields [:number] :on-delete :restrict :editable true}
                                                           ;; A table the admin does not expose, with a secret
                                                           {:entity :api-tokens :table :api_tokens
                                                            :foreign-key :api-customer-id :label "Tokens"
@@ -97,22 +98,22 @@
     (test-db/with-db "admin_api"
       (fn [db-ctx]
         (doseq [stmt [(str "CREATE TABLE api_customers (id UUID PRIMARY KEY, name VARCHAR(50) NOT NULL,"
-                          " email VARCHAR(100) NOT NULL UNIQUE, nickname VARCHAR(50),"
-                          " active BOOLEAN DEFAULT TRUE NOT NULL, secret_token VARCHAR(50),"
-                          " balance DECIMAL(10,2), birthday DATE, appointment_at TIMESTAMPTZ,"
-                          " tier VARCHAR(10), plan VARCHAR(20),"
-                          " tenant_id VARCHAR(36), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
-                     (str "CREATE TABLE api_orders (id UUID PRIMARY KEY, number VARCHAR(20) NOT NULL,"
-                          " api_customer_id UUID REFERENCES api_customers(id))")
-                     (str "CREATE TABLE api_lines (id UUID PRIMARY KEY,"
-                          " api_order_id UUID NOT NULL REFERENCES api_orders(id),"
-                          " description VARCHAR(50) NOT NULL, qty INT DEFAULT 1 NOT NULL)")
-                     (str "CREATE TABLE api_tokens (id UUID PRIMARY KEY,"
-                          " api_customer_id UUID NOT NULL REFERENCES api_customers(id),"
-                          " label VARCHAR(50), token_hash VARCHAR(100))")
-                     "CREATE TABLE api_tags (id UUID PRIMARY KEY, name VARCHAR(50) NOT NULL, deleted_at TIMESTAMP)"
-                     (str "CREATE TABLE api_customer_tags (api_customer_id UUID NOT NULL REFERENCES api_customers(id),"
-                          " api_tag_id UUID NOT NULL REFERENCES api_tags(id), PRIMARY KEY (api_customer_id, api_tag_id))")]]
+                           " email VARCHAR(100) NOT NULL UNIQUE, nickname VARCHAR(50),"
+                           " active BOOLEAN DEFAULT TRUE NOT NULL, secret_token VARCHAR(50),"
+                           " balance DECIMAL(10,2), birthday DATE, appointment_at TIMESTAMPTZ,"
+                           " tier VARCHAR(10), plan VARCHAR(20),"
+                           " tenant_id VARCHAR(36), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)")
+                      (str "CREATE TABLE api_orders (id UUID PRIMARY KEY, number VARCHAR(20) NOT NULL,"
+                           " api_customer_id UUID REFERENCES api_customers(id))")
+                      (str "CREATE TABLE api_lines (id UUID PRIMARY KEY,"
+                           " api_order_id UUID NOT NULL REFERENCES api_orders(id),"
+                           " description VARCHAR(50) NOT NULL, qty INT DEFAULT 1 NOT NULL)")
+                      (str "CREATE TABLE api_tokens (id UUID PRIMARY KEY,"
+                           " api_customer_id UUID NOT NULL REFERENCES api_customers(id),"
+                           " label VARCHAR(50), token_hash VARCHAR(100))")
+                      "CREATE TABLE api_tags (id UUID PRIMARY KEY, name VARCHAR(50) NOT NULL, deleted_at TIMESTAMP)"
+                      (str "CREATE TABLE api_customer_tags (api_customer_id UUID NOT NULL REFERENCES api_customers(id),"
+                           " api_tag_id UUID NOT NULL REFERENCES api_tags(id), PRIMARY KEY (api_customer_id, api_tag_id))")]]
           (db/execute-update! db-ctx {:raw (ddl stmt)}))
         (let [provider (schema-repo/create-schema-repository db-ctx settings {})
               svc      (service/create-admin-service db-ctx provider
@@ -198,7 +199,7 @@
       (is (= "boolean" (get-in by-name ["active" :type])))
       (is (= [{:value "gold" :label "Gold"} {:value "silver" :label "Silver"}] (get-in by-name ["tier" :options])))
       (is (some #{"name"} (:editableFields body)))
-      (is (= {:entity "api-orders" :label "Orders" :editable false :min nil} (first (:hasMany body))))
+      (is (= {:entity "api-orders" :label "Orders" :editable true :min nil} (first (:hasMany body))))
       (is (= "apiTags" (:key (first (:manyToMany body)))))
       (is (true? (get-in body [:permissions :canDelete])))))
   (testing "a foreign key names the entity its options come from"
@@ -595,6 +596,31 @@
   (let [routes (:api (admin-http/admin-routes *svc* *provider* settings nil))]
     (is (seq routes))
     (is (every? #(= :self (:authorization (second %))) routes))))
+
+(deftest ^:integration a-child-is-linked-and-unlinked-through-the-api
+  ;; BOU-1189: the parent's page links and unlinks, so the API does too
+  (let [c     (customer!)
+        o     (order! c)
+        other (customer!)
+        path  (fn [cust op] (str "/admin/api-customers/" cust "/related/api-orders/" op))
+        owner (fn [id] (some-> (db/execute-one! *db* {:select [:api_customer_id] :from [:api_orders]
+                                                      :where [:= :id (parse-uuid id)]})
+                               :api-customer-id str))]
+    (testing "unlinked, the order is kept without a customer"
+      (let [{:keys [status body]} (call admin :post (path c "unlink") :body {:id o})]
+        (is (= 200 status))
+        (is (= "O-1" (:number body))))
+      (is (nil? (owner o))))
+    (testing "linked to another"
+      (is (= 200 (:status (call admin :post (path other "link") :body {:id o}))))
+      (is (= other (owner o))))
+    (testing "one of another customer is neither linked nor unlinked here: 404"
+      (is (= 404 (:status (call admin :post (path c "link") :body {:id o}))))
+      (is (= 404 (:status (call admin :post (path c "unlink") :body {:id o})))))
+    (testing "a has-many whose foreign key may not be empty: 422; no id: 400; no right: 403"
+      (is (= 422 (:status (call admin :post (str "/admin/api-orders/" o "/related/api-lines/link") :body {:id (str (random-uuid))}))))
+      (is (= 400 (:status (call admin :post (path other "unlink") :body {}))))
+      (is (= 403 (:status (call regular :post (path other "unlink") :body {:id o})))))))
 
 (deftest ^:integration a-soft-deleted-record-is-restored-through-the-api
   ;; BOU-1187: the screen restores, so the API does too

@@ -3925,6 +3925,36 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
   background: none;
   box-shadow: none;
 }
+/* A has-many changed in place: a row of fields per child, its buttons
+   beside them, a hairline between rows (BOU-1189) */
+.entity-detail-page .managed-children .child-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+  padding: 12px 0;
+  border-top: 1px solid var(--color-base-300);
+}
+/* One line per child, its fields side by side; the first row's labels head
+   the columns, the others keep theirs for screen readers only */
+.entity-detail-page .managed-children .child-row .form-fields {
+  flex: 1 1 480px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 0 12px;
+}
+.entity-detail-page .managed-children .child-row .form-field { grid-column: auto; }
+.entity-detail-page .managed-children .child-row textarea.form-control { height: 32px; min-height: 32px; }
+.entity-detail-page .managed-children .child-row ~ .child-row .form-field > label {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .entity-detail-page .managed-children .child-row .form-fields { grid-auto-flow: row; }
+}
+.entity-detail-page .managed-children .child-row-actions,
+.entity-detail-page .managed-children .child-link { display: flex; align-items: flex-start; gap: 8px; }
+.entity-detail-page .managed-children .child-link .combobox { flex: 0 1 320px; }
 
 /* -----------------------------------------------------------------------------
    8. Topbar and list toolbar: the topbar names the page and holds the user

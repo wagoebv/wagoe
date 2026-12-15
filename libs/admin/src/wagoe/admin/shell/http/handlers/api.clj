@@ -475,6 +475,40 @@
           rows     (ports/list-related-entities admin-service entity-name (str id) (assoc rel :limit limit))]
       (ok {:records (mapv #(record-json child (select-keys % shown)) rows)}))))
 
+(defn- child-link-handler
+  "POST /admin/:entity/:id/related/:relationship/{link,unlink} with {id}: a
+   child without a parent linked, or one of this parent unlinked, as on the
+   parent's page (BOU-1189). 200 with the child."
+  [link?]
+  (fn [admin-service schema-provider _config]
+    (fn [request]
+      (let [[user entity-name cfg] (entity! schema-provider request shell-permissions/assert-can-view-entity!)
+            id       (support/get-entity-id request)
+            rel-name (get-in request [:path-params :relationship])
+            rel      (some #(when (= rel-name (name (:entity %))) %) (:has-many cfg))
+            _        (when-not (and rel (ports/validate-entity-exists schema-provider (:entity rel))
+                                    (satisfies? ports/IChildLinks admin-service))
+                       (throw (ex-info "No such relationship" {:type :not-found :entity-name entity-name
+                                                               :relationship rel-name})))
+            child    (:entity rel)
+            child-cfg (ports/get-entity-config schema-provider child)
+            _        (shell-permissions/assert-can-edit-entity! user child child-cfg)
+            _        (existing! admin-service entity-name id)
+            body     (json-body request)
+            child-id (some-> (get body :id (get body "id")) str parse-uuid)]
+        (when-not child-id
+          (throw (ex-info "id: the child's id" {:type :invalid-request})))
+        (try
+          (ok (record-out admin-service child child-cfg
+                          (if link?
+                            (ports/link-child admin-service entity-name (str id) child child-id)
+                            (ports/unlink-child admin-service entity-name (str id) child child-id))))
+          (catch clojure.lang.ExceptionInfo e
+            (if (= :not-found (:type (ex-data e))) (throw e) (write-failure request child-cfg e))))))))
+
+(def link-child-handler (child-link-handler true))
+(def unlink-child-handler (child-link-handler false))
+
 ;; =============================================================================
 ;; Custom actions
 ;; =============================================================================

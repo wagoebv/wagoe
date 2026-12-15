@@ -575,3 +575,23 @@
      A deleted record is outside every list, so a scoped caller's scopes are
      checked on the record itself: a scope key mapped to a condition (a fn)
      admits no deleted record."))
+
+;; =============================================================================
+;; Linking an existing child (BOU-1189)
+;; =============================================================================
+
+(defprotocol IChildLinks
+  "Attaching an existing child to a parent and detaching it, for a has-many
+   whose children `forms/linkable?` admits: its foreign key may be empty.
+   Other has-manys refuse both with a :validation-error."
+
+  (link-child [this entity-name parent-id child child-id]
+    "Sets the foreign key of `child-id`, a record of has-many `child` (its
+     entity name) of `entity-name`, to the live parent `parent-id`. Only a
+     child with no parent is linked: one of another parent is :not-found, as
+     is a missing parent or child. The child, read back.")
+
+  (unlink-child [this entity-name parent-id child child-id]
+    "Clears the foreign key of `child-id` when it is a child of `parent-id`,
+     else :not-found. A :conflict when that would leave the parent fewer
+     children than the has-many's :min. The child, read back."))
