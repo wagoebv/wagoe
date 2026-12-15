@@ -58,3 +58,33 @@
   (let [response (echo {})]
     (is (nil? (:body response)))
     (is (nil? (:cookies response)))))
+
+(deftest ^:unit an-htmx-redirect-with-a-flash-becomes-hx-redirect
+  (let [saved   (flash/wrap-flash (fn [_] {:status 303 :headers {"Location" "/orders"}
+                                           :flash {:success "Saved"}}))
+        htmx    {:headers {"hx-request" "true"}}]
+    (testing "htmx would follow the 303 and swap the page, losing the flash (BOU-1181)"
+      (let [response (saved htmx)]
+        (is (= 200 (:status response)))
+        (is (= {"HX-Redirect" "/orders"} (:headers response)))
+        (is (= (pr-str {:success "Saved"}) (get-in response [:cookies flash/cookie-name :value]))
+            "the page HX-Redirect loads renders the flash from the cookie")))
+    (testing "a new flash replaces the one the request brought, not cleared"
+      (let [cookie (get-in (saved (merge htmx (with-cookie (pr-str {:info "old"}))))
+                           [:cookies flash/cookie-name])]
+        (is (= (pr-str {:success "Saved"}) (:value cookie)))
+        (is (= 60 (:max-age cookie)))))
+    (testing "a plain or boosted request keeps the 303"
+      (is (= 303 (:status (saved {}))))
+      (is (= 303 (:status (saved (assoc-in htmx [:headers "hx-boosted"] "true"))))))
+    (testing "a redirect without a flash may name a fragment htmx swaps"
+      (let [plain (flash/wrap-flash (fn [_] {:status 303 :headers {"Location" "/orders/table"}}))]
+        (is (= 303 (:status (plain htmx))))))))
+
+(deftest ^:unit ^:security only-a-local-redirect-becomes-hx-redirect
+  (doseq [location ["javascript:alert(1)" "https://evil.test/" "//evil.test/"]]
+    (let [handler  (flash/wrap-flash (fn [_] {:status 303 :headers {"Location" location}
+                                              :flash {:success "Saved"}}))
+          response (handler {:headers {"hx-request" "true"}})]
+      (is (= 303 (:status response)) location)
+      (is (nil? (get-in response [:headers "HX-Redirect"])) location))))

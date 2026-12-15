@@ -273,6 +273,20 @@
       (is (some #(str/includes? % "Max-Age=0") (set-cookies followed))
           "the page that showed the flash clears it"))))
 
+(deftest ^:contract an-htmx-redirect-carries-its-flash-test
+  (testing "Over htmx the redirect is HX-Redirect and the flash cookie still goes out (BOU-1181)"
+    (let [handler (reitit/compile-routes
+                   [["/web/groups"
+                     {:post {:handler (fn [_] {:status 303 :headers {"Location" "/web/groups"}
+                                               :flash {:success "Group created"}})}}]]
+                   {})
+          posted  (handler {:request-method :post :uri "/web/groups"
+                            :headers {"hx-request" "true"}})]
+      (is (= 200 (:status posted)))
+      (is (= "/web/groups" (get-in posted [:headers "HX-Redirect"])))
+      (is (nil? (get-in posted [:headers "Location"])))
+      (is (some #(str/starts-with? % "wagoe-flash=") (get-in posted [:headers "Set-Cookie"]))))))
+
 ;; =============================================================================
 ;; HTTP Interceptor Tests
 ;; =============================================================================
