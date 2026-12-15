@@ -52,15 +52,14 @@
    swap, and a boosted request swaps the whole body: both are left alone."
   [request response]
   (let [headers  (:headers request)
-        location (or (get-in response [:headers "Location"])
-                     (get-in response [:headers "location"]))]
+        location (get-in response [:headers "Location"])]
     (if (and location
              (redirect-statuses (:status response))
              (= "true" (get headers "hx-request"))
              (not= "true" (get headers "hx-boosted")))
       (-> response
           (assoc :status 200 :body "")
-          (update :headers #(-> % (dissoc "Location" "location") (assoc "HX-Redirect" location))))
+          (update :headers #(-> % (dissoc "Location") (assoc "HX-Redirect" location))))
       response)))
 
 (defn wrap-flash

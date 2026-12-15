@@ -69,6 +69,11 @@
         (is (= {"HX-Redirect" "/orders"} (:headers response)))
         (is (= (pr-str {:success "Saved"}) (get-in response [:cookies flash/cookie-name :value]))
             "the page HX-Redirect loads renders the flash from the cookie")))
+    (testing "a new flash replaces the one the request brought, not cleared"
+      (let [cookie (get-in (saved (merge htmx (with-cookie (pr-str {:info "old"}))))
+                           [:cookies flash/cookie-name])]
+        (is (= (pr-str {:success "Saved"}) (:value cookie)))
+        (is (= 60 (:max-age cookie)))))
     (testing "a plain or boosted request keeps the 303"
       (is (= 303 (:status (saved {}))))
       (is (= 303 (:status (saved (assoc-in htmx [:headers "hx-boosted"] "true"))))))
