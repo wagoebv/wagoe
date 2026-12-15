@@ -1358,6 +1358,15 @@
          (typed-record entity-config (db/execute-one! db-ctx query)))))
    db-ctx))
 
+(defn- live!
+  "Throws :not-found when `id` of a soft-deleting entity is not a live record:
+   an update leaves a soft-deleted one as it is (BOU-1190)."
+  [db-ctx schema-provider entity-config entity-name id]
+  ;; ponytail: read before the write; a delete between the two still lets this update through
+  (when (and (:soft-delete entity-config false)
+             (not (fetch-record db-ctx schema-provider entity-name id false)))
+    (throw (ex-info "Entity not found" {:type :not-found :entity-name entity-name :id id}))))
+
 (defn- restore-row!
   "Clears `deleted_at` of the soft-deleted row `id` where `delete-row!` set
    it. True when the row was deleted. An entity with a :writer is deleted by
@@ -1627,6 +1636,7 @@
     (let [entity-config (ports/get-entity-config schema-provider entity-name)
           [data links]  (links-of data)
           _             (known-fields! entity-config data)
+          _             (live! db-ctx schema-provider entity-config entity-name id)
           _             (assert-links! db-ctx schema-provider entity-config links)]
       (if-let [writer (entity-writer writers entity-config)]
         (written-update! this writer entity-config entity-name id data links)
@@ -1712,6 +1722,9 @@
                         {:type :validation-error
                          :field field
                          :entity entity-name})))
+
+      ;; 404 before any field error; a writer entity reads it twice, once more in update-entity
+      (live! db-ctx schema-provider entity-config entity-name id)
 
       (when (some #{field} (unwritten-keys entity-config))
         (throw (ex-info "Cannot update readonly field"

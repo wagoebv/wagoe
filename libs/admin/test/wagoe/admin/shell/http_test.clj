@@ -778,6 +778,30 @@
     (testing "a live record cannot be restored"
       (is (= 404 (:status (restore admin-user)))))))
 
+(deftest ^:contract ^:security a-soft-deleted-record-is-not-updated
+  ;; BOU-1190: the unscoped path wrote it anyway
+  (let [user-id (:id (create-test-user! "gone@example.com" "Gone User" true))
+        url     (str "/web/admin/test-users/" user-id)
+        path    {:entity "test-users" :id (str user-id)}
+        name-of #(:name (db/execute-one! *db-ctx* {:select [:name] :from [:test-users] :where [:= :id user-id]}))]
+    (*handler* (make-request :delete url admin-user {:path path}))
+    (testing "the form's save"
+      (is (= 404 (:status (*handler* (make-request :put url admin-user
+                                                   {:path path :form {"name" "Back"}})))))
+      (is (= "Gone User" (name-of))))
+    (testing "an inline edit"
+      (is (= 404 (:status (*handler* (make-request :get (str url "/name/edit") admin-user
+                                                   {:path (assoc path :field "name")})))))
+      (is (= 404 (:status (*handler* (make-request :patch (str url "/name") admin-user
+                                                   {:path (assoc path :field "name") :form {"name" "Back"}})))))
+      (is (= "Gone User" (name-of))))
+    (testing "the service, below the handlers"
+      (doseq [update! [#(admin-ports/update-entity *admin-service* :test-users user-id {:name "Back"})
+                       #(admin-ports/update-entity-field *admin-service* :test-users user-id :name "Back")]]
+        (is (= :not-found (try (update!) nil
+                               (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))))
+      (is (= "Gone User" (name-of))))))
+
 ;; =============================================================================
 ;; Bulk Delete Endpoint Tests
 ;; =============================================================================

@@ -74,6 +74,9 @@
 
           ; Get current record
           record (ports/get-entity admin-service entity-name id)
+          _ (when-not record
+              (throw (ex-info "Entity not found"
+                              {:type :not-found :entity-name entity-name :id id})))
           current-value (get record field)]
 
       ; Return inline edit form fragment
