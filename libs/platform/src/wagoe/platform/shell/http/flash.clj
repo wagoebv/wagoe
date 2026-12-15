@@ -44,12 +44,32 @@
   {:value value :max-age max-age :path "/" :http-only true
    :same-site :lax :secure secure?})
 
+(defn- htmx-redirect
+  "A redirect with a flash answering an htmx request, as HX-Redirect: htmx
+   would follow a 3xx itself and swap in the page, losing the flash. The
+   browser now loads that page, which renders the flash from the cookie
+   (BOU-1181). A redirect without a flash may name a fragment htmx should
+   swap, and a boosted request swaps the whole body: both are left alone."
+  [request response]
+  (let [headers  (:headers request)
+        location (or (get-in response [:headers "Location"])
+                     (get-in response [:headers "location"]))]
+    (if (and location
+             (redirect-statuses (:status response))
+             (= "true" (get headers "hx-request"))
+             (not= "true" (get headers "hx-boosted")))
+      (-> response
+          (assoc :status 200 :body "")
+          (update :headers #(-> % (dissoc "Location" "location") (assoc "HX-Redirect" location))))
+      response)))
+
 (defn wrap-flash
   "Carries a response's `:flash` to the next request. Runs inside wrap-cookies.
    A flash is read once: the request that brings it clears the cookie, unless
    its response sets a new one or is a redirect without a `:flash`, which
    renders nothing. `:secure?`, default true, marks the cookie Secure, as
-   `:secure-cookies?` does the auth cookies."
+   `:secure-cookies?` does the auth cookies. An htmx request's redirect
+   with a flash becomes HX-Redirect, so the flash survives."
   ([handler] (wrap-flash handler {}))
   ([handler {:keys [secure?] :or {secure? true}}]
    (fn [request]
@@ -61,5 +81,6 @@
                             (and sent (or (contains? response :flash)
                                           (not (redirect-statuses (:status response)))))
                             (flash-cookie secure? "" 0))]
-           (cond-> (dissoc response :flash)
-             cookie (assoc-in [:cookies cookie-name] cookie))))))))
+           (cond->> (cond-> (dissoc response :flash)
+                      cookie (assoc-in [:cookies cookie-name] cookie))
+             value (htmx-redirect request))))))))
