@@ -294,7 +294,7 @@ bb e2e                                       # browser suite; needs Chromium
   is a row of fields per child, saved, added and removed in place through the
   child's own create/update/delete (`handlers/children.clj`). Link and unlink
   go through `IChildLinks`, only where the child's foreign key may be empty
-  (`forms/linkable?`); unlink keeps `:min` in its transaction.
+  (`forms/linkable?`); unlink keeps `:min` in its transaction, racing as `check-minimums!` does.
 - The create insert writes only the form's fields: a `NOT NULL` column without
   a default that is read-only or hidden fails every create, and the create
   page says so (500). Give it a default, make it editable, or point

@@ -162,6 +162,19 @@
     (is (= :validation-error (refusal #(ports/unlink-child s :cl-projects p :cl-tasks t))))
     (is (= (str p) (parent-of t)))))
 
+(deftest ^:integration ^:security a-platform-foreign-key-is-linked-by-a-platform-admin-only
+  (let [cfg  (assoc-in config [:entities :cl-tasks :platform-fields] #{:cl-project-id})
+        sp   (schema-repo/create-schema-repository *db* cfg)
+        user (permissions/with-access {:id (random-uuid)}
+               {:mode :enforce :platform-admin? false
+                :rights [{:permission :admin.cl-projects/read} {:permission :admin.cl-tasks/read}
+                         {:permission :admin.cl-tasks/write}]})
+        s    (scoped-service/for-user (service/create-admin-service *db* sp nil nil cfg) sp user)
+        p    (project!)
+        free (task! nil "free")]
+    (is (= :forbidden (refusal #(ports/link-child s :cl-projects p :cl-tasks free))))
+    (is (nil? (parent-of free)))))
+
 (deftest ^:integration a-link-publishes-the-child-s-update
   (let [seen  (atom [])
         bus   (reify events/IEventPublisher
