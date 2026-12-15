@@ -930,7 +930,7 @@
     [(ports/get-entity svc entity-name id) extra]))
 
 (defn- written-delete!
-  "Delete `ids` through `writer`, all or none (BOU-673). Returns
+  "Delete `ids` through `writer`, all or none of the live ones (BOU-673). Returns
    {:entity :id :prior} per record deleted, like delete-records!."
   [{:keys [db-ctx schema-provider]} writer entity-config entity-name ids priors?]
   (let [soft?   (:soft-delete entity-config false)
@@ -968,20 +968,20 @@
         ;; restart its deleted_at and take children restored since (BOU-1192)
         live-ids      (set (map #(str (get % (:primary-key entity-config :id))) live))
         ids           (filterv #(live-ids (str %)) ids)]
-    (cond
-      (empty? ids) []
-      (entity-writer writers entity-config)
-      (written-delete! svc (entity-writer writers entity-config) entity-config entity-name ids priors?)
-      :else
-      (do
-        (check-minimums! db-ctx schema-provider entity-name live)
-        (assert-unrestricted! db-ctx schema-provider entity-name ids)
-        (persist-interceptors/execute-persistence-operation
-         :admin-delete-entities
-         {:entity (name entity-name) :count (count ids)}
-         (fn [{:keys [_params]}]
-           (delete-records! db-ctx schema-provider workflows entity-name ids priors?))
-         db-ctx)))))
+    ;; ponytail: read before the write; two deletes at once can both stamp deleted_at
+    (if (empty? ids)
+      []
+      (if-let [writer (entity-writer writers entity-config)]
+        (written-delete! svc writer entity-config entity-name ids priors?)
+        (do
+          (check-minimums! db-ctx schema-provider entity-name live)
+          (assert-unrestricted! db-ctx schema-provider entity-name ids)
+          (persist-interceptors/execute-persistence-operation
+           :admin-delete-entities
+           {:entity (name entity-name) :count (count ids)}
+           (fn [{:keys [_params]}]
+             (delete-records! db-ctx schema-provider workflows entity-name ids priors?))
+           db-ctx))))))
 
 ;; =============================================================================
 ;; Creates

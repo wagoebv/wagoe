@@ -818,7 +818,8 @@
         (let [resp (*handler* (make-request :post "/web/admin/test-users/bulk-delete" admin-user
                                             {:path {:entity "test-users"} :form {"ids[]" [(str user-id)]}}))]
           (is (= 200 (:status resp)))
-          (is (not (str/includes? (:body resp) "alert-success")))))
+          (is (not (str/includes? (:body resp) "alert-success")))
+          (is (str/includes? (:body resp) "alert-warning") "0 deleted, 1 not")))
       (is (= first-delete (deleted-at)) "deleted_at is not restarted"))
     (testing "a delete of an id that does not exist answers 404, not 500"
       (let [missing (str (random-uuid))]
