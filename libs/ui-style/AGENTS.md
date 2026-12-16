@@ -69,7 +69,7 @@ tables and buttons a base style (`resources/tailwind/pilot-rules.css`).
   banner deprecated until 2.0; both feed the toast region. Send
   `HX-Trigger: {"showToast": {...}}` or a shared-ui `toast` instead.
   `window.AdminUX.showConfirmModal` is deprecated too; use shared-ui
-  `modal/confirm-modal` with `confirm-attrs`.
+  `modal/confirm-button` (`confirm-modal` with `confirm-attrs` on a form).
 - **Fonts** (`fonts/`): DM Sans, Inter, Space Grotesk + JetBrains Mono woff2.
 - **Assets** (`assets/`): Wagoe light/dark logo + icon PNGs.
 - **Tailwind sources** (`resources/tailwind/`): `pilot.css` builds
