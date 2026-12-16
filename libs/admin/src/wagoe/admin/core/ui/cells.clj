@@ -6,7 +6,8 @@
    the stylesheet styles roles, never fields. What a cell needs beyond the
    value — a relation's title, a has-many count, the time — arrives in the
    overview the shell computed for the page. Pure Hiccup."
-  (:require [wagoe.core.utils.text :as text]
+  (:require [cheshire.core :as json]
+            [wagoe.core.utils.text :as text]
             [wagoe.admin.core.display :as display]
             [wagoe.admin.core.ui.base :as base]
             [wagoe.shared.ui.core.components :as ui]
@@ -238,8 +239,10 @@
             [:a {:href url :target "_blank" :rel "noopener noreferrer" :title url} (url-host url)]
             (str value))
 
-          ;; :text and anything unforeseen
-          (let [s (str value)]
+          ;; :text and anything unforeseen. A list of plain values, such as
+          ;; an array column's, as its items; other data as JSON (BOU-1196)
+          (let [s (or (base/items-text value)
+                      (if (coll? value) (json/generate-string value) (str value)))]
             [:span {:title s} s]))))))
 
 (defn record-title

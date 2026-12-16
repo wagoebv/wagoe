@@ -989,3 +989,10 @@
                                             (assoc-in hooks-auto [:fields :secret] {:type :string :widget :text-input})
                                             {:write-only-fields #{:secret} :editable-fields [:name :secret]})))
         "also when a manual form names it")))
+(deftest ^:unit an-array-column-is-a-json-list-written-as-an-array
+  ;; BOU-1196: PostgreSQL and H2 report text[] as ARRAY, H2 also with its element type
+  (doseq [t ["ARRAY" "CHARACTER VARYING ARRAY"]]
+    (is (= :json (introspection/infer-field-type t)) t))
+  (is (= :string (introspection/infer-field-type "text[]")) "only what an engine reports")
+  (is (true? (:native-array (introspection/parse-column-metadata {:name "events" :type "ARRAY"}))))
+  (is (false? (:native-array (introspection/parse-column-metadata {:name "topics" :type "JSON"})))))

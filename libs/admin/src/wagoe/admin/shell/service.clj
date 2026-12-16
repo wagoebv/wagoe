@@ -48,29 +48,42 @@
 (defn- json-columns
   "`data` with each :json field of `entity-config` as its column takes it:
    data as JSON text, text as is. H2 reads text as one JSON string, so it
-   gets the text's bytes (BOU-1169)."
+   gets the text's bytes (BOU-1169). An array column gets its items: H2 as
+   an SQL array, PostgreSQL as an array literal it casts to the column's
+   element type (BOU-1196)."
   [conn entity-config data]
   (let [adapter (:adapter conn)
         h2?     (and (satisfies? db-ports/EngineInfo adapter) (= :h2 (db-ports/engine adapter)))]
     (reduce-kv (fn [m k v]
-                 (if (and (some? v) (= :json (get-in entity-config [:fields k :type])))
+                 (cond
+                   (and (some? v) (get-in entity-config [:fields k :native-array]))
+                   (let [items (map str (let [d (if (string? v) (json/parse-string v) v)] (if (sequential? d) d [d])))]
+                     (assoc m k (if h2?
+                                  (into-array String items)
+                                  (str "{" (str/join "," (map #(str "\"" (str/replace % #"[\\\"]" "\\\\$0") "\"") items)) "}"))))
+
+                   (and (some? v) (= :json (get-in entity-config [:fields k :type])))
                    (let [text (if (string? v) v (json/generate-string v))]
                      (assoc m k (if h2? (.getBytes ^String text "UTF-8") text)))
-                   m))
+
+                   :else m))
                data
                data)))
 
 (defn- json-data
   "A :json column's value as data, whatever the driver returned: text,
-   PostgreSQL's PGobject, H2's bytes or a CLOB. Text that is not JSON is left as read."
+   PostgreSQL's PGobject, H2's bytes or a CLOB, or an array column's items
+   (BOU-1196). Text that is not JSON is left as read."
   [v]
-  (let [text (cond (string? v) v
-                   (bytes? v)  (String. ^bytes v "UTF-8")
-                   (instance? java.sql.Clob v) (.getSubString ^java.sql.Clob v 1 (int (.length ^java.sql.Clob v)))
-                   (= "org.postgresql.util.PGobject" (.getName (class v))) (str v))]
-    (if text
-      (try (json/parse-string text) (catch Exception _ v))
-      v)))
+  (if (instance? java.sql.Array v)
+    (vec (.getArray ^java.sql.Array v))
+    (let [text (cond (string? v) v
+                     (bytes? v)  (String. ^bytes v "UTF-8")
+                     (instance? java.sql.Clob v) (.getSubString ^java.sql.Clob v 1 (int (.length ^java.sql.Clob v)))
+                     (= "org.postgresql.util.PGobject" (.getName (class v))) (str v))]
+      (if text
+        (try (json/parse-string text) (catch Exception _ v))
+        v))))
 
 ;; =============================================================================
 ;; Query Building Helpers

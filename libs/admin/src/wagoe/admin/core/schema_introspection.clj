@@ -99,6 +99,12 @@
         (str/replace #"\s+(unsigned|zerofill)" "")  ; MySQL's column_type
         str/trim)))
 
+(defn- native-array?
+  "Whether `sql-type` is an array column, such as PostgreSQL's text[], which
+   PostgreSQL and H2 both report as ARRAY (BOU-1196)."
+  [sql-type]
+  (boolean (some-> (normalize-sql-type sql-type) (str/ends-with? "array"))))
+
 (defn infer-field-type
   "Infer logical field type from SQL/database type.
 
@@ -123,6 +129,7 @@
    ;; The full type first: char(36) and tinyint(1) mean something their base
    ;; type does not (BOU-649).
    (let [base-type (or (some->> sql-type text/lower-case str/trim (get sql-type->field-type))
+                       (when (native-array? sql-type) :json)
                        (get sql-type->field-type (normalize-sql-type sql-type) :string))]
      ;; Apply heuristics if field is text type
      (if (and (= base-type :text) field-name)
@@ -470,6 +477,8 @@
      :widget widget
      :required (and is-not-null? (not is-primary-key?))
      :readonly (or (should-be-readonly? field-name is-primary-key?) generated-always?)
+     ;; Edited as a JSON list, written as an SQL array (BOU-1196)
+     :native-array (native-array? sql-type)
      :generated-always generated-always?
      :hidden (or (should-be-hidden? field-name)
                  (str/includes? (text/lower-case (str sql-type)) "tsvector"))
