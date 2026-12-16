@@ -124,7 +124,7 @@
 
 (defn restore-entity-handler
   "Restores a soft-deleted record and opens it again (BOU-1187). Needs the
-   delete right; a record that is not soft-deleted, or outside the user's
+   delete and edit rights; a record that is not soft-deleted, or outside the user's
    write scopes, is not found."
   [admin-service schema-provider _config]
   (fn [request]
@@ -134,7 +134,7 @@
       (when-not (ports/validate-entity-exists schema-provider entity-name)
         (throw (ex-info "Unknown entity" {:type :not-found :entity-name entity-name})))
       (let [entity-config (ports/get-entity-config schema-provider entity-name)]
-        (shell-permissions/assert-can-delete-entity! user entity-name entity-config)
+        (shell-permissions/assert-can-restore-entity! user entity-name entity-config)
         (let [[restored refusal] (support/attempt #(and (satisfies? ports/ISoftDeleted admin-service)
                                                         (ports/restore-entity admin-service entity-name id)))]
           (cond

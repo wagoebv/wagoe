@@ -242,11 +242,12 @@
                   :description "Whether entity supports soft delete (has deleted-at column)"}
     :boolean]
    [:permissions {:optional true
-                  :description "{:create false} hides and refuses create, for entities another module must create; :create-hint names where they are created instead; {:delete :platform-admin} lets only a platform admin delete"}
+                  :description "{:create false} hides and refuses create, for entities another module must create; :create-hint names where they are created instead; {:edit false} and {:delete false} likewise, so all three make a read-only entity; {:delete :platform-admin} lets only a platform admin delete"}
     [:map
      [:create {:optional true} :boolean]
      [:create-hint {:optional true} :string]
-     [:delete {:optional true} [:enum :platform-admin]]]]
+     [:edit {:optional true} :boolean]
+     [:delete {:optional true} [:or [:= false] [:enum :platform-admin]]]]]
    [:platform-fields {:optional true
                       :description "Fields only a platform admin writes: read-only to anyone else (BOU-1011)"}
     [:set :keyword]]
@@ -415,7 +416,8 @@
    [:permissions "Limits on top of the user's permissions"
     (closed-map [:create "false: no New button and create refused, for an entity another module creates"]
                 [:create-hint "Text where New would be, naming where these are created"]
-                [:delete ":platform-admin: only a platform admin deletes" [:enum :platform-admin]])]
+                [:edit "false: no edit form and edits refused, for records another module writes"]
+                [:delete "false: delete refused; :platform-admin: only a platform admin deletes" [:or [:= false] [:enum :platform-admin]]])]
    [:platform-fields "Fields only a platform admin writes, such as a tenant's status and limits" [:set :keyword]]
    [:scope "Scope key -> the field it lies in, or a fn (a symbol in EDN) from the allowed values to a HoneySQL condition (ADR-041 §4)"
     [:map-of :keyword [:or :keyword :symbol fn?]]]

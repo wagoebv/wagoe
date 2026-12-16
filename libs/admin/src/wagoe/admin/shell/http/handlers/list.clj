@@ -335,7 +335,7 @@
    that name its owner or an admin asks for. Needs write on the entity; past
    the limit refused, as the oldest is someone else's (BOU-1184)."
   [user-service {:keys [user entity-name config tenant key query params shared]}]
-  (shell-permissions/assert-can-edit-entity! user entity-name config)
+  (shell-permissions/assert-can-share-filter! user entity-name config)
   (let [entry {:name (str/trim (get params "name" "")) :query query}
         same  (first (filter #(= (:name entry) (:name %)) shared))]
     (cond

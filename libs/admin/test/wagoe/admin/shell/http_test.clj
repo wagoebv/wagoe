@@ -106,6 +106,79 @@
   [db-ctx]
   (db/execute-update! db-ctx {:raw "DROP TABLE IF EXISTS test_users"}))
 
+(defn- routing-handler
+  "A handler for `routes`, matched in order as the router would (Week 1 stub -
+   no full router), rendering a hiccup body and mapping thrown types to a status."
+  [routes]
+  (fn [request]
+    ;; Match route and call handler
+    (let [path (:uri request)
+          method (:request-method request)
+          base-path (get admin-config :base-path "")
+          ;; Strip base path if present to get normalized path
+          ;; If stripping results in empty string, treat as root "/"
+          stripped-path (if (and (not (str/blank? base-path))
+                                 (.startsWith path base-path))
+                          (subs path (count base-path))
+                          path)
+          normalized-path (if (str/blank? stripped-path) "/" stripped-path)]
+      (try
+        (or
+           ;; Iterate through routes IN ORDER (important for specificity)
+         (some (fn [route]
+                 ;; Reitit data: [path data], where data carries
+                 ;; the endpoints and any route-level keys (ADR-037).
+                 (let [route-path (first route)
+                       route-methods (second route)]
+                   (when (contains? route-methods method)
+                      ;; Match path pattern
+                     (let [route-parts (str/split route-path #"/")
+                           path-parts (str/split normalized-path #"/")]
+                       (when (and (= (count route-parts) (count path-parts))
+                                  (every? (fn [[rp pp]]
+                                            (or (= rp pp)
+                                                (.startsWith rp ":")))
+                                          (map vector route-parts path-parts)))
+                          ;; Extract path params
+                         (let [path-params (into {}
+                                                 (keep (fn [[rp pp]]
+                                                         (when (.startsWith rp ":")
+                                                           [(keyword (subs rp 1)) pp]))
+                                                       (map vector route-parts path-parts)))
+                               updated-request (update request :path-params merge path-params)
+                               handler-fn (get-in route-methods [method :handler])
+                               response (handler-fn updated-request)]
+                            ;; If response body is Hiccup (vector), render to HTML
+                           (if (vector? (:body response))
+                             (update response :body ui-components/render-html)
+                             response)))))))
+               routes)
+
+           ;; No route matched - return 404
+         {:status 404
+          :headers {"Content-Type" "text/html"}
+          :body "Not Found"})
+        (catch Exception e
+            ;; Basic error handling - return appropriate status code
+          (let [error-data (ex-data e)]
+            (cond
+              (= :forbidden (:type error-data))
+              {:status 403
+               :headers {"Content-Type" "text/html"}
+               :body "Forbidden"}
+
+              (= :not-found (:type error-data))
+              {:status 404
+               :headers {"Content-Type" "text/html"}
+               :body "Not Found"}
+
+              :else
+              ;; Mirror the platform error path (BOU-161/BOU-182):
+              ;; 5xx bodies are generic — never echo (.getMessage e).
+              {:status 500
+               :headers {"Content-Type" "text/html"}
+               :body "Internal Server Error"})))))))
+
 (defn setup-test-system!
   "Set up test HTTP handlers and database"
   []
@@ -116,75 +189,7 @@
         admin-service (service/create-admin-service db-ctx schema-provider logger error-reporter admin-config)
         routes (admin-http/web-routes admin-service schema-provider admin-config nil)
 
-        ;; Create simple handler that wraps routes (Week 1 stub - no full router)
-        handler (fn [request]
-                  ;; Match route and call handler
-                  (let [path (:uri request)
-                        method (:request-method request)
-                        base-path (get admin-config :base-path "")
-                        ;; Strip base path if present to get normalized path
-                        ;; If stripping results in empty string, treat as root "/"
-                        stripped-path (if (and (not (str/blank? base-path))
-                                               (.startsWith path base-path))
-                                        (subs path (count base-path))
-                                        path)
-                        normalized-path (if (str/blank? stripped-path) "/" stripped-path)]
-                    (try
-                      (or
-                         ;; Iterate through routes IN ORDER (important for specificity)
-                       (some (fn [route]
-                               ;; Reitit data: [path data], where data carries
-                               ;; the endpoints and any route-level keys (ADR-037).
-                               (let [route-path (first route)
-                                     route-methods (second route)]
-                                 (when (contains? route-methods method)
-                                    ;; Match path pattern
-                                   (let [route-parts (str/split route-path #"/")
-                                         path-parts (str/split normalized-path #"/")]
-                                     (when (and (= (count route-parts) (count path-parts))
-                                                (every? (fn [[rp pp]]
-                                                          (or (= rp pp)
-                                                              (.startsWith rp ":")))
-                                                        (map vector route-parts path-parts)))
-                                        ;; Extract path params
-                                       (let [path-params (into {}
-                                                               (keep (fn [[rp pp]]
-                                                                       (when (.startsWith rp ":")
-                                                                         [(keyword (subs rp 1)) pp]))
-                                                                     (map vector route-parts path-parts)))
-                                             updated-request (update request :path-params merge path-params)
-                                             handler-fn (get-in route-methods [method :handler])
-                                             response (handler-fn updated-request)]
-                                          ;; If response body is Hiccup (vector), render to HTML
-                                         (if (vector? (:body response))
-                                           (update response :body ui-components/render-html)
-                                           response)))))))
-                             routes)
-
-                         ;; No route matched - return 404
-                       {:status 404
-                        :headers {"Content-Type" "text/html"}
-                        :body "Not Found"})
-                      (catch Exception e
-                          ;; Basic error handling - return appropriate status code
-                        (let [error-data (ex-data e)]
-                          (cond
-                            (= :forbidden (:type error-data))
-                            {:status 403
-                             :headers {"Content-Type" "text/html"}
-                             :body "Forbidden"}
-
-                            (= :not-found (:type error-data))
-                            {:status 404
-                             :headers {"Content-Type" "text/html"}
-                             :body "Not Found"}
-
-                            :else
-                            ;; Mirror the platform error path (BOU-161/BOU-182):
-                            ;; 5xx bodies are generic — never echo (.getMessage e).
-                            {:status 500
-                             :headers {"Content-Type" "text/html"}
-                             :body "Internal Server Error"}))))))]
+        handler (routing-handler routes)]
 
     (create-test-table! db-ctx)
 
@@ -825,6 +830,49 @@
       (let [missing (str (random-uuid))]
         (is (= 404 (:status (*handler* (make-request :delete (str "/web/admin/test-users/" missing) admin-user
                                                      {:path {:entity "test-users" :id missing}})))))))))
+
+;; BOU-1194: records another module writes, such as job runs
+(deftest ^:contract ^:security a-read-only-entity-offers-and-takes-no-write
+  (let [cfg     (assoc-in admin-config [:entities :test-users :permissions] {:create false :edit false :delete false})
+        sp      (schema-repo/create-schema-repository *db-ctx* cfg)
+        svc     (service/create-admin-service *db-ctx* sp (logging-no-op/create-logging-component {})
+                                              (error-reporting-no-op/create-error-reporting-component {}) cfg)
+        handler (routing-handler (admin-http/web-routes svc sp cfg nil))
+        user-id (:id (create-test-user! "read-only@example.com" "Read Only" true))
+        url     (str "/web/admin/test-users/" user-id)
+        path    {:entity "test-users" :id (str user-id)}
+        stored  #(db/execute-one! *db-ctx* {:select [:name :deleted_at] :from [:test-users] :where [:= :id user-id]})]
+    (testing "the markers below are there on a writable entity"
+      (let [list-page (*handler* (make-request :get "/web/admin/test-users" admin-user {:path {:entity "test-users"}}))
+            record    (*handler* (make-request :get url admin-user {:path path}))]
+        (is (str/includes? (:body list-page) "/web/admin/test-users/new"))
+        (is (str/includes? (:body list-page) "bulk-delete"))
+        (is (str/includes? (:body record) "hx-delete"))
+        (is (str/includes? (:body record) (str "hx-put=\"" url)))))
+    (testing "the list and the record page show, with no way to write"
+      (let [list-page (handler (make-request :get "/web/admin/test-users" admin-user {:path {:entity "test-users"}}))
+            record    (handler (make-request :get url admin-user {:path path}))]
+        (is (= 200 (:status list-page)))
+        (is (str/includes? (:body list-page) "read-only@example.com"))
+        (is (not (str/includes? (:body list-page) "/web/admin/test-users/new")) "no New button")
+        (is (not (str/includes? (:body list-page) "bulk-delete")) "no bulk delete")
+        (is (= 200 (:status record)))
+        (is (str/includes? (:body record) "Read Only"))
+        (is (not (str/includes? (:body record) "hx-delete")) "no Delete")
+        (is (not (str/includes? (:body record) (str "hx-put=\"" url))) "no edit form")))
+    (testing "every write is refused"
+      (doseq [[method u opts] [[:get "/web/admin/test-users/new" {:path {:entity "test-users"}}]
+                               [:post "/web/admin/test-users" {:path {:entity "test-users"}
+                                                               :form {"email" "x@example.com" "name" "X"}}]
+                               [:put url {:path path :form {"name" "Changed"}}]
+                               [:get (str url "/name/edit") {:path (assoc path :field "name")}]
+                               [:patch (str url "/name") {:path (assoc path :field "name") :form {"value" "Changed"}}]
+                               [:delete url {:path path}]
+                               [:post "/web/admin/test-users/bulk-delete" {:path {:entity "test-users"}
+                                                                           :form {"ids[]" [(str user-id)]}}]
+                               [:post (str url "/restore") {:path path}]]]
+        (is (= 403 (:status (handler (make-request method u admin-user opts)))) (str (name method) " " u))))
+    (is (= {:name "Read Only" :deleted-at nil} (stored)) "nothing changed")))
 
 ;; =============================================================================
 ;; Bulk Delete Endpoint Tests

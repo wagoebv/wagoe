@@ -264,6 +264,12 @@
 ;; Entity-Level Permissions
 ;; =============================================================================
 
+(defn disabled?
+  "Whether `entity-config`'s `:permissions` turn `action` (:create, :edit or
+   :delete) off for everyone: records another module writes (BOU-534, BOU-1194)."
+  [entity-config action]
+  (false? (get-in entity-config [:permissions action])))
+
 (defn can-view-entity?
   "Determine if user can view/list records from an entity.
 
@@ -307,7 +313,7 @@
    ;; `:permissions {:create false}` is for entities another module must
    ;; create, such as tenants (BOU-534).
    (and (allows? user entity-name :write entity-config)
-        (not (false? (get-in entity-config [:permissions :create]))))))
+        (not (disabled? entity-config :create)))))
 
 (defn can-edit-entity?
   "Determine if user can edit existing records for an entity.
@@ -331,7 +337,14 @@
   ([user entity-name entity-config]
    (can-edit-entity? user entity-name entity-config nil))
   ([user entity-name entity-config _record]
-   (allows? user entity-name :write entity-config)))
+   (and (allows? user entity-name :write entity-config)
+        (not (disabled? entity-config :edit)))))
+
+(defn can-share-filter?
+  "Whether `user` may share a saved filter on `entity-name`'s list: write on it,
+   even where edit is off, as a filter writes no record (BOU-1194)."
+  [user entity-name entity-config]
+  (allows? user entity-name :write entity-config))
 
 (defn can-delete-entity?
   "Determine if user can delete records from an entity.
@@ -358,8 +371,10 @@
    ;; `:permissions {:delete :platform-admin}`: a tenant's own admin may not
    ;; delete their tenant (BOU-1011)
    (and (allows? user entity-name :delete entity-config)
-        (or (not= :platform-admin (get-in entity-config [:permissions :delete]))
-            (access/platform-admin? user)))))
+        (case (get-in entity-config [:permissions :delete])
+          false           false
+          :platform-admin (access/platform-admin? user)
+          true))))
 
 (defn can-bulk-delete-entity?
   "Determine if user can perform bulk delete operations.
@@ -462,7 +477,7 @@
    Examples:
      (get-entity-permissions {:role :admin} :users nil)
      ;=> {:can-view true :can-create true :can-edit true
-     ;    :can-delete true :can-bulk-delete true}"
+     ;    :can-delete true :can-bulk-delete true :can-share-filter true}"
   ([user entity-name]
    (get-entity-permissions user entity-name nil))
   ([user entity-name entity-config]
@@ -471,6 +486,7 @@
     :can-edit (can-edit-entity? user entity-name entity-config)
     :can-delete (can-delete-entity? user entity-name entity-config)
     :can-bulk-delete (can-bulk-delete-entity? user entity-name entity-config)
+    :can-share-filter (can-share-filter? user entity-name entity-config)
     ; Week 2+ features
     :can-export false
     :can-import false}))

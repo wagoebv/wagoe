@@ -350,3 +350,52 @@
         (is (contains? #{403 404 :forbidden :not-found} (no f)) what))
       (is (= ["kept"] (titles p)))
       (is (nil? (parent-of free))))))
+
+(deftest ^:integration ^:security a-read-only-child-is-not-written-from-its-parent
+  ;; BOU-1194: the child's own :permissions hold on its parent's page
+  (let [ro      (assoc-in config [:entities :cl-tasks :permissions] {:create false :edit false :delete false})
+        ro-sp   (schema-repo/create-schema-repository *db* ro)
+        ro-svc  (service/create-admin-service *db* ro-sp nil nil ro)
+        p       (project!)
+        kept    (task! p "kept")
+        free    (task! nil "free")
+        req     (fn [make method & {:keys [id form]}]
+                  ((make ro-svc ro-sp ro)
+                   {:request-method method :uri "/web/admin/cl-projects" :headers {"hx-request" "true"}
+                    :user admin :session {:user admin}
+                    :path-params (cond-> {:entity "cl-projects" :id (str p) :child "cl-tasks"}
+                                   id (assoc :child-id (str id)))
+                    :query-params {} :form-params (or form {})}))
+        page    (:body (req (fn [s sp c] (detail/entity-detail-handler s sp c)) :get))]
+    (testing "the parent's page offers no add, save, link or remove of one"
+      (is (str/includes? page "kept"))
+      (is (not (str/includes? page (str "/children/cl-tasks/" kept))))
+      (is (not (str/includes? page "/children/cl-tasks/link")))
+      (is (not (str/includes? page "/children/cl-tasks\""))))
+    (testing "and refuses each: not a child the page manages"
+      (doseq [[label make opts] [["add" children/add-child-handler {:form (row "new")}]
+                                 ["save" children/save-child-handler {:id kept :form (row "renamed")}]
+                                 ["delete" children/delete-child-handler {:id kept}]
+                                 ["link" children/link-child-handler {:form {"child-id" (str free)}}]
+                                 ["unlink" children/unlink-child-handler {:id kept}]]]
+        (is (= :not-found (refusal #(apply req make :post (mapcat identity opts)))) label)))
+    (is (= ["kept"] (titles p)) "nothing changed")
+    (is (nil? (parent-of free)))))
+
+(deftest ^:integration ^:security a-managed-child-keeps-its-own-turned-off-writes
+  ;; BOU-1194: with edit on it is managed here, so its own check refuses
+  (let [p    (project!)
+        kept (task! p "kept")
+        _    (task! p "second")
+        req  (fn [perms make & {:keys [id form]}]
+               (let [cfg (assoc-in config [:entities :cl-tasks :permissions] perms)
+                     sp  (schema-repo/create-schema-repository *db* cfg)]
+                 ((make (service/create-admin-service *db* sp nil nil cfg) sp cfg)
+                  {:request-method :post :uri "/web/admin/cl-projects" :headers {"hx-request" "true"}
+                   :user admin :session {:user admin}
+                   :path-params (cond-> {:entity "cl-projects" :id (str p) :child "cl-tasks"}
+                                  id (assoc :child-id (str id)))
+                   :query-params {} :form-params (or form {})})))]
+    (is (= :forbidden (refusal #(req {:delete false} children/delete-child-handler :id kept))) "delete off")
+    (is (= :forbidden (refusal #(req {:create false} children/add-child-handler :form (row "new")))) "create off")
+    (is (= ["kept" "second"] (titles p)))))

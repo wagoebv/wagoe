@@ -555,9 +555,10 @@
            (icons/icon :plus {:size 18})
            [:t :admin/button-new {:entity (introspection/singular-label entity-config entity-name)}]])]})
 
-     (bulk-bar entity-name)
+     ;; Its one action is delete (BOU-1194)
+     (when (:can-bulk-delete permissions) (bulk-bar entity-name))
 
-     (saved-filter-tabs entity-name saved-filters shared-filters (:can-edit permissions) query-string)
+     (saved-filter-tabs entity-name saved-filters shared-filters (:can-share-filter permissions) query-string)
 
        ;; Filter builder + Table wrapper (THIS is the HTMX target for filter updates)
      (filter-table-container entity-name records entity-config table-query total-count

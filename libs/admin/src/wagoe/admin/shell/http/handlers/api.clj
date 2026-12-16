@@ -430,7 +430,7 @@
    it; 404 when it is not soft-deleted or its entity cannot restore (BOU-1187)."
   [admin-service schema-provider _config]
   (fn [request]
-    (let [[_ entity-name cfg] (entity! schema-provider request shell-permissions/assert-can-delete-entity!)
+    (let [[_ entity-name cfg] (entity! schema-provider request shell-permissions/assert-can-restore-entity!)
           id (support/get-entity-id request)]
       (try
         (if-let [record (and (satisfies? ports/ISoftDeleted admin-service)
