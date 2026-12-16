@@ -117,9 +117,17 @@
                            :aria-label       [:t :admin/sidebar-resize]
                            :title            [:t :admin/sidebar-resize]}]]))
 
+(defn- own-h1?
+  "Whether `content` renders an h1 of its own."
+  [content]
+  (some #(and (vector? %) (keyword? (first %)) (= "h1" (re-find #"[^.#]+" (name (first %)))))
+        (tree-seq coll? seq content)))
+
 (defn admin-shell
   "`content` in the shell. `opts`: :user, :page-title, :logo-url, and :nav to
-   replace the request's navigation (see the ns docstring)."
+   replace the request's navigation (see the ns docstring). The page title in
+   the topbar is the page's h1, unless `content` has an h1 of its own: a page
+   has one (BOU-1191)."
   [content opts]
   (let [{:keys [user nav page-title]} opts]
     ;; A wrapper div rather than a fragment, for Alpine's initialisation. The
@@ -137,7 +145,7 @@
                                         :title         [:t :admin/sidebar-toggle-hint]}
                                        (alpine/sidebar-toggle-attrs))
          (icons/icon :panel-left {:size 20})]
-        [:h1 {:class "admin-topbar-title"} (or page-title [:t :admin/page-heading])]
+        [(if (own-h1? content) :p :h1) {:class "admin-topbar-title"} (or page-title [:t :admin/page-heading])]
         [:div.admin-topbar-actions
          (icons/theme-toggle-button)
          ;; Who is signed in, and signing out, behind the avatar: the
