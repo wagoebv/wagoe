@@ -31,7 +31,7 @@ Every key an entity may set under `:wagoe/admin :entities`, generated from the s
 |`:facet` |`+keyword+` |Enum shown as tabs with counts (derived: an enum called status or state)
 |`:summary` |`+[map]+` |Up to four tiles above the list
 |`:list-url` |`+string+` |A module's own list page: the admin's list redirects there with its query
-|`:refresh-on` |`+[:re "^[^\\s,\\[\\]]+$"]+` |A document event, such as monitoring:refresh, on which an open list reloads, keeping its search, sort, filters and page
+|`:refresh-on` |`+[:re "^[^\\s,\\[\\]]+\\z"]+` |A document event, such as monitoring:refresh, on which an open list reloads, keeping its search, sort, filters and page
 |===
 
 === `:summary`

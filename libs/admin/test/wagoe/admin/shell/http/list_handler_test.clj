@@ -515,7 +515,7 @@
 (deftest ^:unit a-list-reloads-on-its-entitys-document-event-test
   ;; BOU-1197: named in the entity's config, on the page and on every reload
   (is (m/validate admin-schema/EntityOverrides {:refresh-on "monitoring:refresh"}))
-  (doseq [bad ["" :monitoring/refresh "a b" "a,b" "a[x]"]]
+  (doseq [bad ["" :monitoring/refresh "a b" "a,b" "a[x]" "a\n"]]
     (is (not (m/validate admin-schema/EntityOverrides {:refresh-on bad})) (pr-str bad)))
   (let [configured (introspection/build-entity-config entity-config {:refresh-on "monitoring:refresh"})
         schema     #_{:clj-kondo/ignore [:missing-protocol-method]}
