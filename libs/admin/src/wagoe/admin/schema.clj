@@ -222,7 +222,7 @@
     [:set :keyword]]
    [:refresh-on {:optional true
                  :description "A document event, such as monitoring:refresh, that reloads the open list"}
-    [:string {:min 1}]]
+    [:re "^[^\\s,\\[\\]]+$"]]
    [:fields {:optional true
              :description "Field-specific configuration overrides"}
     [:map-of :keyword FieldConfig]]
@@ -401,7 +401,9 @@
    [:field-order "Order of the form, the drawer and the record summary; fields not named keep their order after these"]
    [:default-sort "Field the list sorts on (default: the primary key)"]
    [:default-sort-dir ":asc (default) or :desc"]
-   [:refresh-on "A document event, such as monitoring:refresh, on which an open list reloads, keeping its search, sort, filters and page"]
+   [:refresh-on "A document event, such as monitoring:refresh, on which an open list reloads, keeping its search, sort, filters and page"
+    ;; One event name: a space, comma or [ would add htmx trigger modifiers
+    [:re "^[^\\s,\\[\\]]+$"]]
    [:soft-delete "true: delete sets deleted_at; the record stays"]
    [:create-redirect-url "Where New goes, for an entity another page creates"]
    [:list-url "A module's own list page: the admin's list redirects there with its query" :string]

@@ -159,7 +159,7 @@
    [:hide-fields     {:optional true} [:set :keyword]]
    [:readonly-fields {:optional true} [:set :keyword]]
    [:write-only-fields {:optional true} [:set :keyword]]
-   [:refresh-on      {:optional true} [:string {:min 1}]]
+   [:refresh-on      {:optional true} [:re "^[^\\s,\\[\\]]+$"]]
    [:fields          {:optional true} [:map-of :keyword AdminFieldOverride]]
    [:field-order     {:optional true} [:vector :keyword]]
    [:field-groups    {:optional true} [:vector [:map {:closed true}
