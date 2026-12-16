@@ -211,8 +211,12 @@
     (is (= {:can-create false :can-edit false :can-delete false :can-bulk-delete false}
            (select-keys (permissions/get-entity-permissions admin-user :jobs read-only)
                         [:can-create :can-edit :can-delete :can-bulk-delete])))
-    (is (permissions/can-delete-entity? admin-user :jobs {:permissions {:edit false}})
-        "each turns off only itself")))
+    (is (:can-share-filter (permissions/get-entity-permissions admin-user :jobs read-only))
+        "a saved filter writes no record: shared still")
+    (doseq [[off on] [[:edit [:create :delete]] [:delete [:create :edit]] [:create [:edit :delete]]]]
+      (let [perms (permissions/get-entity-permissions admin-user :jobs {:permissions {off false}})]
+        (is (false? (get perms (keyword (str "can-" (name off))))) (str off " off"))
+        (is (every? #(true? (get perms (keyword (str "can-" (name %))))) on) (str off " turns off only itself"))))))
 
 (deftest ^:unit can-bulk-delete-entity?-test
   (testing "Week 1: Bulk delete same as single delete"

@@ -842,6 +842,13 @@
         url     (str "/web/admin/test-users/" user-id)
         path    {:entity "test-users" :id (str user-id)}
         stored  #(db/execute-one! *db-ctx* {:select [:name :deleted_at] :from [:test-users] :where [:= :id user-id]})]
+    (testing "the markers below are there on a writable entity"
+      (let [list-page (*handler* (make-request :get "/web/admin/test-users" admin-user {:path {:entity "test-users"}}))
+            record    (*handler* (make-request :get url admin-user {:path path}))]
+        (is (str/includes? (:body list-page) "/web/admin/test-users/new"))
+        (is (str/includes? (:body list-page) "bulk-delete"))
+        (is (str/includes? (:body record) "hx-delete"))
+        (is (str/includes? (:body record) (str "hx-put=\"" url)))))
     (testing "the list and the record page show, with no way to write"
       (let [list-page (handler (make-request :get "/web/admin/test-users" admin-user {:path {:entity "test-users"}}))
             record    (handler (make-request :get url admin-user {:path path}))]
@@ -858,6 +865,7 @@
                                [:post "/web/admin/test-users" {:path {:entity "test-users"}
                                                                :form {"email" "x@example.com" "name" "X"}}]
                                [:put url {:path path :form {"name" "Changed"}}]
+                               [:get (str url "/name/edit") {:path (assoc path :field "name")}]
                                [:patch (str url "/name") {:path (assoc path :field "name") :form {"value" "Changed"}}]
                                [:delete url {:path path}]
                                [:post "/web/admin/test-users/bulk-delete" {:path {:entity "test-users"}

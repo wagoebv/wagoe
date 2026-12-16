@@ -346,6 +346,26 @@
       (is (every? nil? (map customer ids)))
       (is (= 400 (:status (call admin :post "/admin/api-customers/bulk-delete" :body {:ids "x"})))))))
 
+(deftest ^:integration ^:security a-read-only-entity-is-read-and-never-written
+  ;; BOU-1194: records another module writes, such as job runs
+  (let [ro  (assoc-in settings [:entities :api-tags :permissions] {:create false :edit false :delete false})
+        id  (tag! "kept")]
+    (binding [*provider* (schema-repo/create-schema-repository *db* ro {})]
+      (let [via (app ro (service/create-admin-service *db* *provider* (logging-no-op/create-logging-component {})
+                                                      (error-reporting-no-op/create-error-reporting-component {}) ro))
+            url (str "/admin/api-tags/" id)]
+        (testing "read"
+          (is (= 200 (:status (call admin :get "/admin/api-tags" :via via))))
+          (is (= "kept" (get-in (call admin :get url :via via) [:body :name]))))
+        (testing "every write refused"
+          (doseq [[method uri body] [[:post "/admin/api-tags" {:name "new"}]
+                                     [:patch url {:name "changed"}]
+                                     [:delete url nil]
+                                     [:post "/admin/api-tags/bulk-delete" {:ids [id]}]]]
+            (is (= 403 (:status (call admin method uri :body body :via via))) (str (name method) " " uri))))
+        (is (= "kept" (column :api_tags id :name)))
+        (is (nil? (column :api_tags id :deleted_at)) "not deleted")))))
+
 (deftest ^:integration related-and-options
   (let [cid (customer! :name "Alice")]
     (order! cid)

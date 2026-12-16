@@ -123,3 +123,12 @@
                     (catch clojure.lang.ExceptionInfo e (ex-data e)))]
       (is (= {:type :forbidden :reason (keyword (str (name action) "-disabled"))}
              (select-keys data [:type :reason]))))))
+
+(deftest ^:unit a-restore-needs-delete-and-edit
+  ;; BOU-1194: as the record page's Restore, so the API takes no more
+  (is (true? (shell-permissions/assert-can-restore-entity! admin-user :jobs {})))
+  (doseq [action [:edit :delete]]
+    (is (= :forbidden (try (shell-permissions/assert-can-restore-entity! admin-user :jobs {:permissions {action false}})
+                           nil
+                           (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))
+        (str action " off"))))

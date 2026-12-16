@@ -73,7 +73,7 @@
   "Throw when `entity-config`'s `:permissions` turn `action` (:create, :edit or
    :delete) off for everyone: the admin does not do it to this entity."
   [entity-name entity-config action]
-  (when (false? (get-in entity-config [:permissions action]))
+  (when (core-permissions/disabled? entity-config action)
     (throw (ex-info (str "Entity cannot be " ({:create "created" :edit "edited" :delete "deleted"} action)
                          " in the admin: " (name entity-name))
                     {:type   :forbidden
@@ -112,6 +112,16 @@
                      (refusal user entity-name :write {:record-id (:id record)}))))
    true))
 
+(defn assert-can-share-filter!
+  "Throw :forbidden unless `user` may share a saved filter on `entity-name`'s
+   list: write on it, even where edit is off (BOU-1194)."
+  [user entity-name entity-config]
+  (report! user entity-name :write entity-config)
+  (when-not (core-permissions/can-share-filter? user entity-name entity-config)
+    (throw (ex-info (str "User cannot share filters of entity: " (name entity-name))
+                    (refusal user entity-name :write nil))))
+  true)
+
 (defn assert-can-delete-entity!
   "Assert user can delete entity, throw exception if not.
 
@@ -128,3 +138,10 @@
      (throw (ex-info (str "User cannot delete entity: " (name entity-name))
                      (refusal user entity-name :delete {:record-id (:id record)}))))
    true))
+
+(defn assert-can-restore-entity!
+  "Throw :forbidden unless `user` may restore a soft-deleted record of
+   `entity-name`: delete and edit, as the record page's Restore (BOU-1194)."
+  [user entity-name entity-config]
+  (assert-can-delete-entity! user entity-name entity-config)
+  (assert-can-edit-entity! user entity-name entity-config))

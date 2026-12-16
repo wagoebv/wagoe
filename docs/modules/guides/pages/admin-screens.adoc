@@ -87,7 +87,8 @@ create, because the tenant service must provision each tenant's schema;
 `:create-hint` names its API on the refusal page, and `:delete :platform-admin`
 lets only a platform admin delete a tenant. `{:create false :edit false :delete false}`
 makes an entity read-only, for records another module writes, such as job runs:
-a list and a record view, and every write refused.
+a list and a record view, and every write refused, custom actions too; saved
+filters are still shared.
 
 `:platform-fields`:: A tenant's status and limits, which only a platform admin
 writes and a tenant's own admin sees read-only.
