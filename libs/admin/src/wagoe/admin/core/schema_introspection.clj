@@ -230,6 +230,11 @@
     :api-key :private-key :salt :hash
     :search-vector :tsv :fts-vector})
 
+(def settable-secrets
+  "The `common-hidden-fields` a form may still set as `:write-only-fields`:
+   values someone chooses, unlike a hash or a search vector (BOU-1195)."
+  #{:secret :token :api-key :private-key})
+
 (defn should-be-readonly?
   "Determine if field should be readonly based on characteristics.
 
@@ -667,7 +672,7 @@
    fields; off the list, the search and the drawer; never sorted or filtered on.
    A hash or a search vector stays hidden: no one sets those by hand."
   [config manual-config]
-  (let [write-only (set (remove (set/difference common-hidden-fields #{:secret :token :api-key :private-key})
+  (let [write-only (set (remove (set/difference common-hidden-fields settable-secrets)
                                 (:write-only-fields config)))
         without    #(some->> % (remove write-only) vec)
         readonly   (set (:readonly-fields config))]
@@ -675,8 +680,14 @@
       config
       (-> config
           (update :hide-fields #(set (remove write-only %)))
-          (cond-> (not (contains? manual-config :editable-fields))
-            (update :editable-fields #(vec (distinct (concat % (remove readonly write-only))))))
+          ;; Relation cells and pickers read the title column by SQL
+          (cond-> (write-only (:title-field config)) (dissoc :title-field))
+          ;; Back on the form when the manual form names it: the merge took
+          ;; :secret and its kind off it, as always hidden
+          (update :editable-fields #(vec (distinct (concat % (remove readonly
+                                                                     (if (contains? manual-config :editable-fields)
+                                                                       (filter (set (:editable-fields manual-config)) write-only)
+                                                                       write-only))))))
           (update :list-fields without)
           (update :search-fields without)
           (update :detail-fields without)

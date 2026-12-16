@@ -100,6 +100,12 @@
       (is (= 404 (:status (try (web :get (str "/hooks/" hook-id "/signing-secret/edit"))
                                (catch clojure.lang.ExceptionInfo e
                                  {:status (case (:type (ex-data e)) :not-found 404 500)}))))))
+    (testing "nor is an inline save of it taken"
+      (is (= :readonly-field
+             (try (ports/update-entity-field (:service @state) :hooks hook-id :signing-secret "")
+                  nil
+                  (catch clojure.lang.ExceptionInfo e (:type (ex-data e))))))
+      (is (= secret (stored))))
     (testing "the service, which every reader goes through"
       (is (not (contains? (ports/get-entity (:service @state) :hooks hook-id) :signing-secret))))))
 
@@ -141,11 +147,13 @@
                                :logger (logging-no-op/create-logging-component {})
                                :error-reporter (error-reporting-no-op/create-error-reporting-component {})
                                :config settings :event-publisher bus})]
+        (ports/create-entity svc :hooks {:name "New" :signing-secret "created-one"})
         (ports/update-entity svc :hooks hook-id {:signing-secret "rotated"})
         (ports/delete-entity svc :hooks hook-id)
-        (loop [n 0] (when (and (< n 100) (< (count @seen) 2)) (Thread/sleep 20) (recur (inc n))))
-        (is (= 2 (count @seen)))
+        (loop [n 0] (when (and (< n 100) (< (count @seen) 3)) (Thread/sleep 20) (recur (inc n))))
+        (is (= 3 (count @seen)))
         (doseq [{:keys [type payload]} @seen]
           (is (not (str/includes? (pr-str payload) "rotated")) (str type))
+          (is (not (str/includes? (pr-str payload) "created-one")) (str type))
           (is (not (str/includes? (pr-str payload) secret)) (str type))))
       (finally (ig/halt-key! :wagoe/events bus)))))

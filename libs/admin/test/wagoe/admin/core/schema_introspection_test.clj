@@ -981,4 +981,11 @@
              (assoc-in hooks-auto [:fields :secret] {:type :string :widget :text-input})
              {:write-only-fields #{:secret}})]
     (is (not (contains? (:hide-fields cfg) :secret)))
-    (is (some #{:secret} (:editable-fields cfg)))))
+    (is (nil? (:title-field (introspection/build-entity-config
+                             hooks-auto {:write-only-fields #{:signing-secret} :title-field :signing-secret})))
+        "never the title: other pages read that column")
+    (is (some #{:secret} (:editable-fields cfg)))
+    (is (some #{:secret} (:editable-fields (introspection/build-entity-config
+                                            (assoc-in hooks-auto [:fields :secret] {:type :string :widget :text-input})
+                                            {:write-only-fields #{:secret} :editable-fields [:name :secret]})))
+        "also when a manual form names it")))
