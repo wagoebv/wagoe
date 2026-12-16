@@ -377,16 +377,15 @@
    nor when `:where` names a field the list does not filter on, which the
    count would drop and so count every row."
   [config entity-config {:keys [entity] :as item}]
-  (if-let [{:keys [where id label]} (when (every? #(filters/queryable-field? entity-config :filterable %)
-                                                  (keys (:where (:nav-badge entity-config))))
-                                      (:nav-badge entity-config))]
-    (assoc item :badge (fn [_user]
-                         (when-let [svc *service*]
-                           (when-let [n (support/isolated (:db-ctx config) [entity :nav-badge]
-                                                          #(ports/count-entities svc entity
-                                                                                 (update-vals where (fn [v] (if (keyword? v) (name v) v)))))]
-                             {:count n :id id :label label}))))
-    item))
+  (let [{:keys [where id label] :as badge} (:nav-badge entity-config)]
+    (if-not (and badge (every? #(filters/queryable-field? entity-config :filterable %) (keys where)))
+      item
+      (assoc item :badge (fn [_user]
+                           (when-let [svc *service*]
+                             (when-let [n (support/isolated (:db-ctx config) [entity :nav-badge]
+                                                            #(ports/count-entities svc entity
+                                                                                   (update-vals where (fn [v] (if (keyword? v) (name v) v)))))]
+                               {:count n :id id :label label})))))))
 
 (defn- nav-contribution
   "The admin's sidebar items, from each entity's resolved config, or its own

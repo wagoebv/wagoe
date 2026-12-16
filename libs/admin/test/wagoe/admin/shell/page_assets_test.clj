@@ -114,7 +114,9 @@
       (db/execute-update! db-ctx {:insert-into :notes :values [{:id 1 :body "x"}]})
       (let [body (page "/notes")]
         (is (= 2 (badges body)))
-        (is (re-find #"<span class=\"nav-badge\"><span class=\"nav-badge-count\">1</span>" body))))))
+        (is (re-find #"<span class=\"nav-badge\"><span class=\"nav-badge-count\">1</span>" body))
+        (is (str/includes? (badge body) ">2<") "the alerts badge beside it")
+        (is (str/includes? body "href=\"/web/admin/gone\"") "the item whose count failed, without a badge")))))
 
 (deftest ^:integration ^:security a-tenants-admin-counts-only-their-tenants-rows
   (let [db-ctx (:db-ctx @state)]
@@ -136,24 +138,19 @@
   (is (m/validate (mu/get schema/AdminConfig :css) ["/a.css"]))
   (is (not (m/validate (mu/get schema/AdminConfig :js) "/a.js"))))
 
-(deftest ^:unit a-where-on-a-field-the-list-does-not-filter-on-shows-no-badge
+(defn- badge-of
+  "The alerts item's :badge, its config `fields` and `where`."
+  [fields where]
   (let [provider (reify ports/ISchemaProvider
                    (fetch-table-metadata [_ _] nil)
-                   (get-entity-config [_ _] {:label "Alerts"
-                                             :fields {:status {:name :status :type :string}}
-                                             ;; A typo, which the count would drop and count every row
-                                             :nav-badge {:where {:stauts "open"}}})
+                   (get-entity-config [_ _] {:label "Alerts" :fields fields :nav-badge {:where where}})
                    (list-available-entities [_] [:alerts])
                    (get-entity-label [_ _] nil)
-                   (validate-entity-exists [_ _] true))
-        items    (fn [cfg] (-> ((:nav (admin-http/admin-routes nil cfg {} nil))) :admin :items))]
-    (is (nil? (:badge (first (items provider)))))
-    (is (fn? (:badge (first (items (reify ports/ISchemaProvider
-                                     (fetch-table-metadata [_ _] nil)
-                                     (get-entity-config [_ _] {:label "Alerts"
-                                                               :fields {:status {:name :status :type :string}}
-                                                               :nav-badge {:where {:status "open"}}})
-                                     (list-available-entities [_] [:alerts])
-                                     (get-entity-label [_ _] nil)
-                                     (validate-entity-exists [_ _] true))))))
-        "a field it does filter on: a badge")))
+                   (validate-entity-exists [_ _] true))]
+    (-> ((:nav (admin-http/admin-routes nil provider {} nil))) :admin :items first :badge)))
+
+(deftest ^:unit a-where-on-a-field-the-list-does-not-filter-on-shows-no-badge
+  (let [status {:status {:name :status :type :string}}]
+    (is (fn? (badge-of status {:status "open"})) "a field it filters on: a badge")
+    (is (nil? (badge-of status {:stauts "open"})) "a typo, which the count would drop and count every row")
+    (is (nil? (badge-of {:status {:name :status :type :string :filterable false}} {:status "open"})))))
