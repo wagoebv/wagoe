@@ -69,6 +69,17 @@
                      (refusal user entity-name :read nil))))
    true))
 
+(defn- refuse-disabled!
+  "Throw when `entity-config`'s `:permissions` turn `action` (:create, :edit or
+   :delete) off for everyone: the admin does not do it to this entity."
+  [entity-name entity-config action]
+  (when (false? (get-in entity-config [:permissions action]))
+    (throw (ex-info (str "Entity cannot be " ({:create "created" :edit "edited" :delete "deleted"} action)
+                         " in the admin: " (name entity-name))
+                    {:type   :forbidden
+                     :entity entity-name
+                     :reason (keyword (str (name action) "-disabled"))}))))
+
 (defn assert-can-create-entity!
   "Assert user can create entity, throw exception if not.
 
@@ -77,11 +88,7 @@
   ([user entity-name]
    (assert-can-create-entity! user entity-name nil))
   ([user entity-name entity-config]
-   (when (false? (get-in entity-config [:permissions :create]))
-     (throw (ex-info (str "Entity cannot be created in the admin: " (name entity-name))
-                     {:type   :forbidden
-                      :entity entity-name
-                      :reason :create-disabled})))
+   (refuse-disabled! entity-name entity-config :create)
    (report! user entity-name :write entity-config)
    (when-not (core-permissions/can-create-entity? user entity-name entity-config)
      (throw (ex-info (str "User cannot create entity: " (name entity-name))
@@ -98,6 +105,7 @@
   ([user entity-name entity-config]
    (assert-can-edit-entity! user entity-name entity-config nil))
   ([user entity-name entity-config record]
+   (refuse-disabled! entity-name entity-config :edit)
    (report! user entity-name :write entity-config)
    (when-not (core-permissions/can-edit-entity? user entity-name entity-config record)
      (throw (ex-info (str "User cannot edit entity: " (name entity-name))
@@ -114,6 +122,7 @@
   ([user entity-name entity-config]
    (assert-can-delete-entity! user entity-name entity-config nil))
   ([user entity-name entity-config record]
+   (refuse-disabled! entity-name entity-config :delete)
    (report! user entity-name :delete entity-config)
    (when-not (core-permissions/can-delete-entity? user entity-name entity-config record)
      (throw (ex-info (str "User cannot delete entity: " (name entity-name))

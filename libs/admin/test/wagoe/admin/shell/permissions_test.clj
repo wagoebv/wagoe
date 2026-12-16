@@ -112,3 +112,14 @@
           (let [data (ex-data e)]
             (is (= :forbidden (:type data)))
             (is (= 123 (:record-id data)))))))))
+
+(deftest ^:unit a-turned-off-write-is-refused-with-its-reason
+  ;; BOU-1194: not a missing right, so the refusal says so
+  (doseq [[assert! action] [[shell-permissions/assert-can-edit-entity! :edit]
+                            [shell-permissions/assert-can-delete-entity! :delete]
+                            [shell-permissions/assert-can-create-entity! :create]]]
+    (let [data (try (assert! admin-user :jobs {:permissions {action false}})
+                    nil
+                    (catch clojure.lang.ExceptionInfo e (ex-data e)))]
+      (is (= {:type :forbidden :reason (keyword (str (name action) "-disabled"))}
+             (select-keys data [:type :reason]))))))

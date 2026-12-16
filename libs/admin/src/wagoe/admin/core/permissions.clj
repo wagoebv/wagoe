@@ -331,7 +331,10 @@
   ([user entity-name entity-config]
    (can-edit-entity? user entity-name entity-config nil))
   ([user entity-name entity-config _record]
-   (allows? user entity-name :write entity-config)))
+   ;; `:permissions {:edit false}`: records another module writes, such as
+   ;; job runs, read only in the admin (BOU-1194)
+   (and (allows? user entity-name :write entity-config)
+        (not (false? (get-in entity-config [:permissions :edit]))))))
 
 (defn can-delete-entity?
   "Determine if user can delete records from an entity.
@@ -357,9 +360,11 @@
   ([user entity-name entity-config _record]
    ;; `:permissions {:delete :platform-admin}`: a tenant's own admin may not
    ;; delete their tenant (BOU-1011)
-   (and (allows? user entity-name :delete entity-config)
-        (or (not= :platform-admin (get-in entity-config [:permissions :delete]))
-            (access/platform-admin? user)))))
+   (let [delete (get-in entity-config [:permissions :delete])]
+     (and (allows? user entity-name :delete entity-config)
+          (not (false? delete))
+          (or (not= :platform-admin delete)
+              (access/platform-admin? user))))))
 
 (defn can-bulk-delete-entity?
   "Determine if user can perform bulk delete operations.
