@@ -1,5 +1,5 @@
 {:date "2026-12-16",
- :git-sha "acc74fae7e67fea074c7b5f100c8d47b123f354e",
+ :git-sha "1f7b78b063295747712b70db2b3aec3cdb5626ea",
  :provider "ollama",
  :model "qwen2.5-coder:7b",
  :label "Ollama",
@@ -7,18 +7,18 @@
  :prompts
  [{:generated? true,
    :steps
-   {:generate {:status :pass, :ms 89147},
-    :integrate {:status :pass, :ms 278},
-    :compiles {:status :pass, :ms 8487},
-    :tests {:status :pass, :ms 18509},
-    :check-fcis {:status :pass, :ms 245},
+   {:generate {:status :pass, :ms 142003},
+    :integrate {:status :pass, :ms 374},
+    :compiles {:status :pass, :ms 10425},
+    :tests {:status :pass, :ms 24981},
+    :check-fcis {:status :pass, :ms 326},
     :check-deps
     {:status :skipped,
      :reason
      "check:deps is monorepo-only; a generated project has no libs/"},
-    :migrate {:status :pass, :ms 8862},
-    :boot {:status :pass, :ms 17411}},
-   :duration-ms 143206,
+    :migrate {:status :pass, :ms 11387},
+    :boot {:status :pass, :ms 22473}},
+   :duration-ms 212232,
    :module "product",
    :prompt "product module with name, price, stock",
    :id :product,
@@ -27,8 +27,8 @@
     {:id :no-request-identity, :pass? true, :hits []}
     {:id :fields, :pass? true, :missing []}],
    :files
-   ["migrations/20261216004418-create-products.down.sql"
-    "migrations/20261216004418-create-products.up.sql"
+   ["migrations/20261216154008-create-products.down.sql"
+    "migrations/20261216154008-create-products.up.sql"
     "resources/conf/dev/admin/products.edn"
     "resources/conf/dev/config.edn"
     "resources/conf/test/admin/products.edn"
@@ -49,80 +49,42 @@
    :edits 0,
    :mergeable? true,
    :tokens nil}
-  {:generated? true,
+  {:failure
+   {:step :generate,
+    :log
+    "\n[1m❆ Wagoe AI Scaffolder — Natural Language Module Generation[0m\n\n[2mParsing: invoice module: number, customer, line items, total in cents, due date, status draft→sent→paid[0m\n\n15:41:29.167 INFO  [main] wagoe.config - Loading configuration {:profile :dev, :path conf/dev/config.edn}\n15:41:29.208 INFO  [main] wagoe.ai.shell.service - ai scaffold-from-description {:description invoice module: number, customer, line items, total in cents, due date, status draft→sent→paid}\n\n[36m┌─ Summary ─────────────────────────────────────────────┐[0m\n[36m│[0m Module:  [1minvoice[0m\n[36m│[0m Entity:  [1mInvoice[0m\n[36m│[0m Fields:\n[36m│[0m   number         string     (required, unique)\n[36m│[0m   customer       string     (required)\n[36m│[0m   total          int        (required)\n[36m│[0m   due-date       date       (required)\n[36m│[0m   status         enum       (required)\n[36m│[0m Workflow:  status: draft > sent > paid\n[36m│[0m Interfaces:  HTTP [32m✓[0m  Web UI [32m✓[0m\n[36m│[0m Public API:  [31m✗[0m\n[36m└───────────────────────────────────────────────────────┘[0m\n\n[36m┌─ Summary ─────────────────────────────────────────────┐[0m\n[36m│[0m Module:  [1minvoice[0m\n[36m│[0m Entity:  [1mInvoiceLineItem[0m\n[36m│[0m Fields:\n[36m│[0m   description    string     (required)\n[36m│[0m   quantity       int        (required)\n[36m│[0m   price          int        (required)\n[36m│[0m belongs to Invoice, at least 1\n[36m│[0m Interfaces:  HTTP [32m✓[0m  Web UI [32m✓[0m\n[36m│[0m Public API:  [31m✗[0m\n[36m└───────────────────────────────────────────────────────┘[0m\n\n[2mCommand: bb scaffold generate --module-name invoice --entity Invoice --field number:string:required:unique --field customer:string:required --field total:int:required --field due-date:date:required --field status:enum:values=draft,sent,paid:required --workflow 'status:draft>sent>paid'[0m\n[2mCommand: bb scaffold entity --module-name invoice --entity InvoiceLineItem --belongs-to Invoice --min 1 --field description:string:required --field quantity:int:required --field price:int:required[0m\n\n\n[1mRunning scaffolder...[0m\n\n15:42:44.751 INFO  [main] wagoe.scaffolder.shell.cli-entry - Starting Wagoe Scaffolder CLI {:args (generate --module-name invoice --entity Invoice --field number:string:required:unique --field customer:string:required --field total:int:required --field due-date:date:required --field status:enum:values=draft,sent,paid:required --workflow status:draft>sent>paid --base-ns eval-app)}\nErrors:\n  - Generation failed: Invalid module generation request: {:entities [[\"Invoice's workflow makes the field status: drop the --field of that name\"]]}\n[31mScaffolder exited with code 1[0m"},
+   :generated? false,
    :steps
-   {:generate {:status :pass, :ms 66155},
-    :integrate {:status :pass, :ms 288},
-    :compiles {:status :pass, :ms 8123},
-    :tests {:status :pass, :ms 18823},
-    :check-fcis {:status :pass, :ms 252},
-    :check-deps
-    {:status :skipped,
-     :reason
-     "check:deps is monorepo-only; a generated project has no libs/"},
-    :migrate {:status :pass, :ms 8567},
-    :boot {:status :pass, :ms 16629}},
-   :duration-ms 119107,
-   :module "invoice",
+   {:generate
+    {:status :fail,
+     :ms 85663,
+     :exit 1,
+     :log
+     "\n[1m❆ Wagoe AI Scaffolder — Natural Language Module Generation[0m\n\n[2mParsing: invoice module: number, customer, line items, total in cents, due date, status draft→sent→paid[0m\n\n15:41:29.167 INFO  [main] wagoe.config - Loading configuration {:profile :dev, :path conf/dev/config.edn}\n15:41:29.208 INFO  [main] wagoe.ai.shell.service - ai scaffold-from-description {:description invoice module: number, customer, line items, total in cents, due date, status draft→sent→paid}\n\n[36m┌─ Summary ─────────────────────────────────────────────┐[0m\n[36m│[0m Module:  [1minvoice[0m\n[36m│[0m Entity:  [1mInvoice[0m\n[36m│[0m Fields:\n[36m│[0m   number         string     (required, unique)\n[36m│[0m   customer       string     (required)\n[36m│[0m   total          int        (required)\n[36m│[0m   due-date       date       (required)\n[36m│[0m   status         enum       (required)\n[36m│[0m Workflow:  status: draft > sent > paid\n[36m│[0m Interfaces:  HTTP [32m✓[0m  Web UI [32m✓[0m\n[36m│[0m Public API:  [31m✗[0m\n[36m└───────────────────────────────────────────────────────┘[0m\n\n[36m┌─ Summary ─────────────────────────────────────────────┐[0m\n[36m│[0m Module:  [1minvoice[0m\n[36m│[0m Entity:  [1mInvoiceLineItem[0m\n[36m│[0m Fields:\n[36m│[0m   description    string     (required)\n[36m│[0m   quantity       int        (required)\n[36m│[0m   price          int        (required)\n[36m│[0m belongs to Invoice, at least 1\n[36m│[0m Interfaces:  HTTP [32m✓[0m  Web UI [32m✓[0m\n[36m│[0m Public API:  [31m✗[0m\n[36m└───────────────────────────────────────────────────────┘[0m\n\n[2mCommand: bb scaffold generate --module-name invoice --entity Invoice --field number:string:required:unique --field customer:string:required --field total:int:required --field due-date:date:required --field status:enum:values=draft,sent,paid:required --workflow 'status:draft>sent>paid'[0m\n[2mCommand: bb scaffold entity --module-name invoice --entity InvoiceLineItem --belongs-to Invoice --min 1 --field description:string:required --field quantity:int:required --field price:int:required[0m\n\n\n[1mRunning scaffolder...[0m\n\n15:42:44.751 INFO  [main] wagoe.scaffolder.shell.cli-entry - Starting Wagoe Scaffolder CLI {:args (generate --module-name invoice --entity Invoice --field number:string:required:unique --field customer:string:required --field total:int:required --field due-date:date:required --field status:enum:values=draft,sent,paid:required --workflow status:draft>sent>paid --base-ns eval-app)}\nErrors:\n  - Generation failed: Invalid module generation request: {:entities [[\"Invoice's workflow makes the field status: drop the --field of that name\"]]}\n[31mScaffolder exited with code 1[0m"},
+    :integrate
+    {:status :fail, :log "scaffold ai wrote no module under src/"}},
+   :duration-ms 85915,
+   :module nil,
    :prompt
    "invoice module: number, customer, line items, total in cents, due date, status draft→sent→paid",
    :id :invoice,
-   :expectations
-   [{:id :no-protocol-interop, :pass? true, :hits []}
-    {:id :no-request-identity, :pass? true, :hits []}
-    {:id :fields, :pass? true, :missing []}
-    {:id :line-items, :pass? true}
-    {:id :workflow, :pass? true}],
-   :files
-   ["migrations/20261216004612-create-invoices.down.sql"
-    "migrations/20261216004612-create-invoices.up.sql"
-    "migrations/20261216004618-create-invoice-line-items.down.sql"
-    "migrations/20261216004618-create-invoice-line-items.up.sql"
-    "resources/conf/dev/admin/invoice-line-items.edn"
-    "resources/conf/dev/admin/invoices.edn"
-    "resources/conf/dev/config.edn"
-    "resources/conf/test/admin/invoice-line-items.edn"
-    "resources/conf/test/admin/invoices.edn"
-    "resources/conf/test/config.edn"
-    "resources/seeds/dev.edn"
-    "src/eval_app/invoice/core/invoice.clj"
-    "src/eval_app/invoice/core/invoice_line_item.clj"
-    "src/eval_app/invoice/core/invoice_line_item_ui.clj"
-    "src/eval_app/invoice/core/ui.clj"
-    "src/eval_app/invoice/ports.clj"
-    "src/eval_app/invoice/schema.clj"
-    "src/eval_app/invoice/shell/http.clj"
-    "src/eval_app/invoice/shell/invoice_line_item_http.clj"
-    "src/eval_app/invoice/shell/invoice_line_item_persistence.clj"
-    "src/eval_app/invoice/shell/invoice_line_item_service.clj"
-    "src/eval_app/invoice/shell/invoice_line_item_web_handlers.clj"
-    "src/eval_app/invoice/shell/module_wiring.clj"
-    "src/eval_app/invoice/shell/persistence.clj"
-    "src/eval_app/invoice/shell/service.clj"
-    "src/eval_app/invoice/shell/web_handlers.clj"
-    "test/eval_app/invoice/core/invoice_line_item_test.clj"
-    "test/eval_app/invoice/core/invoice_test.clj"
-    "test/eval_app/invoice/shell/invoice_line_item_repository_test.clj"
-    "test/eval_app/invoice/shell/invoice_line_item_service_test.clj"
-    "test/eval_app/invoice/shell/invoice_repository_test.clj"
-    "test/eval_app/invoice/shell/service_test.clj"],
-   :edits 0,
-   :mergeable? true,
+   :edits nil,
+   :mergeable? false,
    :tokens nil}
   {:generated? true,
    :steps
-   {:generate {:status :pass, :ms 50726},
-    :integrate {:status :pass, :ms 285},
-    :compiles {:status :pass, :ms 8066},
-    :tests {:status :pass, :ms 19160},
-    :check-fcis {:status :pass, :ms 262},
+   {:generate {:status :pass, :ms 62909},
+    :integrate {:status :pass, :ms 393},
+    :compiles {:status :pass, :ms 11021},
+    :tests {:status :pass, :ms 23837},
+    :check-fcis {:status :pass, :ms 343},
     :check-deps
     {:status :skipped,
      :reason
      "check:deps is monorepo-only; a generated project has no libs/"},
-    :migrate {:status :pass, :ms 8488},
-    :boot {:status :pass, :ms 16802}},
-   :duration-ms 104041,
+    :migrate {:status :pass, :ms 11637},
+    :boot {:status :pass, :ms 22035}},
+   :duration-ms 132451,
    :module "order",
    :prompt
    "order module: an order has a reference and a placed-at time, and has many order lines, at least one; each line has a product name and a quantity",
@@ -133,10 +95,10 @@
     {:id :has-many, :pass? true}
     {:id :min-one, :pass? true}],
    :files
-   ["migrations/20261216004758-create-orders.down.sql"
-    "migrations/20261216004758-create-orders.up.sql"
-    "migrations/20261216004802-create-order-lines.down.sql"
-    "migrations/20261216004802-create-order-lines.up.sql"
+   ["migrations/20261216154342-create-orders.down.sql"
+    "migrations/20261216154342-create-orders.up.sql"
+    "migrations/20261216154348-create-order-lines.down.sql"
+    "migrations/20261216154348-create-order-lines.up.sql"
     "resources/conf/dev/admin/order-lines.edn"
     "resources/conf/dev/admin/orders.edn"
     "resources/conf/dev/config.edn"
@@ -171,30 +133,30 @@
   {:failure {:expectation :storage-port, :repair-diff ""},
    :generated? true,
    :steps
-   {:generate {:status :pass, :ms 39115},
-    :integrate {:status :pass, :ms 284},
-    :compiles {:status :pass, :ms 7998},
-    :tests {:status :pass, :ms 19135},
-    :check-fcis {:status :pass, :ms 252},
+   {:generate {:status :pass, :ms 51407},
+    :integrate {:status :pass, :ms 369},
+    :compiles {:status :pass, :ms 10793},
+    :tests {:status :pass, :ms 24346},
+    :check-fcis {:status :pass, :ms 323},
     :check-deps
     {:status :skipped,
      :reason
      "check:deps is monorepo-only; a generated project has no libs/"},
-    :migrate {:status :pass, :ms 8831},
-    :boot {:status :pass, :ms 16848}},
-   :duration-ms 99448,
+    :migrate {:status :pass, :ms 11701},
+    :boot {:status :pass, :ms 22654}},
+   :duration-ms 129182,
    :module "document",
    :before-repair
    {:steps
-    {:compiles {:status :pass, :ms 7998},
-     :tests {:status :pass, :ms 19135},
-     :check-fcis {:status :pass, :ms 252},
+    {:compiles {:status :pass, :ms 10793},
+     :tests {:status :pass, :ms 24346},
+     :check-fcis {:status :pass, :ms 323},
      :check-deps
      {:status :skipped,
       :reason
       "check:deps is monorepo-only; a generated project has no libs/"},
-     :migrate {:status :pass, :ms 8831},
-     :boot {:status :pass, :ms 16848}},
+     :migrate {:status :pass, :ms 11701},
+     :boot {:status :pass, :ms 22654}},
     :expectations
     [{:id :no-protocol-interop, :pass? true, :hits []}
      {:id :no-request-identity, :pass? true, :hits []}
@@ -209,8 +171,8 @@
     {:id :fields, :pass? true, :missing []}
     {:id :storage-port, :pass? false}],
    :files
-   ["migrations/20261216004934-create-documents.down.sql"
-    "migrations/20261216004934-create-documents.up.sql"
+   ["migrations/20261216154548-create-documents.down.sql"
+    "migrations/20261216154548-create-documents.up.sql"
     "resources/conf/dev/admin/documents.edn"
     "resources/conf/dev/config.edn"
     "resources/conf/test/admin/documents.edn"
@@ -233,18 +195,18 @@
    :tokens nil}
   {:generated? true,
    :steps
-   {:generate {:status :pass, :ms 46615},
-    :integrate {:status :pass, :ms 278},
-    :compiles {:status :pass, :ms 7991},
-    :tests {:status :pass, :ms 18865},
-    :check-fcis {:status :pass, :ms 248},
+   {:generate {:status :pass, :ms 56528},
+    :integrate {:status :pass, :ms 371},
+    :compiles {:status :pass, :ms 10790},
+    :tests {:status :pass, :ms 24326},
+    :check-fcis {:status :pass, :ms 335},
     :check-deps
     {:status :skipped,
      :reason
      "check:deps is monorepo-only; a generated project has no libs/"},
-    :migrate {:status :pass, :ms 8995},
-    :boot {:status :pass, :ms 17551}},
-   :duration-ms 100780,
+    :migrate {:status :pass, :ms 11797},
+    :boot {:status :pass, :ms 21956}},
+   :duration-ms 126381,
    :module "klant",
    :prompt
    "klantmodule met naam, e-mailadres, telefoonnummer en een vlag of de klant actief is",
@@ -255,8 +217,8 @@
     {:id :email, :pass? true}
     {:id :phone, :pass? true}],
    :files
-   ["migrations/20261216005122-create-klants.down.sql"
-    "migrations/20261216005122-create-klants.up.sql"
+   ["migrations/20261216154804-create-klants.down.sql"
+    "migrations/20261216154804-create-klants.up.sql"
     "resources/conf/dev/admin/klants.edn"
     "resources/conf/dev/config.edn"
     "resources/conf/test/admin/klants.edn"
@@ -277,4 +239,4 @@
    :edits 0,
    :mergeable? true,
    :tokens nil}],
- :summary {:mergeable 4, :of 5, :median-edits 0.0}}
+ :summary {:mergeable 3, :of 5, :median-edits 0}}
