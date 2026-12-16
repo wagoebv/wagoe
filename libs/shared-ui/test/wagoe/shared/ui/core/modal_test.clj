@@ -62,3 +62,13 @@
   (is (= {:type "button" :aria-haspopup "dialog" :aria-controls "edit" :data-modal-open "edit"}
          (modal/open-attrs "edit")))
   (is (= {:data-confirm-modal "del"} (modal/confirm-attrs "del"))))
+
+(deftest ^:unit a-confirm-button-waits-for-its-modal
+  (testing "a shared modal: the button only points at it"
+    (is (= [:button {:data-confirm-modal "m" :type "button" :class "button" :hx-post "/x"} "Go"]
+           (modal/confirm-button "m" {:class "button" :hx-post "/x"} "Go"))))
+  (testing "the modal's opts: the modal is rendered beside the button"
+    (let [[button dialog] (modal/confirm-button {:id "m" :message "Sure?"} {:hx-post "/x"} "Go")]
+      (is (= "m" (:data-confirm-modal (second button))))
+      (is (= :dialog (first dialog)))
+      (is (= "m" (:id (second dialog)))))))
