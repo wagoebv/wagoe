@@ -47,7 +47,8 @@
         (db/execute-update! db-ctx {:raw (str "CREATE TABLE hooks (id VARCHAR(36) PRIMARY KEY, name VARCHAR(50) NOT NULL,"
                                               " topics JSON"
                                               (when native?
-                                                (str ", events " (if (= :pg test-db/engine) "TEXT[]" "VARCHAR(50) ARRAY")))
+                                                (str ", events " (if (= :pg test-db/engine) "TEXT[]" "VARCHAR(50) ARRAY")
+                                                     ", counts " (if (= :pg test-db/engine) "INTEGER[]" "INTEGER ARRAY")))
                                               ")")})
         (db/execute-update! db-ctx {:raw (str "INSERT INTO hooks (id, name, topics" (when native? ", events") ") VALUES ('"
                                               hook-id "', 'Deploys', " (json-literal "[\"ops\",\"release\"]")
@@ -118,6 +119,23 @@
           :i18n/catalogue catalogue :i18n/default-locale :en
           :form-params {"name" "Quiet" "events" "[\"deploy.created\", \"ping\"]" "topics" "[]"}})
       (is (= ["deploy.created" "ping"] (:events (ports/get-entity service :hooks empty-id))))
+      (doseq [[input expected] [["[]" []] ["" nil]]]
+        (let [r (h {:request-method :put :uri (str "/hooks/" empty-id) :headers {} :query-params {} :user admin
+                    :i18n/catalogue catalogue :i18n/default-locale :en
+                    :form-params {"name" "Quiet" "events" input "topics" "[]"}})]
+          (is (= 200 (:status r)) (pr-str input))
+          (is (= expected (:events (ports/get-entity service :hooks empty-id))) (pr-str input))))
+      (testing "anything but a JSON list of plain values is refused, not a 500"
+        (doseq [input ["a, b" "{\"a\":1}" "[[1]]" "[null]"]]
+          (let [r (h {:request-method :put :uri (str "/hooks/" empty-id) :headers {} :query-params {} :user admin
+                      :i18n/catalogue catalogue :i18n/default-locale :en
+                      :form-params {"name" "Quiet" "events" input "topics" "[]"}})]
+            (is (= 422 (:status r)) input))))
+      (testing "an item with a quote, comma or backslash, and an integer array"
+        (ports/update-entity service :hooks empty-id {:events ["a,\"b\"" "c\\d"] :counts [1 2]})
+        (let [record (ports/get-entity service :hooks empty-id)]
+          (is (= ["a,\"b\"" "c\\d"] (:events record)))
+          (is (= [1 2] (:counts record)))))
       (testing "and through the service"
         (ports/update-entity service :hooks empty-id {:events ["one"]})
         (is (= ["one"] (:events (ports/get-entity service :hooks empty-id))))))))

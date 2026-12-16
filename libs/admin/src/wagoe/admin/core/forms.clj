@@ -344,6 +344,13 @@
       (or object records)
       [nil [:t :admin/json-shape-invalid]]
 
+      ;; An array column takes a list of plain values (BOU-1196)
+      (:native-array field-config)
+      (let [items (if (string? v) (try (json/parse-string v) (catch Exception _ ::invalid)) v)]
+        (cond (= ::invalid items) [nil [:t :admin/json-invalid]]
+              (and (sequential? items) (not-any? #(or (nil? %) (coll? %)) items)) [v]
+              :else [nil [:t :admin/json-shape-invalid]]))
+
       (string? v)
       (if (try (json/parse-string v) true (catch Exception _ false))
         [v]
