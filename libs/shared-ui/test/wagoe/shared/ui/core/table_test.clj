@@ -372,7 +372,9 @@
 (deftest ^:unit a-search-offers-a-clear-link-while-it-holds-text
   (let [box #(table-ui/toolbar-search {:name "search" :value % :url "/l" :clear-url "/l" :clear-label "Clear"})]
     (is (= {:href "/l" :aria-label "Clear"} (second (last (box "x")))))
-    (is (nil? (last (box ""))))))
+    (is (nil? (last (box ""))))
+    (is (nil? (last (table-ui/toolbar-search {:name "search" :value "x" :url "/l"}))) "no link without a clear-url")
+    (is (not-any? #(contains? (second (second (box "x"))) %) [:clear-url :clear-label]))))
 
 (deftest ^:unit the-list-toolbar-holds-what-it-is-given
   (let [[_ [_ & parts]] (table-ui/list-toolbar {:badge   [:span "3"]
@@ -388,6 +390,7 @@
       "only what is given"))
 
 (deftest ^:unit a-list-shows-its-pager-under-the-table
-  (let [body (table-ui/list-body {:id "l" :url "/l" :columns [] :rows [[:tr]] :table-query {}
-                                  :pagination [:nav.pager]})]
-    (is (str/includes? (str body) "[:nav.pager]"))))
+  (let [body #(table-ui/list-body {:id "l" :url "/l" :columns [] :rows % :table-query {}
+                                   :pagination [:nav.pager]})]
+    (is (= [:nav.pager] (last (last (body [[:tr]])))) "under the table")
+    (is (not (str/includes? (str (body [])) "nav.pager")) "an empty list has no pager")))
