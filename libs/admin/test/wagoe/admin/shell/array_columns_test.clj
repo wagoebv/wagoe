@@ -112,7 +112,15 @@
                    (page (str "/hooks/" hook-id)))))))
 
 (deftest ^:integration a-native-array-is-written-from-its-json-list
-  (when native?
+  (if-not native?
+    (let [{:keys [service provider]} @state
+          h (ring/ring-handler (ring/router (admin-http/web-routes service provider settings nil) {:conflicts nil}))
+          r (h {:request-method :put :uri (str "/hooks/" empty-id) :headers {} :query-params {} :user admin
+                :i18n/catalogue catalogue :i18n/default-locale :en
+                :form-params {"name" "Quiet" "topics" "[\"a\", \"b\"]"}})]
+      (testing "MySQL has no array column: the JSON one standing in is written from its list"
+        (is (= 200 (:status r)))
+        (is (= ["a" "b"] (:topics (ports/get-entity service :hooks empty-id))))))
     (let [{:keys [service provider]} @state
           h (ring/ring-handler (ring/router (admin-http/web-routes service provider settings nil) {:conflicts nil}))]
       (h {:request-method :put :uri (str "/hooks/" empty-id) :headers {} :query-params {} :user admin
