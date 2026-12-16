@@ -278,7 +278,9 @@
     ;; MutationObserver automatically handles HTMX DOM updates (no afterSwap needed)
     [:div#entity-table-container
      {:hx-get (table-ui/list-url list-path table-query filters)
-      :hx-trigger "entityCreated from:body, entityUpdated from:body, entityDeleted from:body"
+      :hx-trigger (cond-> "entityCreated from:body, entityUpdated from:body, entityDeleted from:body"
+                    ;; A named document event reloads it too (BOU-1197)
+                    (:refresh-on entity-config) (str ", " (:refresh-on entity-config) " from:document"))
       :hx-target hx-target
       :hx-swap "outerHTML"}
      ;; The sort and filters the toolbar search sends along: it sits outside

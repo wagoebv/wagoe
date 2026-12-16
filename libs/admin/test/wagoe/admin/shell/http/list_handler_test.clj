@@ -1,7 +1,10 @@
 (ns wagoe.admin.shell.http.list-handler-test
   "The table fragment handler's response against the page it is swapped into."
   (:require [clojure.test :refer [deftest is testing]]
+            [malli.core :as m]
+            [wagoe.admin.core.schema-introspection :as introspection]
             [wagoe.admin.core.ui :as ui]
+            [wagoe.admin.schema :as admin-schema]
             [wagoe.admin.ports :as ports]
             [wagoe.admin.shell.http.handlers.list :as list]
             [support.htmx-swap :as htmx-swap]
@@ -508,3 +511,21 @@
     (testing "no shared store: refused"
       (is (= 400 (shared-post list/save-filter-handler (prefs-service store) writer
                               {"name" "x" "query" "" "shared" "true"}))))))
+
+(deftest ^:unit a-list-reloads-on-its-entitys-document-event-test
+  ;; BOU-1197: named in the entity's config, on the page and on every reload
+  (is (m/validate admin-schema/EntityOverrides {:refresh-on "monitoring:refresh"}))
+  (doseq [bad ["" :monitoring/refresh "a b" "a,b" "a[x]" "a\n"]]
+    (is (not (m/validate admin-schema/EntityOverrides {:refresh-on bad})) (pr-str bad)))
+  (let [configured (introspection/build-entity-config entity-config {:refresh-on "monitoring:refresh"})
+        schema     #_{:clj-kondo/ignore [:missing-protocol-method]}
+        (reify ports/ISchemaProvider
+          (validate-entity-exists [_ _] true)
+          (get-entity-config [_ _] configured)
+          (list-available-entities [_] [:users]))
+        trigger    "entityCreated from:body, entityUpdated from:body, entityDeleted from:body, monitoring:refresh from:document"
+        on-it?     #(clojure.string/includes? % (str "hx-trigger=\"" trigger "\""))]
+    (is (on-it? (:body ((list/entity-list-handler service schema {}) (request "/web/admin/users" {})))) "the page")
+    (is (on-it? (:body ((list/entity-table-fragment-handler service schema {})
+                        (request "/web/admin/users/table" {"hx-request" "true" "hx-target" "entity-table-container"}))))
+        "a reload")))

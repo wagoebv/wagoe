@@ -2138,3 +2138,13 @@
     (is (not (inline? :address)))
     (is (not (inline? :ids)))
     (is (inline? :settings))))
+
+(deftest ^:unit a-list-reloads-on-its-named-document-event
+  ;; BOU-1197: keeping its search, sort, filters and page
+  (let [attrs #(second (ui/entity-table :users [] % {:page 2 :page-size 20 :sort :name :search "ann"} 0
+                                        sample-permissions {:role {:op :eq :value "admin"}}))
+        on    (attrs (assoc sample-entity-config :refresh-on "monitoring:refresh"))]
+    (is (= "entityCreated from:body, entityUpdated from:body, entityDeleted from:body, monitoring:refresh from:document"
+           (:hx-trigger on)))
+    (is (every? #(str/includes? (:hx-get on) %) ["page=2" "search=ann" "sort=name" "role" "admin"]))
+    (is (not (str/includes? (:hx-trigger (attrs sample-entity-config)) "document")))))

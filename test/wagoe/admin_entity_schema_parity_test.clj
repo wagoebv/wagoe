@@ -78,3 +78,10 @@
         ;; Every override is optional; the shape is what must agree.
         (is (:optional? v))
         (is (= (:shape (get theirs k)) (:shape v)))))))
+
+(deftest ^:unit the-generator-refuses-what-the-admin-refuses-in-refresh-on
+  ;; Regex patterns compare as forms only when they are strings (BOU-1197)
+  (doseq [v ["monitoring:refresh" "a b" "a\n"]]
+    (is (= (m/validate admin/EntityOverrides {:refresh-on v})
+           (m/validate [:map [:refresh-on (get-in (entries ai/AdminEntityConfig) [:refresh-on :shape])]] {:refresh-on v}))
+        (pr-str v))))
