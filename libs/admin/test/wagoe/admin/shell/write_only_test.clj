@@ -3,11 +3,15 @@
    page or API shows, and that a blank field on edit keeps."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [integrant.core :as ig]
             [reitit.ring :as ring]
             [wagoe.admin.ports :as ports]
             [wagoe.admin.shell.http :as admin-http]
+            [wagoe.admin.shell.module-wiring]
             [wagoe.admin.shell.schema-repository :as schema-repo]
             [wagoe.admin.shell.service :as service]
+            [wagoe.events.ports :as events]
+            [wagoe.events.shell.module-wiring]
             [wagoe.i18n.shell.catalogue :as i18n-catalogue]
             [wagoe.observability.errors.shell.adapters.no-op :as error-reporting-no-op]
             [wagoe.observability.logging.shell.adapters.no-op :as logging-no-op]
@@ -80,7 +84,9 @@
         (let [response (web :get uri nil query)]
           (is (= 200 (:status response)) (str uri query))
           (when-not (get query "search") (is (str/includes? (body response) "Deploys") (str uri query)))
-          (is (not (str/includes? (body response) secret)) (str uri query)))))
+          (is (not (str/includes? (body response) secret)) (str uri query))
+          (when (= "/hooks" uri)
+            (is (not (str/includes? (body response) "Signing secret")) "no column")))))
     (testing "a search on it finds nothing"
       (is (= [] (:records (ports/list-entities (:service @state) :hooks {:search "s3cr3t"})))))
     (testing "the API"
@@ -88,7 +94,12 @@
             many (api :get "/admin/hooks")]
         (is (= 200 (:status one)))
         (is (not (str/includes? (body one) secret)))
+        (is (not (contains? (:body one) :signingSecret)))
         (is (not (str/includes? (body many) secret)))))
+    (testing "its inline editor is not found"
+      (is (= 404 (:status (try (web :get (str "/hooks/" hook-id "/signing-secret/edit"))
+                               (catch clojure.lang.ExceptionInfo e
+                                 {:status (case (:type (ex-data e)) :not-found 404 500)}))))))
     (testing "the service, which every reader goes through"
       (is (not (contains? (ports/get-entity (:service @state) :hooks hook-id) :signing-secret))))))
 
@@ -97,12 +108,19 @@
         page (body (web :get (str "/hooks/" hook-id)))]
     (testing "the form has a blank password input for it"
       (is (re-find #"<input[^>]*type=\"password\"[^>]*name=\"signing-secret\"|<input[^>]*name=\"signing-secret\"[^>]*type=\"password\"" page))
+      (is (not (re-find #"<input[^>]*name=\"signing-secret\"[^>]*required|<input[^>]*required[^>]*name=\"signing-secret\"" page))
+          "not required: blank keeps it")
       (is (not (str/includes? page secret))))
+    (testing "a refused save does not show the new secret again"
+      (let [response (web :put (str "/hooks/" hook-id) {"name" "" "signing-secret" "typed-new-one"})]
+        (is (= 422 (:status response)))
+        (is (not (str/includes? (body response) "typed-new-one")))
+        (is (= secret (stored)))))
     (testing "saved blank, the stored value stays"
       (is (#{200 302 303} (:status (web :put (str "/hooks/" hook-id) {"name" "Builds" "signing-secret" ""}))))
       (is (= secret (stored))))
     (testing "saved with a value, it is replaced"
-      (web :put (str "/hooks/" hook-id) {"name" "Builds" "signing-secret" "rotated"})
+      (is (#{200 302 303} (:status (web :put (str "/hooks/" hook-id) {"name" "Builds" "signing-secret" "rotated"}))))
       (is (= "rotated" (stored))))
     (testing "the API sets it too, and a PATCH without it keeps it"
       (let [api (app admin-http/api-routes)]
@@ -112,3 +130,22 @@
         (is (= "again" (stored)))))
     (testing "a create still needs it, as its column does"
       (is (= 422 (:status ((app admin-http/api-routes) :post "/admin/hooks" {:name "New"})))))))
+
+(deftest ^:integration ^:security no-event-carries-it
+  (let [bus (ig/init-key :wagoe/events {:provider :memory})]
+    (try
+      (let [seen (atom [])
+            _    (events/subscribe! bus :admin #(swap! seen conj %))
+            svc  (ig/init-key :wagoe/admin-service
+                              {:db-ctx (:db-ctx @state) :schema-provider (:provider @state)
+                               :logger (logging-no-op/create-logging-component {})
+                               :error-reporter (error-reporting-no-op/create-error-reporting-component {})
+                               :config settings :event-publisher bus})]
+        (ports/update-entity svc :hooks hook-id {:signing-secret "rotated"})
+        (ports/delete-entity svc :hooks hook-id)
+        (loop [n 0] (when (and (< n 100) (< (count @seen) 2)) (Thread/sleep 20) (recur (inc n))))
+        (is (= 2 (count @seen)))
+        (doseq [{:keys [type payload]} @seen]
+          (is (not (str/includes? (pr-str payload) "rotated")) (str type))
+          (is (not (str/includes? (pr-str payload) secret)) (str type))))
+      (finally (ig/halt-key! :wagoe/events bus)))))

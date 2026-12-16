@@ -73,12 +73,12 @@
   [{:keys [entities secret-patterns] :as facts}]
   (concat
    (for [[entity config] entities
-         :let  [hidden (set (:hide-fields config))]
+         :let  [hidden (into (set (:hide-fields config)) (:write-only-fields config))]
          column (sort (entity-columns facts entity config))
          :when (and (not (hidden column)) (secret-column? secret-patterns column))]
      (finding :ADM-001 entity [:hide-fields]
               (str "column " column " looks secret and is not hidden")
-              (str "add " column " to :hide-fields")))
+              (str "add " column " to :hide-fields, or to :write-only-fields if the form sets it")))
    (for [[entity config] entities
          :let  [hidden (set (:hide-fields config))]
          k     [:list-fields :search-fields]

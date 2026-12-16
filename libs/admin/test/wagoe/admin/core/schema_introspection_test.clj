@@ -7,7 +7,10 @@
    - Table metadata parsing and entity config generation
    - Relationship detection (Week 1 stub, Week 2+ full implementation)
    - Entity config merging (auto-detected + manual overrides)"
-  (:require [wagoe.admin.core.schema-introspection :as introspection]
+  (:require [wagoe.admin.core.display :as display]
+            [wagoe.admin.core.schema-introspection :as introspection]
+            [wagoe.admin.core.ui.drawer :as drawer]
+            [wagoe.admin.core.ui.filters :as filters]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]))
 
@@ -929,3 +932,53 @@
   (is (= :email-input (introspection/infer-widget-for-field :email :string "TEXT")))
   (is (= :url-input (introspection/infer-widget-for-field :avatar-url :text "TEXT")))
   (is (= :datetime-input (introspection/infer-widget-for-field :contact-email-sent-at :instant "TEXT"))))
+
+(def ^:private hooks-auto
+  {:fields          {:id             {:type :uuid :widget :text-input}
+                     :name           {:type :string :widget :text-input :required true}
+                     :signing-secret {:type :string :widget :text-input :required true}
+                     :password-hash  {:type :string :widget :text-input}
+                     :code           {:type :string :widget :text-input}}
+   :list-fields     [:name :code]
+   :search-fields   [:name :code]
+   :editable-fields [:name :code]
+   :hide-fields     #{:signing-secret :password-hash}
+   :readonly-fields #{:id}})
+
+(deftest write-only-fields-are-on-the-form-and-nowhere-else
+  ;; BOU-1195
+  (let [cfg (introspection/build-entity-config
+             hooks-auto {:write-only-fields #{:signing-secret :password-hash :code}
+                         :list-fields [:name :code] :search-fields [:name :code]})]
+    (testing "an auto-hidden secret declared write-only is on the form, as a password"
+      (is (not (contains? (:hide-fields cfg) :signing-secret)))
+      (is (some #{:signing-secret} (:editable-fields cfg)))
+      (is (= :password-input (get-in cfg [:fields :signing-secret :widget]))))
+    (testing "not required on the edit form: blank keeps it"
+      (is (false? (get-in (introspection/for-edit cfg) [:fields :signing-secret :required]))))
+    (testing "a known hash stays hidden and off the form"
+      (is (contains? (:hide-fields cfg) :password-hash))
+      (is (not (some #{:password-hash} (:editable-fields cfg)))))
+    (testing "off the list, the search and the drawer, even when named there"
+      (is (= [:name] (:list-fields cfg) (:search-fields cfg)))
+      (is (not-any? #{:signing-secret :code} (drawer/fields cfg)))
+      (is (not-any? #{:signing-secret :code} (display/default-list-fields cfg (keys (:fields cfg))))))
+    (testing "never filtered or sorted on"
+      (doseq [purpose [:filterable :sortable] field [:signing-secret :code]]
+        (is (not (filters/queryable-field? cfg purpose field)) (str purpose " " field))))
+    (testing "a manual form keeps it off; a read-only field is not made editable"
+      (is (not (some #{:signing-secret}
+                     (:editable-fields (introspection/build-entity-config
+                                        hooks-auto {:write-only-fields #{:signing-secret}
+                                                    :editable-fields [:name]})))))
+      (is (not (some #{:id}
+                     (:editable-fields (introspection/build-entity-config
+                                        hooks-auto {:write-only-fields #{:id}}))))))))
+
+(deftest a-secret-named-column-can-be-write-only
+  ;; :secret is always hidden, unless the form is to set it
+  (let [cfg (introspection/build-entity-config
+             (assoc-in hooks-auto [:fields :secret] {:type :string :widget :text-input})
+             {:write-only-fields #{:secret}})]
+    (is (not (contains? (:hide-fields cfg) :secret)))
+    (is (some #{:secret} (:editable-fields cfg)))))

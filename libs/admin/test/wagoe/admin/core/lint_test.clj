@@ -219,3 +219,9 @@
     (is (empty? (warn facts :ADM-012)) "no writer, nothing to own")
     (is (= #{[:split-table-update] [:query-overrides]}
            (set (map :path (warn (assoc-in facts [:entities :users :writer] :user) :ADM-012)))))))
+
+(deftest ^:unit ^:security a-write-only-secret-is-not-a-shown-one
+  ;; BOU-1195: the form sets it and nothing shows it
+  (is (empty? (sut/lint (-> clean
+                            (update-in [:columns :users] conj :signing-secret)
+                            (assoc-in [:entities :users :write-only-fields] #{:signing-secret}))))))

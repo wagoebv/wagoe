@@ -14,6 +14,7 @@
   (:require
    [wagoe.core.utils.secret-keys :as secret-keys]
    [wagoe.core.utils.text :as text]
+   [clojure.set :as set]
    [clojure.string :as str]
    [wagoe.admin.core.display :as display]
    [wagoe.admin.schema :as admin-schema]
@@ -664,9 +665,10 @@
   "`config` with its write-only fields on the form as a password input, even
    one detected as a secret and hidden, unless `manual-config` names the form's
    fields; off the list, the search and the drawer; never sorted or filtered on.
-   A known hash such as :password-hash stays hidden."
+   A hash or a search vector stays hidden: no one sets those by hand."
   [config manual-config]
-  (let [write-only (set (remove common-hidden-fields (:write-only-fields config)))
+  (let [write-only (set (remove (set/difference common-hidden-fields #{:secret :token :api-key :private-key})
+                                (:write-only-fields config)))
         without    #(some->> % (remove write-only) vec)
         readonly   (set (:readonly-fields config))]
     (if (empty? write-only)
@@ -759,6 +761,14 @@
                                     (assoc :required false))))
                          {}
                          fields)))))
+
+(defn for-edit
+  "`entity-config` as an edit sees it: a write-only field is not required, as
+   left blank it keeps its stored value (BOU-1195)."
+  [entity-config]
+  (reduce #(cond-> %1 (get-in %1 [:fields %2]) (assoc-in [:fields %2 :required] false))
+          entity-config
+          (:write-only-fields entity-config)))
 
 (defn upload-field?
   "Whether `field-config` takes an uploaded file: a :binary field does, and

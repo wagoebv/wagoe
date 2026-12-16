@@ -114,7 +114,7 @@
         shown? #(and (contains? fields %) (not (hidden %)))
         order  (field-order entity-config)]
     (or (let [explicit (:title-field entity-config)]
-          (when (and explicit (contains? fields explicit)) explicit))
+          (when (and explicit (contains? fields explicit) (not (hidden explicit))) explicit))
         (some #(when (shown? %) %) title-candidates)
         (some #(when (and (shown? %)
                           (= :string (get-in fields [% :type]))

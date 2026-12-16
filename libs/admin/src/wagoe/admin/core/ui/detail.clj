@@ -636,7 +636,7 @@
         record-id (get record primary-key)
         ;; One who may read but not write sees the record, and nothing to save
         read-only? (and (some? record) (false? (:can-edit permissions)))
-        entity-config (as-> (cond-> entity-config (nil? record) introspection/for-create) c
+        entity-config (as-> (if (nil? record) (introspection/for-create entity-config) (introspection/for-edit entity-config)) c
                         (if read-only?
                           (update c :fields update-vals #(assoc % :readonly true))
                           (-> (with-live-validation c entity-name record-id)
