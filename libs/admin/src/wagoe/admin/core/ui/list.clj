@@ -524,34 +524,21 @@
      (when parent-trail
        (base/parent-breadcrumbs (cells/with-record-title parent-trail display) [:span (:label entity-config)]))
 
-       ;; Compact toolbar: title + search + actions in one bar
-     [:div.table-toolbar-container
-      [:div.toolbar-row-actions
-       ;; The topbar names the page; here only the count. Live here and not
-       ;; on the badge, which a swap replaces: a new live region is not read.
-       [:div.record-meta {:aria-live "polite"}
-        (record-count-badge total-count)]
-
-       (when has-search?
-         [:div.toolbar-search
-          (table-ui/filter-input
-           {:name        "search"
-            :value       search-value
-            :placeholder [:t :admin/filter-placeholder-search {:fields (str/join ", " (map name search-fields))}]
-            :url         (base/list-path entity-name)
-            :hx-target   "#entity-table-container"
-            ;; Page one, sorted and filtered as the table is now
-            :hx-include  "#entity-table-container .table-state input"
-            :attrs       {:type "text" :class "search-input"}})
-          ;; Typing searches; the icon only says what the field is
-          [:span {:class "search-icon" :aria-hidden "true"} (icons/icon :search {:size 15})]
-          (when (seq search-value)
-            [:a.icon-button.secondary {:href (str "/web/admin/" (name entity-name))
-                                       :aria-label [:t :admin/button-clear-search]}
-             (icons/icon :x {:size 18})])])
-
-       [:div.toolbar-actions
-        (view-menu entity-name entity-config saved-view)
+     ;; The topbar names the page; here only the count
+     (table-ui/list-toolbar
+      {:badge   (record-count-badge total-count)
+       :search  (when has-search?
+                  {:name        "search"
+                   :value       search-value
+                   :placeholder [:t :admin/filter-placeholder-search {:fields (str/join ", " (map name search-fields))}]
+                   :url         (base/list-path entity-name)
+                   :hx-target   "#entity-table-container"
+                   ;; Page one, sorted and filtered as the table is now
+                   :hx-include  "#entity-table-container .table-state input"
+                   :clear-url   (str "/web/admin/" (name entity-name))
+                   :clear-label [:t :admin/button-clear-search]})
+       :actions
+       [(view-menu entity-name entity-config saved-view)
         [:button.icon-button.ghost {:type "button"
                                     :aria-label [:t :admin/button-refresh]
                                     :hx-get (base/list-path entity-name)
@@ -566,7 +553,7 @@
                                           (when (:create-redirect-url entity-config)
                                             (base/current-list-url entity-name table-query filters)))}
            (icons/icon :plus {:size 18})
-           [:t :admin/button-new {:entity (introspection/singular-label entity-config entity-name)}]])]]]
+           [:t :admin/button-new {:entity (introspection/singular-label entity-config entity-name)}]])]})
 
      (bulk-bar entity-name)
 

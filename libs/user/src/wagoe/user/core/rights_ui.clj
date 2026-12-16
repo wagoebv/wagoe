@@ -271,18 +271,16 @@
      (when (seq signals) (signal-filters spec items table-query signal))
      ;; The search sends it along; only a link changes it
      (when signal [:input {:type "hidden" :id (str id "-signal") :name "filters[signal][value]" :value (name signal)}])
-     [:div.table-toolbar-container
-      [:div.toolbar-row-actions
-       ;; Live here and not on the count, which a swap replaces
-       [:div.record-meta {:aria-live "polite"} badge]
-       (table-ui/toolbar-search {:id          (str id "-search")
-                                 :name        "search"
-                                 :value       (:search table-query)
-                                 :placeholder placeholder
-                                 :url         url
-                                 :hx-target   (str "#" id)
-                                 :hx-include  (str "#" id " .table-state input" (when signal (str ", #" id "-signal")))})
-       (into [:div.toolbar-actions] actions)]]
+     (table-ui/list-toolbar
+      {:badge   badge
+       :search  {:id          (str id "-search")
+                 :name        "search"
+                 :value       (:search table-query)
+                 :placeholder placeholder
+                 :url         url
+                 :hx-target   (str "#" id)
+                 :hx-include  (str "#" id " .table-state input" (when signal (str ", #" id "-signal")))}
+       :actions actions})
      table)))
 
 (defn list-page

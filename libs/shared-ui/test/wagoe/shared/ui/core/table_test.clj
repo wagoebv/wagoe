@@ -368,3 +368,26 @@
                                             :url "/l" :hx-target "#l"})]
     (is (= ["s" "search" "x" "Search…" "/l" "search-input"]
            ((juxt :id :name :value :aria-label :hx-get :class) (second input))))))
+
+(deftest ^:unit a-search-offers-a-clear-link-while-it-holds-text
+  (let [box #(table-ui/toolbar-search {:name "search" :value % :url "/l" :clear-url "/l" :clear-label "Clear"})]
+    (is (= {:href "/l" :aria-label "Clear"} (second (last (box "x")))))
+    (is (nil? (last (box ""))))))
+
+(deftest ^:unit the-list-toolbar-holds-what-it-is-given
+  (let [[_ [_ & parts]] (table-ui/list-toolbar {:badge   [:span "3"]
+                                                :search  {:id "s" :name "search" :url "/l"}
+                                                :filters [:select]
+                                                :actions [[:a "New"]]})]
+    (is (= [:div.record-meta {:aria-live "polite"} [:span "3"]] (first parts)) "the count, in a live region")
+    (is (= :div.toolbar-search (first (second parts))))
+    (is (= [:select] (nth parts 2)))
+    (is (= [:div.toolbar-actions [:a "New"]] (nth parts 3))))
+  (is (= [:div.table-toolbar-container [:div.toolbar-row-actions nil nil [:select] nil]]
+         (table-ui/list-toolbar {:filters [:select]}))
+      "only what is given"))
+
+(deftest ^:unit a-list-shows-its-pager-under-the-table
+  (let [body (table-ui/list-body {:id "l" :url "/l" :columns [] :rows [[:tr]] :table-query {}
+                                  :pagination [:nav.pager]})]
+    (is (str/includes? (str body) "[:nav.pager]"))))

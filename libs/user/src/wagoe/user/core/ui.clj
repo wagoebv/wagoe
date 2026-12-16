@@ -590,35 +590,34 @@
                               {:class "space-y-4"
                                ;; Escape clears the selection (keyboard.js)
                                :x-on:bulk-clear.window "clearSelection()"})
-       [:div.table-toolbar-container
-        [:div.toolbar-row-actions
-         (table-ui/toolbar-search
-          (merge (filter-opts "#users-search")
-                 {:id          "users-search"
-                  :name        "q"
-                  :value       (:q filters)
-                  :placeholder [:t :user/filter-placeholder-email]}))
-         [:div.toolbar-filter
-          (table-ui/filter-input
-           (merge (filter-opts "#users-role-filter")
-                  {:name        "role"
-                   :value       (:role filters)
-                   :label       [:t :common/label-role]
-                   :placeholder [:t :common/filter-all-roles]
-                   :options     [["user" [:t :common/role-user]]
-                                 ["admin" [:t :common/role-admin]]]
-                   :attrs       {:id "users-role-filter" :class "select select-sm"}}))]
-         (when choices
-           (list (access-filter :permission [:t :user.list/filter-permission] [:t :user.list/any-permission]
-                                (map (juxt identity identity) (:permissions choices)))
-                 (access-filter :group [:t :user.list/filter-group] [:t :user.list/any-group]
-                                (map (juxt (comp str :id) :name) (:groups choices)))
-                 (access-filter :has-role [:t :user.list/filter-role] [:t :user.list/any-role]
-                                (map (juxt identity identity) (:roles choices)))))
-         [:div.toolbar-actions
-          [:a.button.primary {:href "/web/users/new" :class "gap-2"}
-           (icons/icon :plus {:size 18})
-           [:t :user/button-create]]]]]
+       (table-ui/list-toolbar
+        {:search  (merge (filter-opts "#users-search")
+                         {:id          "users-search"
+                          :name        "q"
+                          :value       (:q filters)
+                          :placeholder [:t :user/filter-placeholder-email]})
+         :filters
+         (list
+          [:div.toolbar-filter
+           (table-ui/filter-input
+            (merge (filter-opts "#users-role-filter")
+                   {:name        "role"
+                    :value       (:role filters)
+                    :label       [:t :common/label-role]
+                    :placeholder [:t :common/filter-all-roles]
+                    :options     [["user" [:t :common/role-user]]
+                                  ["admin" [:t :common/role-admin]]]
+                    :attrs       {:id "users-role-filter" :class "select select-sm"}}))]
+          (when choices
+            (list (access-filter :permission [:t :user.list/filter-permission] [:t :user.list/any-permission]
+                                 (map (juxt identity identity) (:permissions choices)))
+                  (access-filter :group [:t :user.list/filter-group] [:t :user.list/any-group]
+                                 (map (juxt (comp str :id) :name) (:groups choices)))
+                  (access-filter :has-role [:t :user.list/filter-role] [:t :user.list/any-role]
+                                 (map (juxt identity identity) (:roles choices))))))
+         :actions [[:a.button.primary {:href "/web/users/new" :class "gap-2"}
+                    (icons/icon :plus {:size 18})
+                    [:t :user/button-create]]]})
        (bulk-bar)
        (users-table-fragment users table-query total-count filters (:access opts))]
       opts))))
@@ -1531,10 +1530,8 @@
   (shell/shell-page
    [:t :user/page-audit-title]
    [:div.entity-list-page {:class "space-y-4"}
-    [:div.table-toolbar-container
-     [:div.toolbar-row-actions
-      [:div.record-meta {:aria-live "polite"} (audit-count-badge total-count)]
-      (audit-filters filters)]]
+    (table-ui/list-toolbar {:badge   (audit-count-badge total-count)
+                            :filters (audit-filters filters)})
     (audit-logs-table audit-logs table-query total-count filters)
     (audit-detail-modal)]
    (assoc opts :page-title [:t :user/page-audit-heading])))
