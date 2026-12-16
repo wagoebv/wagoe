@@ -118,9 +118,12 @@
           r (h {:request-method :put :uri (str "/hooks/" empty-id) :headers {} :query-params {} :user admin
                 :i18n/catalogue catalogue :i18n/default-locale :en
                 :form-params {"name" "Quiet" "topics" "[\"a\", \"b\"]"}})]
-      (testing "MySQL has no array column: the JSON one standing in is written from its list"
-        (is (= 200 (:status r)))
-        (is (= ["a" "b"] (:topics (ports/get-entity service :hooks empty-id))))))
+      (try
+        (testing "MySQL has no array column: the JSON one standing in is written from its list"
+          (is (= 200 (:status r)))
+          (is (= ["a" "b"] (:topics (ports/get-entity service :hooks empty-id)))))
+        ;; Other tests read this row as empty, in any order
+        (finally (ports/update-entity service :hooks empty-id {:topics []}))))
     (let [{:keys [service provider]} @state
           h (ring/ring-handler (ring/router (admin-http/web-routes service provider settings nil) {:conflicts nil}))]
       (h {:request-method :put :uri (str "/hooks/" empty-id) :headers {} :query-params {} :user admin
