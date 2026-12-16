@@ -396,7 +396,7 @@
    [:icon "Sidebar icon name"]
    [:sidebar-hidden "true: left out of the sidebar, still reachable by URL (default: true for a join table)"]
    [:nav-badge "A count after the sidebar item, of the rows the user may read that :where names, on the admin's pages; none at zero"
-    (closed-map [:where "Field -> value the counted rows have; a field the list filters on" [:map-of :keyword :any]]
+    (closed-map [:where "Field -> value the counted rows have; a field the list filters on" [:map-of :keyword [:or :string :keyword :int :boolean]]]
                 [:id "Element id, for a script that updates the count live; the badge then stays, hidden, at zero" :string]
                 [:label "Read after the count by a screen reader, such as \"open\"; a string or a [:t key] marker"])]
    [:table-name "Table, when it differs from the entity key"]

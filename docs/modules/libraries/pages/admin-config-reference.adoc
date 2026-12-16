@@ -25,7 +25,7 @@ Every key an entity may set under `:wagoe/admin :entities`, generated from the s
 |===
 |Key |Type |Meaning
 
-|`:where` |`+{keyword any}+` |Field -> value the counted rows have; a field the list filters on
+|`:where` |`+{keyword string or keyword or int or boolean}+` |Field -> value the counted rows have; a field the list filters on
 |`:id` |`+string+` |Element id, for a script that updates the count live; the badge then stays, hidden, at zero
 |`:label` |`+any+` |Read after the count by a screen reader, such as "open"; a string or a [:t key] marker
 |===

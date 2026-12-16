@@ -196,7 +196,7 @@
    [:scope           {:optional true} [:map-of :keyword [:or :keyword :symbol]]]
    [:sidebar-hidden  {:optional true} :boolean]
    [:nav-badge       {:optional true} [:map {:closed true}
-                                       [:where {:optional true} [:map-of :keyword :any]]
+                                       [:where {:optional true} [:map-of :keyword [:or :string :keyword :int :boolean]]]
                                        [:id {:optional true} :string]
                                        [:label {:optional true} :any]]]
    [:parent-context  {:optional true} [:map {:closed true}

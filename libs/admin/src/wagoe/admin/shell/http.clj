@@ -25,6 +25,7 @@
    [wagoe.admin.shell.http.handlers.inline :as inline]
    [wagoe.admin.shell.http.handlers.list :as list-handlers]
    [wagoe.admin.core.permissions :as permissions]
+   [wagoe.admin.core.ui.filters :as filters]
    [wagoe.admin.core.ui.layout :as layout]
    [wagoe.admin.ports :as ports]
    [wagoe.admin.shell.http.support :as support]
@@ -372,9 +373,13 @@
 
 (defn- nav-badge
   "`item` with a badge function when its entity has a `:nav-badge`: the rows
-   the request's scoped service counts. Outside an admin page there is none."
+   the request's scoped service counts. Outside an admin page there is none,
+   nor when `:where` names a field the list does not filter on, which the
+   count would drop and so count every row."
   [config entity-config {:keys [entity] :as item}]
-  (if-let [{:keys [where id label]} (:nav-badge entity-config)]
+  (if-let [{:keys [where id label]} (when (every? #(filters/queryable-field? entity-config :filterable %)
+                                                  (keys (:where (:nav-badge entity-config))))
+                                      (:nav-badge entity-config))]
     (assoc item :badge (fn [_user]
                          (when-let [svc *service*]
                            (when-let [n (support/isolated (:db-ctx config) [entity :nav-badge]

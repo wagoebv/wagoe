@@ -250,8 +250,8 @@ only the keys it declares, so a key it leaves out is dropped on save.
 
 == Your own styles, scripts and counts
 
-`:css` and `:js` in the admin config add your stylesheets and scripts to every
-admin page, after the shell's. An entity's `:nav-badge` shows a count after its
+`:css` and `:js` in the admin config add your stylesheets and scripts to the
+admin's dashboard and entity pages, after the shell's. An entity's `:nav-badge` shows a count after its
 sidebar item: the rows the user may read that `:where` names.
 
 [source,clojure]
@@ -263,10 +263,11 @@ sidebar item: the rows the user may read that `:where` names.
                                  :label "open"}}}}
 ----
 
-The count is read on each admin page and is not shown at zero. With an `:id`
+The count is read on each of those pages and is not shown at zero. With an `:id`
 the badge stays in the page, hidden at zero, so your script can update it:
 `el.hidden = n === 0; el.querySelector(".nav-badge-count").textContent = n`.
-`:where` names a field the list filters on.
+`:where` names fields the list filters on, each with one value; naming another
+field shows no badge.
 
 == Checking a definition
 
