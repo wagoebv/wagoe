@@ -477,7 +477,7 @@
    Examples:
      (get-entity-permissions {:role :admin} :users nil)
      ;=> {:can-view true :can-create true :can-edit true
-     ;    :can-delete true :can-bulk-delete true}"
+     ;    :can-delete true :can-bulk-delete true :can-share-filter true}"
   ([user entity-name]
    (get-entity-permissions user entity-name nil))
   ([user entity-name entity-config]

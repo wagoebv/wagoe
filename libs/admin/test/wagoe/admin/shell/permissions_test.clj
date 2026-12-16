@@ -132,3 +132,11 @@
                            nil
                            (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))
         (str action " off"))))
+
+(deftest ^:unit a-filter-is-shared-on-a-read-only-entity-by-who-may-write
+  ;; BOU-1194: a shared filter writes no record
+  (is (true? (shell-permissions/assert-can-share-filter! admin-user :jobs {:permissions {:edit false}})))
+  (is (= :forbidden (try (shell-permissions/assert-can-share-filter! regular-user :jobs {:permissions {:edit false}})
+                         nil
+                         (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))
+      "a user without write"))
