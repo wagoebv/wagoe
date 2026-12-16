@@ -25,8 +25,10 @@
    [wagoe.admin.shell.http.handlers.inline :as inline]
    [wagoe.admin.shell.http.handlers.list :as list-handlers]
    [wagoe.admin.core.permissions :as permissions]
+   [wagoe.admin.core.ui.filters :as filters]
    [wagoe.admin.core.ui.layout :as layout]
    [wagoe.admin.ports :as ports]
+   [wagoe.admin.shell.http.support :as support]
    [wagoe.admin.shell.scoped-service :as scoped-service]
    [wagoe.core.http.access :as core-access]
    [wagoe.user.shell.middleware :as user-middleware]))
@@ -46,6 +48,10 @@
   (if (or (nil? user) (permissions/has-access? user))
     user
     (permissions/with-access user ((:access config) user))))
+
+(def ^:dynamic ^:private *service*
+  "The service scoped to the admin request being handled, for its nav badges."
+  nil)
 
 (defn- request-scoped
   "{:auth middleware :h ctor->handler}, shared by the web routes and the API so
@@ -67,16 +73,20 @@
                   (handler (cond-> here
                              access (update :user (partial with-access config))))))))
      :h    (fn [ctor]
-             (let [plain (ctor admin-service schema-provider config)]
+             (let [plain  (ctor admin-service schema-provider config)
+                   assets (not-empty (select-keys config [:css :js]))]
                (fn [request]
                  (let [svc (scoped-service/for-request admin-service schema-provider request)]
-                   (cond
-                     (nil? svc)                     (core-access/forbidden-response
-                                                     "Tenant membership required" request
-                                                     (core-access/correlation-id request (str (random-uuid))))
-                     (identical? svc admin-service) (plain request)
-                     :else                          ((ctor svc (scoped-service/schema-for-request schema-provider request) config)
-                                                     request))))))}))
+                   (if (nil? svc)
+                     (core-access/forbidden-response
+                      "Tenant membership required" request
+                      (core-access/correlation-id request (str (random-uuid))))
+                     (binding [*service*      svc
+                               layout/*assets* assets]
+                       (if (identical? svc admin-service)
+                         (plain request)
+                         ((ctor svc (scoped-service/schema-for-request schema-provider request) config)
+                          request))))))))}))
 
 (defn web-routes
   "The admin interface's web routes, as Reitit data.
@@ -361,6 +371,22 @@
                                  (merge refusals {204 {:description "Deleted"}
                                                   409 {:description "A rule keeps the record"}}))}))]]))
 
+(defn- nav-badge
+  "`item` with a badge function when its entity has a `:nav-badge`: the rows
+   the request's scoped service counts. Outside an admin page there is none,
+   nor when `:where` names a field the list does not filter on, which the
+   count would drop and so count every row."
+  [config entity-config {:keys [entity] :as item}]
+  (let [{:keys [where id label] :as badge} (:nav-badge entity-config)]
+    (if-not (and badge (every? #(filters/queryable-field? entity-config :filterable %) (keys where)))
+      item
+      (assoc item :badge (fn [_user]
+                           (when-let [svc *service*]
+                             (when-let [n (support/isolated (:db-ctx config) [entity :nav-badge]
+                                                            #(ports/count-entities svc entity
+                                                                                   (update-vals where (fn [v] (if (keyword? v) (name v) v)))))]
+                               {:count n :id id :label label})))))))
+
 (defn- nav-contribution
   "The admin's sidebar items, from each entity's resolved config, or its own
    config when that cannot be resolved (its table is missing). Only :allowlist
@@ -373,7 +399,8 @@
         configs  (into {} (map (fn [e] [e (try (ports/get-entity-config schema-provider e)
                                                (catch Exception _ (get-in config [:entities e])))]))
                        entities)
-        nav      (layout/nav entities configs)]
+        nav      (update-in (layout/nav entities configs) [:admin :items]
+                            (partial mapv #(nav-badge config (get configs (:entity %)) %)))]
     (if (= :enforce (:authorization-mode config))
       (let [access (memoize (partial with-access config))]
         (update-in nav [:admin :items]

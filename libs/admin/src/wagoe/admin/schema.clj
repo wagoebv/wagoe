@@ -291,6 +291,12 @@
      [:name {:optional true} :string]
      [:primary-color {:optional true} :string]
      [:logo-url {:optional true} :string]]]
+   [:css {:optional true
+          :description "Paths of the app's stylesheets, loaded on the admin's pages after the shell's"}
+    [:sequential :string]]
+   [:js {:optional true
+         :description "Paths of the app's scripts, loaded on the admin's pages after the shell's"}
+    [:sequential :string]]
    [:features {:optional true
                :description "Feature flags for admin functionality"}
     [:map {:closed true}
@@ -389,6 +395,10 @@
    [:description "One line under the heading of the list; a string or a [:t key] marker"]
    [:icon "Sidebar icon name"]
    [:sidebar-hidden "true: left out of the sidebar, still reachable by URL (default: true for a join table)"]
+   [:nav-badge "A count after the sidebar item, of the rows the user may read that :where names, on the admin's pages; none at zero"
+    (closed-map [:where "Field -> value the counted rows have; a field the list filters on" [:map-of :keyword [:or :string :keyword :int :boolean]]]
+                [:id "Element id, for a script that updates the count live; the badge then stays, hidden, at zero" :string]
+                [:label "Read after the count by a screen reader, such as \"open\"; a string or a [:t key] marker"])]
    [:table-name "Table, when it differs from the entity key"]
    [:primary-key "Key column (default: the table's primary key, else :id)"]
    [:list-fields "Columns of the list, in order (default: every shown field)"]
@@ -449,7 +459,7 @@
 
 (def entity-key-groups
   "The reference's sections, each with its EntityOverrides keys in order."
-  [["Display" [:label :label-singular :description :icon :sidebar-hidden :module :title-field]]
+  [["Display" [:label :label-singular :description :icon :sidebar-hidden :nav-badge :module :title-field]]
    ["List" [:list-fields :search-fields :default-sort :default-sort-dir :facet :summary :list-url :refresh-on]]
    ["Form and record view" [:detail-fields :editable-fields :hide-fields :readonly-fields
                             :write-only-fields :field-order :field-groups :detail-tabs :create-redirect-url]]
