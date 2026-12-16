@@ -36,6 +36,14 @@
     (is (= [:span {:aria-hidden "true"} "AL"] (last (first (tagged page :summary)))))
     (is (some #{[:p "Body"]} (nodes page)))))
 
+(deftest ^:unit a-page-with-its-own-h1-has-one
+  ;; BOU-1191: the topbar title steps aside for the page's heading
+  (doseq [content [[:div [:h1 "Order 7"]] [:div (list [:h1.page-title {:id "t"} "Order 7"])]]]
+    (let [page (shell/admin-shell content {:nav nav :page-title "Orders"})]
+      (is (= [[:p {:class "admin-topbar-title"} "Orders"]] (tagged page :p)))
+      (is (= 1 (count (filter #(and (vector? %) (keyword? (first %)) (re-matches #"h1([.#].*)?" (name (first %))))
+                              (nodes page))))))))
+
 (def ^:private groups
   [{:id :user :label "Users" :icon :users
     :items [{:href "/web/admin/users" :label "Users" :access :admin}

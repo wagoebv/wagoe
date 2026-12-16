@@ -477,8 +477,8 @@
   border: 1px solid var(--status-error-border);
 }
 
-/* Legacy topbar title (for backward compatibility) */
-.admin-topbar h1 {
+/* The topbar title: an h1, or a p when the page has its own (BOU-1191) */
+.admin-topbar .admin-topbar-title {
   font-size: var(--text-lg);
 
   color: var(--text-primary);
@@ -1331,7 +1331,7 @@
   }
 
   /* Page title - perfect vertical centering */
-  .admin-topbar h1 {
+  .admin-topbar .admin-topbar-title {
     font-size: var(--text-lg);
 
     line-height: 1.2;
