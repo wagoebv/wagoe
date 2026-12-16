@@ -76,6 +76,9 @@ the rest of the screen; a plain string works too.
 `:list-fields`, `:search-fields`:: The list's columns, and what the search box
 searches.
 
+`:refresh-on`:: A document event, such as `monitoring:refresh`, that reloads
+the open list, keeping its search, sort, filters and page.
+
 `:hide-fields`:: Never shown: `deleted_at` is the admin's business, not the
 reader's.
 

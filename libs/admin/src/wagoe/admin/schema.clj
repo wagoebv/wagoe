@@ -220,6 +220,9 @@
    [:write-only-fields {:optional true
                         :description "Secrets the form sets but nothing shows; blank on edit keeps the stored value"}
     [:set :keyword]]
+   [:refresh-on {:optional true
+                 :description "A document event, such as monitoring:refresh, that reloads the open list"}
+    [:string {:min 1}]]
    [:fields {:optional true
              :description "Field-specific configuration overrides"}
     [:map-of :keyword FieldConfig]]
@@ -398,6 +401,7 @@
    [:field-order "Order of the form, the drawer and the record summary; fields not named keep their order after these"]
    [:default-sort "Field the list sorts on (default: the primary key)"]
    [:default-sort-dir ":asc (default) or :desc"]
+   [:refresh-on "A document event, such as monitoring:refresh, on which an open list reloads, keeping its search, sort, filters and page"]
    [:soft-delete "true: delete sets deleted_at; the record stays"]
    [:create-redirect-url "Where New goes, for an entity another page creates"]
    [:list-url "A module's own list page: the admin's list redirects there with its query" :string]
@@ -444,7 +448,7 @@
 (def entity-key-groups
   "The reference's sections, each with its EntityOverrides keys in order."
   [["Display" [:label :label-singular :description :icon :sidebar-hidden :module :title-field]]
-   ["List" [:list-fields :search-fields :default-sort :default-sort-dir :facet :summary :list-url]]
+   ["List" [:list-fields :search-fields :default-sort :default-sort-dir :facet :summary :list-url :refresh-on]]
    ["Form and record view" [:detail-fields :editable-fields :hide-fields :readonly-fields
                             :write-only-fields :field-order :field-groups :detail-tabs :create-redirect-url]]
    ["Fields" [:fields]]
