@@ -989,3 +989,8 @@
                                             (assoc-in hooks-auto [:fields :secret] {:type :string :widget :text-input})
                                             {:write-only-fields #{:secret} :editable-fields [:name :secret]})))
         "also when a manual form names it")))
+(deftest ^:unit an-array-column-is-read-as-data-and-not-written
+  ;; BOU-1196: PostgreSQL and H2 report text[] as ARRAY
+  (is (= :json (introspection/infer-field-type "ARRAY")))
+  (is (true? (:readonly (introspection/parse-column-metadata {:name "events" :type "ARRAY"}))))
+  (is (false? (:readonly (introspection/parse-column-metadata {:name "topics" :type "JSON"})))))

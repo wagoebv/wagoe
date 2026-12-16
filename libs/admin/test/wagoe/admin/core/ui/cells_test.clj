@@ -165,3 +165,8 @@
   (is (= "Paid" (cells/enum-label {:type :enum :options [[:paid "Paid"]]} :paid)) "a label still wins")
   (testing "in the cell the list, drawer and detail view render"
     (is (str/includes? (render :enum :terms "net30" :field-config {:type :enum}) "Net 30"))))
+
+(deftest ^:unit a-list-of-plain-values-shows-as-its-items
+  ;; BOU-1196: an array column's value
+  (is (= [:span {:title "a, b"} "a, b"] (cells/cell :events {:events ["a" "b"]} {:role :text})))
+  (is (= [:span {:title "[{\"a\":1}]"} "[{\"a\":1}]"] (cells/cell :events {:events [{:a 1}]} {:role :text}))))
