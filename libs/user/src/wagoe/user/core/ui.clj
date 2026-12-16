@@ -1102,11 +1102,10 @@
      [:td.actions-cell
       (when-not is-current?
         ;; Asks the page's revoke-session-confirm; the handler reloads the page
-        [:button.button.secondary.small
-         (merge (modal/confirm-attrs "revoke-session-confirm")
-                {:type    "button"
-                 :hx-post (str "/web/users/" user-id "/sessions/" (:id session) "/revoke")})
-         [:t :user/button-revoke]])]]))
+        (modal/confirm-button "revoke-session-confirm"
+                              {:class   "button secondary small"
+                               :hx-post (str "/web/users/" user-id "/sessions/" (:id session) "/revoke")}
+                              [:t :user/button-revoke]))]]))
 
 (defn sessions-list
   "Table displaying all user sessions.
@@ -1156,33 +1155,27 @@
        [:div {:class "flex flex-wrap items-center justify-between gap-2"}
         [:span [:t (if (:mfa-enabled user) :user/mfa-status-on :user/mfa-status-off)]]
         (when (:mfa-enabled user)
-          (list
-           [:button#reset-mfa.button.ghost.button-danger-text
-            (merge (action "/mfa/reset") (modal/confirm-attrs "reset-mfa-confirm"))
-            [:t :user/button-reset-mfa]]
-           (modal/confirm-modal {:id            "reset-mfa-confirm"
+          (modal/confirm-button {:id            "reset-mfa-confirm"
                                  :title         [:t :user/button-reset-mfa]
                                  :message       [:t :user/confirm-reset-mfa]
                                  :confirm-label [:t :user/button-reset-mfa]
-                                 :danger?       true})))]]]]))
+                                 :danger?       true}
+                                (merge (action "/mfa/reset") {:id "reset-mfa" :class "button ghost button-danger-text"})
+                                [:t :user/button-reset-mfa]))]]]]))
 
 (defn- hard-delete-button
   "Delete `user` for good, after the confirm modal. The handler sends the
    browser to the users list (HX-Redirect)."
   [user]
-  (list
-   [:button.button.ghost.button-danger-text
-    (merge (modal/confirm-attrs "hard-delete-confirm")
-           {:type    "button"
-            :class   "gap-2"
-            :hx-post (str "/web/users/" (:id user) "/hard-delete")})
-    (icons/icon :trash {:size 14})
-    [:t :user/button-delete-permanently]]
-   (modal/confirm-modal {:id            "hard-delete-confirm"
+  (modal/confirm-button {:id            "hard-delete-confirm"
                          :title         [:t :user/button-delete-permanently]
                          :message       [:t :user/confirm-delete-permanently]
                          :confirm-label [:t :user/button-delete-permanently]
-                         :danger?       true})))
+                         :danger?       true}
+                        {:class   "button ghost button-danger-text gap-2"
+                         :hx-post (str "/web/users/" (:id user) "/hard-delete")}
+                        (icons/icon :trash {:size 14})
+                        [:t :user/button-delete-permanently]))
 
 (defn user-sessions-page
   "Complete page for managing user sessions.
@@ -1212,12 +1205,11 @@
         [(:name user) (when admin? (str "/web/admin/users/" (:id user)))]
         [[:t :user/sessions-title]]]
        [(when (> (count sessions) 1)
-          [:button.button.ghost.button-danger-text
-           (merge (modal/confirm-attrs "revoke-all-confirm")
-                  {:type    "button"
-                   :hx-post (str "/web/users/" (:id user) "/sessions/revoke-all")
-                   :hx-vals "{\"keep-current\": \"true\"}"})
-           [:t :user/button-revoke-all-others]])
+          (modal/confirm-button "revoke-all-confirm"
+                                {:class   "button ghost button-danger-text"
+                                 :hx-post (str "/web/users/" (:id user) "/sessions/revoke-all")
+                                 :hx-vals "{\"keep-current\": \"true\"}"}
+                                [:t :user/button-revoke-all-others]))
         ;; Only an inactive user, and only an admin: there is no undo
         (when (and admin? (not (:active user)))
           (hard-delete-button user))]

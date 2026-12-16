@@ -39,7 +39,8 @@ covers them as such.
 | The admin shell (sidebar, topbar) and the signed-in user's menu
 
 | `wagoe.shared.ui.core.modal`
-| `modal` on a native `<dialog>`, and `confirm-modal` with `confirm-attrs`.
+| `modal` on a native `<dialog>`, and `confirm-button`, a button whose htmx
+  request waits for a `confirm-modal` (`confirm-attrs` for another element).
   `window.AdminUX.showConfirmModal` still opens one, deprecated until 2.0.
 
 | `wagoe.shared.ui.core.toast`

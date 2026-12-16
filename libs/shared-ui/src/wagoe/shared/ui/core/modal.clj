@@ -78,3 +78,12 @@
                     :value "confirm"
                     :class (if danger? "btn btn-error" "btn btn-primary")}
            confirm-label]]))
+
+(defn confirm-button
+  "A button whose htmx request (in `attrs`) waits for a confirm modal.
+   `confirm` is the modal's id, when many buttons share one modal, or its
+   `confirm-modal` opts, and the modal is rendered beside the button."
+  [confirm attrs & body]
+  (if (map? confirm)
+    (list (apply confirm-button (:id confirm) attrs body) (confirm-modal confirm))
+    (into [:button (merge (confirm-attrs confirm) {:type "button"} attrs)] body)))

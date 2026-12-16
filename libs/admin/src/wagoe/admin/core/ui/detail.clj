@@ -839,10 +839,9 @@
         [:button.button.ghost (merge {:type "button" :hx-post (children-url relationship id "unlink")} swap)
          [:t :admin/child-unlink]])
       (when (and id delete?)
-        [:button.button.ghost (merge {:type "button" :hx-post (children-url relationship id "delete")}
-                                     (modal/confirm-attrs (str (panel-id relationship) "-remove"))
-                                     swap)
-         (icons/icon :trash {:size 14}) [:t :admin/button-remove-row]])]]))
+        (modal/confirm-button (str (panel-id relationship) "-remove")
+                              (merge {:class "button ghost" :hx-post (children-url relationship id "delete")} swap)
+                              (icons/icon :trash {:size 14}) [:t :admin/button-remove-row]))]]))
 
 (defn- managed-children
   "A has-many changed on its parent's page (BOU-1189): each child a row of
@@ -1102,22 +1101,18 @@
           ;; original list state when redirecting back.
           (let [delete-url (cond-> (str "/web/admin/" (name entity-name) "/" (get record (:primary-key entity-config :id)))
                              return-to (str "?return_to=" (base/url-encode return-to)))]
-            (list
-             [:button.button.ghost
-              (merge (modal/confirm-attrs "delete-record-confirm")
-                     {:type "button"
-                      :class "gap-2 button-danger-text"
-                      :hx-delete delete-url
-                      :hx-target "body"
-                      :hx-swap "outerHTML"})
-              (icons/icon :trash {:size 14})
-              [:t :common/button-delete]]
-             (modal/confirm-modal
-              {:id            "delete-record-confirm"
-               :title         [:t :admin/modal-confirm-delete-title]
-               :message       [:t :admin/confirm-delete-record]
-               :confirm-label [:t :common/button-delete]
-               :danger?       true}))))]]
+            (modal/confirm-button
+             {:id            "delete-record-confirm"
+              :title         [:t :admin/modal-confirm-delete-title]
+              :message       [:t :admin/confirm-delete-record]
+              :confirm-label [:t :common/button-delete]
+              :danger?       true}
+             {:class     "button ghost gap-2 button-danger-text"
+              :hx-delete delete-url
+              :hx-target "body"
+              :hx-swap   "outerHTML"}
+             (icons/icon :trash {:size 14})
+             [:t :common/button-delete])))]]
       ;; Edit: the record's name, with what this page is above it.
       ;; New: what this page is.
       (if is-edit?
