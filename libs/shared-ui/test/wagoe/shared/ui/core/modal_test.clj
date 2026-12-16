@@ -71,4 +71,4 @@
     (let [[button dialog] (modal/confirm-button {:id "m" :message "Sure?"} {:hx-post "/x"} "Go")]
       (is (= "m" (:data-confirm-modal (second button))))
       (is (= :dialog (first dialog)))
-      (is (= "m" (:id (second dialog)))))))
+      (is (= {:id "m" :role "alertdialog"} (select-keys (second dialog) [:id :role]))))))

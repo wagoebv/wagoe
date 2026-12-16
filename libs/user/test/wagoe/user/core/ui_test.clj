@@ -504,6 +504,20 @@
        (keep #(when (vector? %) (second %)))
        (filter #(and (map? %) (pred %)))))
 
+(deftest ^:unit each-confirmed-action-waits-on-a-confirm-dialog-of-its-page
+  ;; BOU-1182: each button's request path, and the alertdialog its confirm names
+  (let [page   (ui/user-sessions-page (assoc inactive-user :mfa-enabled true)
+                                      [{:id (java.util.UUID/randomUUID)} {:id (java.util.UUID/randomUUID)}] nil
+                                      {:user {:role :admin} :account-recovery? true :current-time (java.time.Instant/now)})
+        attrs  (attrs-of page map?)
+        wiring (fn [suffix]
+                 (let [id (some #(when (some-> (:hx-post %) (str/ends-with? suffix)) (:data-confirm-modal %)) attrs)]
+                   [id (boolean (some #(and (= id (:id %)) (= "alertdialog" (:role %))) attrs))]))]
+    (is (= ["revoke-session-confirm" true] (wiring "/revoke")))
+    (is (= ["revoke-all-confirm" true] (wiring "/revoke-all")))
+    (is (= ["hard-delete-confirm" true] (wiring "/hard-delete")))
+    (is (= ["reset-mfa-confirm" true] (wiring "/mfa/reset")))))
+
 (deftest ^:unit user-pages-render-in-the-admin-shell-test
   (let [sessions [{:id (java.util.UUID/randomUUID)} {:id (java.util.UUID/randomUUID)}]
         opts     {:current-time (java.time.Instant/now) :zone-id (java.time.ZoneId/of "UTC")}]
