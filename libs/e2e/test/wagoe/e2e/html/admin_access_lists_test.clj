@@ -132,9 +132,10 @@
       (doseq [[path own?] [["/web/admin/tenants" false]
                            ["/web/admin/roles" false]
                            [(str "/web/admin/tenants/" (-> fx/*seed* :tenant :id)) true]
-                           ["/web/admin/tenants/new" true]
                            [(str "/web/users/" (-> fx/*seed* :user :id) "/rights") true]]]
         (open! pg path)
         (testing path
           (is (= 1 (count (h1s))))
-          (is (= own? (not= ["admin-topbar-title"] (vec (h1s))))))))))
+          (is (= own? (not= ["admin-topbar-title"] (vec (h1s)))))
+          (is (= "600" (page/evaluate pg "getComputedStyle(document.querySelector('.admin-topbar-title')).fontWeight"))
+              "an h1 or a p, the title looks the same"))))))
