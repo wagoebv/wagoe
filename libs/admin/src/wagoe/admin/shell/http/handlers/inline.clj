@@ -1,6 +1,7 @@
 (ns wagoe.admin.shell.http.handlers.inline
   "Inline editing handlers (Week 2): per-field edit widget, update, cancel."
   (:require
+   [wagoe.admin.core.display :as display]
    [wagoe.admin.ports :as ports]
    [wagoe.admin.core.ui :as admin-ui]
    [wagoe.admin.core.ui.base :as ui-base]
@@ -61,7 +62,7 @@
           _ (shell-permissions/assert-can-edit-entity! user entity-name entity-config)
 
           ; Verify field exists and is not readonly
-          _ (when (or (not field-config) (some #{field} (:hide-fields entity-config)))
+          _ (when (or (not field-config) (contains? (display/unshown-fields entity-config) field))
               (throw (ex-info "Field not found"
                               {:type :not-found
                                :field field})))
@@ -181,7 +182,7 @@
           _ (shell-permissions/assert-can-view-entity! user entity-name entity-config)
           ;; Only a field the list could show: the record holds hidden columns too
           _ (when (or (not (get-in entity-config [:fields field]))
-                      (some #{field} (:hide-fields entity-config)))
+                      (contains? (display/unshown-fields entity-config) field))
               (throw (ex-info "Field not found" {:type :not-found :field field})))
           record (ports/get-entity admin-service entity-name id)
           _ (when-not record

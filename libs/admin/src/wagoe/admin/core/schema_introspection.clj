@@ -14,6 +14,7 @@
   (:require
    [wagoe.core.utils.secret-keys :as secret-keys]
    [wagoe.core.utils.text :as text]
+   [clojure.set :as set]
    [clojure.string :as str]
    [wagoe.admin.core.display :as display]
    [wagoe.admin.schema :as admin-schema]
@@ -228,6 +229,11 @@
   #{:password-hash :password-encrypted :secret :token
     :api-key :private-key :salt :hash
     :search-vector :tsv :fts-vector})
+
+(def settable-secrets
+  "The `common-hidden-fields` a form may still set as `:write-only-fields`:
+   values someone chooses, unlike a hash or a search vector (BOU-1195)."
+  #{:secret :token :api-key :private-key})
 
 (defn should-be-readonly?
   "Determine if field should be readonly based on characteristics.
@@ -660,6 +666,37 @@
                           (update :editable-fields #(some->> % (remove generated) vec))
                           (update :fields #(reduce (fn [fs k] (assoc-in fs [k :readonly] true)) % generated))))))
 
+(defn- write-only-applied
+  "`config` with its write-only fields on the form as a password input, even
+   one detected as a secret and hidden, unless `manual-config` names the form's
+   fields; off the list, the search and the drawer; never sorted or filtered on.
+   A hash or a search vector stays hidden: no one sets those by hand."
+  [config manual-config]
+  (let [write-only (set (remove (set/difference common-hidden-fields settable-secrets)
+                                (:write-only-fields config)))
+        without    #(some->> % (remove write-only) vec)
+        readonly   (set (:readonly-fields config))]
+    (if (empty? write-only)
+      config
+      (-> config
+          (update :hide-fields #(set (remove write-only %)))
+          ;; Relation cells and pickers read the title column by SQL
+          (cond-> (write-only (:title-field config)) (dissoc :title-field))
+          ;; Back on the form when the manual form names it: the merge took
+          ;; :secret and its kind off it, as always hidden
+          (update :editable-fields #(vec (distinct (concat % (remove readonly
+                                                                     (if (contains? manual-config :editable-fields)
+                                                                       (filter (set (:editable-fields manual-config)) write-only)
+                                                                       write-only))))))
+          (update :list-fields without)
+          (update :search-fields without)
+          (update :detail-fields without)
+          (update :fields #(reduce (fn [fs k]
+                                     (cond-> fs
+                                       (contains? fs k) (update k assoc :widget :password-input
+                                                                :sortable false :filterable false)))
+                                   % write-only))))))
+
 (defn build-entity-config
   "Build complete entity configuration by merging auto-detected with manual.
 
@@ -702,10 +739,12 @@
       ;; :readonly-fields still rendered as a writable input and the form wrote
       ;; a column the config called read-only (BOU-498). An explicit manual
       ;; :editable-fields still wins.
-      (generated-always-readonly
-       (cond-> merged
-         (not (contains? manual-config :editable-fields))
-         (assoc :editable-fields (derive-editable-fields auto-config merged)))))
+      (write-only-applied
+       (generated-always-readonly
+        (cond-> merged
+          (not (contains? manual-config :editable-fields))
+          (assoc :editable-fields (derive-editable-fields auto-config merged))))
+       manual-config))
     auto-config))
 
 ;; =============================================================================
@@ -733,6 +772,14 @@
                                     (assoc :required false))))
                          {}
                          fields)))))
+
+(defn for-edit
+  "`entity-config` as an edit sees it: a write-only field is not required, as
+   left blank it keeps its stored value (BOU-1195)."
+  [entity-config]
+  (reduce #(cond-> %1 (get-in %1 [:fields %2]) (assoc-in [:fields %2 :required] false))
+          entity-config
+          (:write-only-fields entity-config)))
 
 (defn upload-field?
   "Whether `field-config` takes an uploaded file: a :binary field does, and

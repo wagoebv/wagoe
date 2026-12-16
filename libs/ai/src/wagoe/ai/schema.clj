@@ -158,6 +158,7 @@
    [:editable-fields {:optional true} [:vector :keyword]]
    [:hide-fields     {:optional true} [:set :keyword]]
    [:readonly-fields {:optional true} [:set :keyword]]
+   [:write-only-fields {:optional true} [:set :keyword]]
    [:fields          {:optional true} [:map-of :keyword AdminFieldOverride]]
    [:field-order     {:optional true} [:vector :keyword]]
    [:field-groups    {:optional true} [:vector [:map {:closed true}

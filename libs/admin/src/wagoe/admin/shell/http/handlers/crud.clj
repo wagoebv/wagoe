@@ -48,11 +48,14 @@
       (log/info "admin form rejected" {:entity entity-name :fields (vec (keys errors))}))
     errors))
 
-(defn- without-uploads
-  "`data` without its files. A rejected form stored none, and one shown as
-   stored would be dropped by a resubmit that leaves the input empty."
+(defn- shown-again
+  "`data` as a rejected form shows it again: without its files, as it stored
+   none and a resubmit leaving the input empty would drop one shown as stored,
+   and without its write-only secrets, which no page shows (BOU-1195)."
   [entity-config data]
-  (into {} (remove #(introspection/upload-field? (get-in entity-config [:fields (key %)]))) data))
+  (into {} (remove #(or (introspection/upload-field? (get-in entity-config [:fields (key %)]))
+                        (contains? (set (:write-only-fields entity-config)) (key %))))
+        data))
 
 (defn- rejected-create-opts
   "Page opts for a create form shown again after it failed. The values go in
@@ -60,7 +63,7 @@
    an id-less URL (BOU-533). return_to keeps a child create tied to its parent."
   [admin-service config entity-configs entity-name request form-data & [nested]]
   {:display       (support/display-options config request)
-   :prefill       (without-uploads (get entity-configs entity-name) form-data)
+   :prefill       (shown-again (get entity-configs entity-name) form-data)
    :return-to     (support/safe-return-to request)
    :field-options (support/foreign-key-options admin-service config entity-configs entity-name form-data)
    :links         (support/link-fields admin-service config entity-configs entity-name nil (:admin/links form-data))
@@ -301,7 +304,7 @@
               errors      (log-rejected! entity-name entity-config
                                          (merge (:errors validation-result) parse-errors rejected
                                                 (some-> conflict support/conflict-errors)))
-              shown       (merge existing (without-uploads entity-config form-data))
+              shown       (merge existing (shown-again entity-config form-data))
               ctx         (support/build-entity-detail-opts admin-service schema-provider config entity-name entity-config shown request)]
 
           (-> (support/html-response request
@@ -348,7 +351,10 @@
           result        (ports/validate-entity-data admin-service entity-name (merge existing form-data))
           errors        (get (merge (:errors result) parse-errors) field)
           ;; A value that did not parse is shown as it was typed.
-          value         (if (contains? parse-errors field) (get params (name field)) (get form-data field))
+          value         (cond
+                          (contains? (set (:write-only-fields entity-config)) field) nil
+                          (contains? parse-errors field) (get params (name field))
+                          :else (get form-data field))
           options       (support/field-options admin-service schema-provider config entity-name field form-data)
           cfg           (-> form-cfg
                             (admin-ui/with-field-options (when options {field options}))

@@ -22,7 +22,7 @@
    field order, without the hidden ones, the primary key and the title,
    which is the heading."
   [entity-config]
-  (let [hidden (set (:hide-fields entity-config))
+  (let [hidden (display/unshown-fields entity-config)
         skip   (conj hidden (:primary-key entity-config :id) (:title-field entity-config))]
     (->> (display/field-order entity-config)
          (filter #(contains? (:fields entity-config) %))
