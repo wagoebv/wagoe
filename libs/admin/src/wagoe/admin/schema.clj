@@ -217,6 +217,9 @@
    [:readonly-fields {:optional true
                       :description "Fields that cannot be edited (e.g., id, created-at)"}
     [:set :keyword]]
+   [:write-only-fields {:optional true
+                        :description "Secrets the form sets but nothing shows; blank on edit keeps the stored value"}
+    [:set :keyword]]
    [:fields {:optional true
              :description "Field-specific configuration overrides"}
     [:map-of :keyword FieldConfig]]
@@ -391,6 +394,7 @@
    [:editable-fields "Fields the form edits (default: every field not read-only)"]
    [:hide-fields "Fields never shown and never written, such as a password hash; a hidden NOT NULL column needs a default"]
    [:readonly-fields "Fields shown but never edited"]
+   [:write-only-fields "Secrets, such as a signing key, the form sets but no list, record, export or API shows; left blank on edit, the stored value stays"]
    [:field-order "Order of the form, the drawer and the record summary; fields not named keep their order after these"]
    [:default-sort "Field the list sorts on (default: the primary key)"]
    [:default-sort-dir ":asc (default) or :desc"]
@@ -442,7 +446,7 @@
   [["Display" [:label :label-singular :description :icon :sidebar-hidden :module :title-field]]
    ["List" [:list-fields :search-fields :default-sort :default-sort-dir :facet :summary :list-url]]
    ["Form and record view" [:detail-fields :editable-fields :hide-fields :readonly-fields
-                            :field-order :field-groups :detail-tabs :create-redirect-url]]
+                            :write-only-fields :field-order :field-groups :detail-tabs :create-redirect-url]]
    ["Fields" [:fields]]
    ["Relations" [:has-many :parent-context :join-table]]
    ["Persistence" [:table-name :primary-key :soft-delete :writer :query-overrides :split-table-update]]

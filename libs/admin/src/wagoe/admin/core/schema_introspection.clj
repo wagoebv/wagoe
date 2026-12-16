@@ -660,6 +660,30 @@
                           (update :editable-fields #(some->> % (remove generated) vec))
                           (update :fields #(reduce (fn [fs k] (assoc-in fs [k :readonly] true)) % generated))))))
 
+(defn- write-only-applied
+  "`config` with its write-only fields on the form as a password input, even
+   one detected as a secret and hidden, unless `manual-config` names the form's
+   fields; off the list, the search and the drawer; never sorted or filtered on.
+   A known hash such as :password-hash stays hidden."
+  [config manual-config]
+  (let [write-only (set (remove common-hidden-fields (:write-only-fields config)))
+        without    #(some->> % (remove write-only) vec)
+        readonly   (set (:readonly-fields config))]
+    (if (empty? write-only)
+      config
+      (-> config
+          (update :hide-fields #(set (remove write-only %)))
+          (cond-> (not (contains? manual-config :editable-fields))
+            (update :editable-fields #(vec (distinct (concat % (remove readonly write-only))))))
+          (update :list-fields without)
+          (update :search-fields without)
+          (update :detail-fields without)
+          (update :fields #(reduce (fn [fs k]
+                                     (cond-> fs
+                                       (contains? fs k) (update k assoc :widget :password-input
+                                                                :sortable false :filterable false)))
+                                   % write-only))))))
+
 (defn build-entity-config
   "Build complete entity configuration by merging auto-detected with manual.
 
@@ -702,10 +726,12 @@
       ;; :readonly-fields still rendered as a writable input and the form wrote
       ;; a column the config called read-only (BOU-498). An explicit manual
       ;; :editable-fields still wins.
-      (generated-always-readonly
-       (cond-> merged
-         (not (contains? manual-config :editable-fields))
-         (assoc :editable-fields (derive-editable-fields auto-config merged)))))
+      (write-only-applied
+       (generated-always-readonly
+        (cond-> merged
+          (not (contains? manual-config :editable-fields))
+          (assoc :editable-fields (derive-editable-fields auto-config merged))))
+       manual-config))
     auto-config))
 
 ;; =============================================================================

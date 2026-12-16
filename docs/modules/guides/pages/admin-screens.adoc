@@ -82,6 +82,11 @@ reader's.
 `:readonly-fields`:: Shown, never edited: the slug names the tenant's database
 schema, so it cannot change after the tenant exists.
 
+`:write-only-fields`:: Set on the form, never shown: a webhook signing secret
+or a routing key. No list, record page, search, filter or API answer has its
+value; the form shows a blank password input, and left blank on edit the
+stored value stays.
+
 `:permissions`:: `{:create false}` takes away the *New* button and refuses a
 create, because the tenant service must provision each tenant's schema;
 `:create-hint` names its API on the refusal page, and `:delete :platform-admin`

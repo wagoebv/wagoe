@@ -88,6 +88,12 @@
       (into ordered (remove (set ordered)) fields))
     fields))
 
+(defn unshown-fields
+  "Fields no list, record or filter shows: the hidden ones and the
+   write-only ones, whose value is set but never read back (BOU-1195)."
+  [entity-config]
+  (into (set (:hide-fields entity-config)) (:write-only-fields entity-config)))
+
 (defn field-order
   "The entity's fields in the order its config gives them; fields
    `:field-order` leaves out keep their place after the ones it names."
@@ -104,7 +110,7 @@
    its primary key."
   [entity-config]
   (let [fields (:fields entity-config)
-        hidden (set (:hide-fields entity-config))
+        hidden (unshown-fields entity-config)
         shown? #(and (contains? fields %) (not (hidden %)))
         order  (field-order entity-config)]
     (or (let [explicit (:title-field entity-config)]
@@ -244,7 +250,7 @@
    and audit columns other than `created-at` are left out. Within a rank,
    `field-order` keeps column order."
   [entity-config field-order]
-  (let [hidden (set (:hide-fields entity-config))
+  (let [hidden (unshown-fields entity-config)
         ctx    (role-context entity-config)
         facet  (facet-field entity-config)
         fields (->> field-order

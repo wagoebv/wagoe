@@ -338,7 +338,7 @@
    a filter on the users' password hash leaked it a character at a time."
   [entity-config purpose field]
   (or (and (contains? (:fields entity-config) field)
-           (not (contains? (set (:hide-fields entity-config)) field))
+           (not (contains? (display/unshown-fields entity-config) field))
            (get-in entity-config [:fields field purpose] true))
       (and (= :filterable purpose)
            (some #(= field (:key %)) (:many-to-many entity-config)))))
