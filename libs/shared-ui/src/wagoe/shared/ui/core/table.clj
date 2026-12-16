@@ -388,7 +388,7 @@
    it holds a search."
   [{:keys [id placeholder label value clear-url clear-label] :as opts}]
   [:div.toolbar-search
-   (filter-input (-> (dissoc opts :clear-url :clear-label)
+   (filter-input (-> opts
                      (assoc :label (or label placeholder))
                      (update :attrs merge {:type "text" :class "search-input" :id id})))
    ;; Typing searches; the icon only says what the field is
@@ -400,15 +400,16 @@
 (defn list-toolbar
   "A list's toolbar row: the `count-badge`, then the search box
    (`toolbar-search` opts), the `filters` and the `actions`, each when given.
-   The count's container is live and not the badge, which a swap replaces:
-   a new live region is not read."
+   An empty `actions` still takes the free space, keeping the search beside
+   the count. The count's container is live and not the badge, which a swap
+   replaces: a new live region is not read."
   [{:keys [badge search filters actions]}]
   [:div.table-toolbar-container
    [:div.toolbar-row-actions
     (when badge [:div.record-meta {:aria-live "polite"} badge])
     (when search (toolbar-search search))
     filters
-    (when (seq actions) (into [:div.toolbar-actions] actions))]])
+    (when actions (into [:div.toolbar-actions] actions))]])
 
 (defn count-badge
   "A list toolbar's count, \"12 records\" or in a plural catalogue entry
@@ -602,7 +603,7 @@
         [:p empty]]
 
        :else
-       [:div
+       [:div {:class (when pagination "table-and-pagination")}
         (sort-select {:url url :hx-target target :table-query table-query :filters filters :columns columns})
         [:div {:class "table-wrapper ui-table-wrapper"}
          (data-table {:url         url

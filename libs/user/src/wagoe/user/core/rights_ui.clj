@@ -280,7 +280,7 @@
                  :url         url
                  :hx-target   (str "#" id)
                  :hx-include  (str "#" id " .table-state input" (when signal (str ", #" id "-signal")))}
-       :actions actions})
+       :actions (vec actions)})
      table)))
 
 (defn list-page

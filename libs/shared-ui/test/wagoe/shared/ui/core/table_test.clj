@@ -387,7 +387,9 @@
     (is (= [:div.toolbar-actions [:a "New"]] (nth parts 3))))
   (is (= [:div.table-toolbar-container [:div.toolbar-row-actions nil nil [:select] nil]]
          (table-ui/list-toolbar {:filters [:select]}))
-      "only what is given"))
+      "only what is given")
+  (is (= [:div.toolbar-actions] (last (second (table-ui/list-toolbar {:actions []}))))
+      "no actions, but the slot that keeps the search beside the count"))
 
 (deftest ^:unit a-list-shows-its-pager-under-the-table
   (let [body #(table-ui/list-body {:id "l" :url "/l" :columns [] :rows % :table-query {}
