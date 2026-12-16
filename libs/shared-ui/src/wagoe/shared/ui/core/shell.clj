@@ -120,7 +120,7 @@
 (defn- own-h1?
   "Whether `content` renders an h1 of its own."
   [content]
-  (some #(and (vector? %) (keyword? (first %)) (re-matches #"h1([.#].*)?" (name (first %))))
+  (some #(and (vector? %) (keyword? (first %)) (= "h1" (re-find #"[^.#]+" (name (first %)))))
         (tree-seq coll? seq content)))
 
 (defn admin-shell

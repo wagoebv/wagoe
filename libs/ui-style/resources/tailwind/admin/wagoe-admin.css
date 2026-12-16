@@ -2965,6 +2965,7 @@ button.htmx-request::after,
 
 .admin-shell h1,
 .admin-shell h2,
+.admin-shell .admin-topbar-title,
 .admin-shell .entity-list-title {
   font-family: var(--font-display);
   font-weight: 600;

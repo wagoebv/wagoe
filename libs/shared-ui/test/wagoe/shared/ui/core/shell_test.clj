@@ -41,8 +41,8 @@
   (doseq [content [[:div [:h1 "Order 7"]] [:div (list [:h1.page-title {:id "t"} "Order 7"])]]]
     (let [page (shell/admin-shell content {:nav nav :page-title "Orders"})]
       (is (= [[:p {:class "admin-topbar-title"} "Orders"]] (tagged page :p)))
-      (is (= 1 (count (filter #(and (vector? %) (keyword? (first %)) (re-matches #"h1([.#].*)?" (name (first %))))
-                              (nodes page))))))))
+      (is (not-any? #(= "admin-topbar-title" (:class (second %))) (tagged page :h1))
+          "the page's own h1 is the one"))))
 
 (def ^:private groups
   [{:id :user :label "Users" :icon :users

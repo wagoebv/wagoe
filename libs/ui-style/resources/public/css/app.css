@@ -1724,9 +1724,6 @@ select:focus-visible {
   position: relative;
 }
 
-/* Admin topbar alignment adjustment */
-/* Removed: top: 10px hack no longer needed with proper flexbox alignment */
-
 .theme-toggle:hover {
   background: var(--bg-tertiary);
   border-color: var(--border-strong);
@@ -1785,10 +1782,6 @@ select:focus-visible {
   margin-bottom: 0;
 }
 
-/* Admin topbar theme toggle positioning - removed margin-left as parent uses gap */
-/* .admin-topbar .theme-toggle {
-  margin-left: var(--space-2);
-} */
 
 /* =============================================================================
    Brand Logo (Light/Dark Theme Switching)
