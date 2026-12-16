@@ -248,6 +248,26 @@ remove. A key is `:string` unless its `:type` says `:int`, `:decimal` or
 `:boolean`. The value is written as JSON and read back as data. The form writes
 only the keys it declares, so a key it leaves out is dropped on save.
 
+== Your own styles, scripts and counts
+
+`:css` and `:js` in the admin config add your stylesheets and scripts to every
+admin page, after the shell's. An entity's `:nav-badge` shows a count after its
+sidebar item: the rows the user may read that `:where` names.
+
+[source,clojure]
+----
+{:css      ["/css/monitoring.css"]
+ :js       ["/js/monitoring.js"]
+ :entities {:alerts {:nav-badge {:where {:status :open}
+                                 :id    "alerts-count"
+                                 :label "open"}}}}
+----
+
+The count is read on each admin page and is not shown at zero. With an `:id`
+the badge stays in the page, hidden at zero, so your script can update it:
+`el.hidden = n === 0; el.querySelector(".nav-badge-count").textContent = n`.
+`:where` names a field the list filters on.
+
 == Checking a definition
 
 `bb admin:explain users` shows where each field comes from. For the role:

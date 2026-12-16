@@ -14,8 +14,20 @@ Every key an entity may set under `:wagoe/admin :entities`, generated from the s
 |`:description` |`+any+` |One line under the heading of the list; a string or a [:t key] marker
 |`:icon` |`+any+` |Sidebar icon name
 |`:sidebar-hidden` |`+any+` |true: left out of the sidebar, still reachable by URL (default: true for a join table)
+|`:nav-badge` |`+map+` |A count after the sidebar item, of the rows the user may read that :where names, on the admin's pages; none at zero
 |`:module` |`+keyword or string+` |Sidebar group the entity sits in
 |`:title-field` |`+keyword+` |What a record is called, linking to it (derived: name, title, label, email, slug, number)
+|===
+
+=== `:nav-badge`
+
+[cols="2,2,5"]
+|===
+|Key |Type |Meaning
+
+|`:where` |`+{keyword any}+` |Field -> value the counted rows have; a field the list filters on
+|`:id` |`+string+` |Element id, for a script that updates the count live; the badge then stays, hidden, at zero
+|`:label` |`+any+` |Read after the count by a screen reader, such as "open"; a string or a [:t key] marker
 |===
 
 == List

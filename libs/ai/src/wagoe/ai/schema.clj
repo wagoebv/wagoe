@@ -195,6 +195,10 @@
    ;; Scope key -> its field, or a symbol naming a relation condition
    [:scope           {:optional true} [:map-of :keyword [:or :keyword :symbol]]]
    [:sidebar-hidden  {:optional true} :boolean]
+   [:nav-badge       {:optional true} [:map {:closed true}
+                                       [:where {:optional true} [:map-of :keyword :any]]
+                                       [:id {:optional true} :string]
+                                       [:label {:optional true} :any]]]
    [:parent-context  {:optional true} [:map {:closed true}
                                        [:label :string]
                                        [:fields [:vector :keyword]]]]
