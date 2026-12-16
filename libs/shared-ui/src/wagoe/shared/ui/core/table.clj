@@ -384,13 +384,32 @@
 
 (defn toolbar-search
   "A list toolbar's search box: a `filter-input` (same opts, :id its input's
-   id) behind the search icon."
-  [{:keys [id placeholder label] :as opts}]
+   id) behind the search icon, with a link to :clear-url, when given, while
+   it holds a search."
+  [{:keys [id placeholder label value clear-url clear-label] :as opts}]
   [:div.toolbar-search
    (filter-input (-> opts
                      (assoc :label (or label placeholder))
                      (update :attrs merge {:type "text" :class "search-input" :id id})))
-   [:span {:class "search-icon" :aria-hidden "true"} (icons/icon :search {:size 15})]])
+   ;; Typing searches; the icon only says what the field is
+   [:span {:class "search-icon" :aria-hidden "true"} (icons/icon :search {:size 15})]
+   (when (and clear-url (seq value))
+     [:a.icon-button.secondary {:href clear-url :aria-label clear-label}
+      (icons/icon :x {:size 18})])])
+
+(defn list-toolbar
+  "A list's toolbar row: the `count-badge`, then the search box
+   (`toolbar-search` opts), the `filters` and the `actions`, each when given.
+   An empty `actions` still takes the free space, keeping the search beside
+   the count. The count's container is live and not the badge, which a swap
+   replaces: a new live region is not read."
+  [{:keys [badge search filters actions]}]
+  [:div.table-toolbar-container
+   [:div.toolbar-row-actions
+    (when badge [:div.record-meta {:aria-live "polite"} badge])
+    (when search (toolbar-search search))
+    filters
+    (when actions (into [:div.toolbar-actions] actions))]])
 
 (defn count-badge
   "A list toolbar's count, \"12 records\" or in a plural catalogue entry
@@ -564,8 +583,9 @@
   "A `data-table` list in the container `id` its controls re-render, with a
    sort select for narrow screens, or what to say when it is empty: `empty`,
    or with a search or filters, `empty-filtered` and a link to `url` clearing
-   them. Holds the sort for controls outside it to send along."
-  [{:keys [id url columns rows table-query filters empty empty-filtered clear-label]}]
+   them. Holds the sort for controls outside it to send along, and shows
+   `pagination` under the table."
+  [{:keys [id url columns rows table-query filters empty empty-filtered clear-label pagination]}]
   (let [target (str "#" id)]
     [:div {:id id}
      [:div {:class "table-state" :hidden true}
@@ -583,7 +603,7 @@
         [:p empty]]
 
        :else
-       [:div
+       [:div {:class (when pagination "table-and-pagination")}
         (sort-select {:url url :hx-target target :table-query table-query :filters filters :columns columns})
         [:div {:class "table-wrapper ui-table-wrapper"}
          (data-table {:url         url
@@ -592,7 +612,8 @@
                       :filters     filters
                       :columns     columns
                       :head-after  [[:th.actions-header [:span.sr-only [:t :common/column-actions]]]]
-                      :rows        rows})]])]))
+                      :rows        rows})]
+        pagination])]))
 
 (defn bulk-bar
   "The bar that appears once rows are selected: how many, what to do with

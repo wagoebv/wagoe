@@ -315,9 +315,7 @@
    [:t :workflow/page-instances-title]
    [:t :workflow/page-instances-heading]
    [:div.entity-list-page {:class "space-y-4"}
-    [:div.table-toolbar-container
-     [:div.toolbar-row-actions
-      (instances-filter-form params (:states opts))]]
+    (table-ui/list-toolbar {:filters (instances-filter-form params (:states opts))})
     (instances-table instances (or (:table-query opts) default-query) params)]
    opts))
 
