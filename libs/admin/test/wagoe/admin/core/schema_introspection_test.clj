@@ -945,7 +945,7 @@
    :hide-fields     #{:signing-secret :password-hash}
    :readonly-fields #{:id}})
 
-(deftest write-only-fields-are-on-the-form-and-nowhere-else
+(deftest ^:unit write-only-fields-are-on-the-form-and-nowhere-else
   ;; BOU-1195
   (let [cfg (introspection/build-entity-config
              hooks-auto {:write-only-fields #{:signing-secret :password-hash :code}
@@ -975,7 +975,7 @@
                      (:editable-fields (introspection/build-entity-config
                                         hooks-auto {:write-only-fields #{:id}}))))))))
 
-(deftest a-secret-named-column-can-be-write-only
+(deftest ^:unit a-secret-named-column-can-be-write-only
   ;; :secret is always hidden, unless the form is to set it
   (let [cfg (introspection/build-entity-config
              (assoc-in hooks-auto [:fields :secret] {:type :string :widget :text-input})
