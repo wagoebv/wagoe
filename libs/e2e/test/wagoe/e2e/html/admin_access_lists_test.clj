@@ -123,3 +123,18 @@
       (is (= "auto" (layout)) "a list without a select column sizes to its content")
       (open! pg "/web/admin/users")
       (is (= "fixed" (layout)) "an entity list keeps its fixed columns"))))
+
+(deftest ^:integration ^:e2e every-admin-page-has-one-h1
+  ;; BOU-1191: the topbar title steps aside for a page's own heading
+  (spel/with-testing-page [pg]
+    (admin/login-as-admin! pg fx/*seed*)
+    (let [h1s #(page/evaluate pg "[...document.querySelectorAll('h1')].map(h => h.className)")]
+      (doseq [[path own?] [["/web/admin/tenants" false]
+                           ["/web/admin/roles" false]
+                           [(str "/web/admin/tenants/" (-> fx/*seed* :tenant :id)) true]
+                           ["/web/admin/tenants/new" true]
+                           [(str "/web/users/" (-> fx/*seed* :user :id) "/rights") true]]]
+        (open! pg path)
+        (testing path
+          (is (= 1 (count (h1s))))
+          (is (= own? (not= ["admin-topbar-title"] (vec (h1s))))))))))
