@@ -3,6 +3,7 @@
    shows as its items in the list and on the record page (BOU-1196)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
+            [jsonista.core :as j]
             [reitit.ring :as ring]
             [wagoe.admin.ports :as ports]
             [wagoe.admin.shell.http :as admin-http]
@@ -29,6 +30,8 @@
    :pagination       {:default-page-size 50 :max-page-size 200}})
 
 (def ^:private hook-id "00000000-0000-0000-0000-0000000000a1")
+(def ^:private empty-id "00000000-0000-0000-0000-0000000000a2")
+(def ^:private null-id "00000000-0000-0000-0000-0000000000a3")
 
 (defn- json-literal [s]
   (case test-db/engine
@@ -49,6 +52,10 @@
         (db/execute-update! db-ctx {:raw (str "INSERT INTO hooks (id, name, topics" (when native? ", events") ") VALUES ('"
                                               hook-id "', 'Deploys', " (json-literal "[\"ops\",\"release\"]")
                                               (when native? ", ARRAY['deploy.created','deploy.failed']") ")")})
+        (db/execute-update! db-ctx {:raw (str "INSERT INTO hooks (id, name, topics" (when native? ", events") ") VALUES ('"
+                                              empty-id "', 'Quiet', " (json-literal "[]")
+                                              (when native? (if (= :pg test-db/engine) ", '{}'" ", ARRAY[]")) ")")})
+        (db/execute-update! db-ctx {:raw (str "INSERT INTO hooks (id, name) VALUES ('" null-id "', 'Unset')")})
         (let [provider (schema-repo/create-schema-repository db-ctx settings {})]
           (reset! state {:provider provider
                          :service  (service/create-admin-service db-ctx provider
@@ -62,9 +69,9 @@
 
 (def ^:private admin {:id #uuid "00000000-0000-0000-0000-000000000001" :role :admin})
 
-(defn- page [uri]
+(defn- page [uri & [routes]]
   (let [{:keys [service provider]} @state
-        h (ring/ring-handler (ring/router (admin-http/web-routes service provider settings nil) {:conflicts nil}))
+        h (ring/ring-handler (ring/router ((or routes admin-http/web-routes) service provider settings nil) {:conflicts nil}))
         response (h {:request-method :get :uri uri :headers {} :query-params {} :user admin
                      :i18n/catalogue catalogue :i18n/default-locale :en})]
     (is (= 200 (:status response)) uri)
@@ -75,20 +82,42 @@
     (let [record (ports/get-entity (:service @state) :hooks hook-id)]
       (is (= ["ops" "release"] (:topics record)))
       (when native?
-        (is (= ["deploy.created" "deploy.failed"] (:events record))))))
+        (is (= ["deploy.created" "deploy.failed"] (:events record))))
+      (is (= [] (:topics (ports/get-entity (:service @state) :hooks empty-id))))
+      (is (nil? (:topics (ports/get-entity (:service @state) :hooks null-id))))
+      (is (every? #(or (nil? %) (sequential? %)) (mapcat (juxt :topics :events) (:records (ports/list-entities (:service @state) :hooks {})))))))
+  (testing "an empty or unset one shows as nothing"
+    (doseq [id [empty-id null-id]]
+      (let [body (page (str "/hooks/" id))]
+        (is (not (re-find #"LazySeq|JdbcArray|PgArray|\[Ljava|>null<" body)) id))))
+  (testing "the API answers its items"
+    (let [body (page (str "/admin/hooks/" hook-id) admin-http/api-routes)
+          data (if (string? body) (j/read-value body) body)]
+      (is (= ["ops" "release"] (vec (get data :topics (get data "topics")))))
+      (when native?
+        (is (= ["deploy.created" "deploy.failed"] (vec (get data :events (get data "events"))))))))
   (testing "the list shows a JSON array as its items"
     (let [body (page "/hooks")]
       (is (str/includes? body "ops, release"))
       (is (not (re-find #"\[&quot;ops&quot;|LazySeq" body)))))
-  (testing "the record page edits it as JSON, as the column is"
+  (testing "the record page edits either as JSON"
     (is (re-find #"<textarea[^>]*name=\"topics\"[^>]*>\[ &quot;ops&quot;, &quot;release&quot; \]" (page (str "/hooks/" hook-id)))))
-  (doseq [uri ["/hooks" (str "/hooks/" hook-id)]]
-    (testing (str uri ": a native array, read only, as its items")
-      (let [body (page uri)]
-        (when native?
-          (is (str/includes? body "deploy.created, deploy.failed"))
-          (is (not (re-find #"\{deploy|JdbcArray|PgArray|\[Ljava" body)) "not as a raw array"))))))
-
-(deftest ^:integration a-native-array-is-not-written-by-the-form
   (when native?
-    (is (get-in (ports/get-entity-config (:provider @state) :hooks) [:fields :events :readonly]))))
+    (testing "a native array: the list shows its items, the record page edits it as a JSON list"
+      (let [body (page "/hooks")]
+        (is (str/includes? body "deploy.created, deploy.failed"))
+        (is (not (re-find #"\{deploy|JdbcArray|PgArray|\[Ljava" body)) "not as a raw array"))
+      (is (re-find #"<textarea[^>]*name=\"events\"[^>]*>\[ &quot;deploy.created&quot;, &quot;deploy.failed&quot; \]"
+                   (page (str "/hooks/" hook-id)))))))
+
+(deftest ^:integration a-native-array-is-written-from-its-json-list
+  (when native?
+    (let [{:keys [service provider]} @state
+          h (ring/ring-handler (ring/router (admin-http/web-routes service provider settings nil) {:conflicts nil}))]
+      (h {:request-method :put :uri (str "/hooks/" empty-id) :headers {} :query-params {} :user admin
+          :i18n/catalogue catalogue :i18n/default-locale :en
+          :form-params {"name" "Quiet" "events" "[\"deploy.created\", \"ping\"]" "topics" "[]"}})
+      (is (= ["deploy.created" "ping"] (:events (ports/get-entity service :hooks empty-id))))
+      (testing "and through the service"
+        (ports/update-entity service :hooks empty-id {:events ["one"]})
+        (is (= ["one"] (:events (ports/get-entity service :hooks empty-id))))))))

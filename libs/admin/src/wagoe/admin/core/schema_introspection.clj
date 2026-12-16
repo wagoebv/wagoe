@@ -476,9 +476,9 @@
      :type field-type
      :widget widget
      :required (and is-not-null? (not is-primary-key?))
-     ;; An array column is read as its items, never written: the form writes
-     ;; JSON, which a text[] column refuses
-     :readonly (or (should-be-readonly? field-name is-primary-key?) generated-always? (native-array? sql-type))
+     :readonly (or (should-be-readonly? field-name is-primary-key?) generated-always?)
+     ;; Edited as a JSON list, written as an SQL array (BOU-1196)
+     :native-array (native-array? sql-type)
      :generated-always generated-always?
      :hidden (or (should-be-hidden? field-name)
                  (str/includes? (text/lower-case (str sql-type)) "tsvector"))

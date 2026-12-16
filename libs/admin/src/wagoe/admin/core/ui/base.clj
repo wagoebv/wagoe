@@ -212,6 +212,13 @@
   [field-type]
   (when (= :decimal field-type) "any"))
 
+(defn items-text
+  "A list of plain values, such as an array column's, as its items; nil for
+   anything else (BOU-1196). A NULL item is no item."
+  [value]
+  (when (and (sequential? value) (not-any? coll? value))
+    (str/join ", " (remove nil? value))))
+
 (defn value-name
   "An enum value as the string the config names it by: `:paid`, `\"paid\"`
    and `paid` are all \"paid\"."
@@ -268,9 +275,8 @@
         (or (option-label field-config value) (text/capitalize (name value)))]
 
        ;; Read back as data (BOU-1169)
-       ;; A list of plain values, such as an array column's, as its items (BOU-1196)
-       (and (= field-type :json) (sequential? value) (not-any? coll? value))
-       (str/join ", " value)
+       (and (= field-type :json) (items-text value))
+       (items-text value)
 
        (= field-type :json)
        [:code (if (string? value) value (json/generate-string value))]

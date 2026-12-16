@@ -48,15 +48,23 @@
 (defn- json-columns
   "`data` with each :json field of `entity-config` as its column takes it:
    data as JSON text, text as is. H2 reads text as one JSON string, so it
-   gets the text's bytes (BOU-1169)."
+   gets the text's bytes (BOU-1169). An array column gets its items as an
+   SQL array of text (BOU-1196)."
   [conn entity-config data]
   (let [adapter (:adapter conn)
         h2?     (and (satisfies? db-ports/EngineInfo adapter) (= :h2 (db-ports/engine adapter)))]
     (reduce-kv (fn [m k v]
-                 (if (and (some? v) (= :json (get-in entity-config [:fields k :type])))
+                 (cond
+                   (and (some? v) (get-in entity-config [:fields k :native-array]))
+                   ;; ponytail: text items only; an int[] column needs its element type
+                   (let [items (if (string? v) (json/parse-string v) v)]
+                     (assoc m k (into-array String (map str (if (sequential? items) items [items])))))
+
+                   (and (some? v) (= :json (get-in entity-config [:fields k :type])))
                    (let [text (if (string? v) v (json/generate-string v))]
                      (assoc m k (if h2? (.getBytes ^String text "UTF-8") text)))
-                   m))
+
+                   :else m))
                data
                data)))
 

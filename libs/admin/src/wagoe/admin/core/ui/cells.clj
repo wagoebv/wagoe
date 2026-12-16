@@ -241,9 +241,8 @@
 
           ;; :text and anything unforeseen. A list of plain values, such as
           ;; an array column's, as its items; other data as JSON (BOU-1196)
-          (let [s (cond (and (sequential? value) (not-any? coll? value)) (str/join ", " value)
-                        (coll? value) (json/generate-string value)
-                        :else (str value))]
+          (let [s (or (base/items-text value)
+                      (if (coll? value) (json/generate-string value) (str value)))]
             [:span {:title s} s]))))))
 
 (defn record-title

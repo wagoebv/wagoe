@@ -169,4 +169,7 @@
 (deftest ^:unit a-list-of-plain-values-shows-as-its-items
   ;; BOU-1196: an array column's value
   (is (= [:span {:title "a, b"} "a, b"] (cells/cell :events {:events ["a" "b"]} {:role :text})))
-  (is (= [:span {:title "[{\"a\":1}]"} "[{\"a\":1}]"] (cells/cell :events {:events [{:a 1}]} {:role :text}))))
+  (is (= [:span {:title "[{\"a\":1}]"} "[{\"a\":1}]"] (cells/cell :events {:events [{:a 1}]} {:role :text})))
+  (is (= [:span {:title "a"} "a"] (cells/cell :events {:events ["a" nil]} {:role :text})) "a NULL item is no item")
+  (is (= [:span {:title ""} ""] (cells/cell :events {:events []} {:role :text})))
+  (is (nil? (cells/cell :events {:events nil} {:role :text}))))
