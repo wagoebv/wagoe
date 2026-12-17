@@ -170,3 +170,13 @@
     (is (= (conj (vec css0) "/css/license.css") (vec css)) "the shell's first, the page's after")
     (is (= (conj (vec js0) "/js/license.js") (vec js)) "one string is one path")
     (is (seq css0) "without its own, the shell's own")))
+
+(deftest ^:unit a-shell-page-loads-the-modules-assets-before-its-own
+  ;; BOU-1200: the admin's :css and :js on another module's page
+  (binding [nav/*nav* {:groups [] :uri "/web/admin/workflows"
+                       :assets {:css ["/css/app.css"] :js ["/js/app.js"]}}]
+    (let [page (shell/shell-page "T" [:p "x"] {:css "/css/own.css"})
+          css  (keep #(:href (second %)) (tagged page :link))
+          js   (keep #(:src (second %)) (tagged page :script))]
+      (is (= ["/css/app.css" "/css/own.css"] (take-last 2 css)))
+      (is (= "/js/app.js" (last js))))))

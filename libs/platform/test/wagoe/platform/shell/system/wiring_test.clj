@@ -777,3 +777,10 @@
     (is (= "application/json" (get-in r [:headers "Content-Type"])))
     (is (= {:error {:type "unavailable" :message "Handler not initialized"}}
            (cheshire.core/parse-string (:body r) true)))))
+
+(deftest ^:unit shell-assets-merge-in-module-order
+  ;; BOU-1200
+  (is (nil? (wagoe.platform.shell.system.wiring/shell-assets [{:web []} {:nav {}}])))
+  (is (= {:css ["/a.css" "/b.css"] :js ["/a.js"]}
+         (wagoe.platform.shell.system.wiring/shell-assets
+          [{:shell-assets {:css ["/a.css"] :js ["/a.js"]}} {} {:shell-assets {:css ["/b.css"]}}]))))

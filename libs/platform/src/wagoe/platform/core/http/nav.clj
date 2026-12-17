@@ -16,15 +16,19 @@
    module: its `:module`, else the group whose `:entities` names it, else
    `:other`. Other items stay in the group that declared them.
 
+   It may also carry `:shell-assets`, `{:css [..] :js [..]}`, which every page
+   in the shell loads after the shell's own.
+
    The platform binds `*nav*` around each request, so a page renders the whole
    sidebar without depending on the modules in it."
   (:require [clojure.string :as str]
             [wagoe.platform.core.http.access :as access]))
 
 (def ^:dynamic *nav*
-  "`{:groups [..] :uri \"..\"}` for the request being handled: every module's
-   groups, ordered (or a delay of them), and the path asked for. nil outside a
-   request."
+  "`{:groups [..] :uri \"..\" :request .. :assets {:css [..] :js [..]}}` for
+   the request being handled: every module's groups, ordered (or a delay of
+   them), the path asked for, the request as it came in (before any module's
+   authentication), and every module's `:shell-assets`. nil outside a request."
   nil)
 
 (def other-group

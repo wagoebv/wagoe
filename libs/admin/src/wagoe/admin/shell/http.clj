@@ -31,6 +31,7 @@
    [wagoe.admin.shell.http.support :as support]
    [wagoe.admin.shell.scoped-service :as scoped-service]
    [wagoe.core.http.access :as core-access]
+   [wagoe.platform.core.http.nav :as nav]
    [wagoe.user.shell.middleware :as user-middleware]))
 
 ;; Facade re-export: consumers (e.g. http_test) resolve
@@ -49,44 +50,38 @@
     user
     (permissions/with-access user ((:access config) user))))
 
-(def ^:dynamic ^:private *service*
-  "The service scoped to the admin request being handled, for its nav badges."
-  nil)
+(defn- as-admin-sees
+  "`request` with its user as the admin decides by: an admin where the request
+   runs, not in their home tenant (BOU-1020), and under :report and :enforce
+   with their rights."
+  [config request]
+  (cond-> (update request :user permissions/here (core-access/tenant-admin? request))
+    (:access config) (update :user (partial with-access config))))
 
 (defn- request-scoped
   "{:auth middleware :h ctor->handler}, shared by the web routes and the API so
    both decide who may do what alike. `h` builds a handler on the service
    scoped to the request, or answers 403."
   [admin-service schema-provider config user-service]
-  (let [;; Reuse existing auth middleware from user module
-        auth-middleware (user-middleware/flexible-authentication-middleware user-service)
-        ;; Under :report and :enforce the user carries their rights. A request
-        ;; gets the service scoped to them under :enforce (ADR-041 §6) and to
-        ;; the tenant they are bound to (BOU-954); else the handlers built once.
-        access          (:access config)]
-    ;; The admin role a request is decided by is the one held where it
-    ;; runs, not the caller's home tenant's (BOU-1020)
+  ;; A request gets the service scoped to its user under :enforce (ADR-041
+  ;; §6) and to the tenant they are bound to (BOU-954); else the handlers
+  ;; built once.
+  (let [auth-middleware (user-middleware/flexible-authentication-middleware user-service)]
     {:auth (fn [handler]
              (auth-middleware
-              (fn [request]
-                (let [here (update request :user permissions/here (core-access/tenant-admin? request))]
-                  (handler (cond-> here
-                             access (update :user (partial with-access config))))))))
+              (fn [request] (handler (as-admin-sees config request)))))
      :h    (fn [ctor]
-             (let [plain  (ctor admin-service schema-provider config)
-                   assets (not-empty (select-keys config [:css :js]))]
+             (let [plain (ctor admin-service schema-provider config)]
                (fn [request]
                  (let [svc (scoped-service/for-request admin-service schema-provider request)]
                    (if (nil? svc)
                      (core-access/forbidden-response
                       "Tenant membership required" request
                       (core-access/correlation-id request (str (random-uuid))))
-                     (binding [*service*      svc
-                               layout/*assets* assets]
-                       (if (identical? svc admin-service)
-                         (plain request)
-                         ((ctor svc (scoped-service/schema-for-request schema-provider request) config)
-                          request))))))))}))
+                     (if (identical? svc admin-service)
+                       (plain request)
+                       ((ctor svc (scoped-service/schema-for-request schema-provider request) config)
+                        request)))))))}))
 
 (defn web-routes
   "The admin interface's web routes, as Reitit data.
@@ -373,15 +368,19 @@
 
 (defn- nav-badge
   "`item` with a badge function when its entity has a `:nav-badge`: the rows
-   the request's scoped service counts. Outside an admin page there is none,
-   nor when `:where` names a field the list does not filter on, which the
-   count would drop and so count every row."
-  [config entity-config {:keys [entity] :as item}]
+   the service scoped to the request and its user counts, on any page in the
+   shell (BOU-1200). None outside a request, nor when `:where` names a field
+   the list does not filter on, which the count would drop and so count every
+   row."
+  [admin-service schema-provider config entity-config {:keys [entity] :as item}]
   (let [{:keys [where id label] :as badge} (:nav-badge entity-config)]
     (if-not (and badge (every? #(filters/queryable-field? entity-config :filterable %) (keys where)))
       item
-      (assoc item :badge (fn [_user]
-                           (when-let [svc *service*]
+      (assoc item :badge (fn [user]
+                           (when-let [svc (some->> (:request nav/*nav*)
+                                                   (#(assoc % :user user))
+                                                   (as-admin-sees config)
+                                                   (scoped-service/for-request admin-service schema-provider))]
                              (when-let [n (support/isolated (:db-ctx config) [entity :nav-badge]
                                                             #(ports/count-entities svc entity
                                                                                    (update-vals where (fn [v] (if (keyword? v) (name v) v)))))]
@@ -393,14 +392,14 @@
    discovery lists; the other modes throw, and must fail the admin's pages,
    not every page's sidebar. Under :enforce an item shows to a user who may
    read its entity, their rights read once per page."
-  [schema-provider config]
+  [admin-service schema-provider config]
   (let [entities (try (ports/list-available-entities schema-provider)
                       (catch clojure.lang.ExceptionInfo _ []))
         configs  (into {} (map (fn [e] [e (try (ports/get-entity-config schema-provider e)
                                                (catch Exception _ (get-in config [:entities e])))]))
                        entities)
         nav      (update-in (layout/nav entities configs) [:admin :items]
-                            (partial mapv #(nav-badge config (get configs (:entity %)) %)))]
+                            (partial mapv #(nav-badge admin-service schema-provider config (get configs (:entity %)) %)))]
     (if (= :enforce (:authorization-mode config))
       (let [access (memoize (partial with-access config))]
         (update-in nav [:admin :items]
@@ -427,7 +426,10 @@
 
    ;; Its entities, for the sidebar, asked per page: whether one is a join
    ;; table, and so hidden, needs its table, which may come after boot.
-   :nav #(nav-contribution schema-provider config)
+   :nav #(nav-contribution admin-service schema-provider config)
+
+   ;; The app's own stylesheets and scripts, on every page in the shell
+   :shell-assets (not-empty (select-keys config [:css :js]))
 
    ;; Where these mount. Platform held this for six modules and a seventh could
    ;; not contribute routes without editing it (BOU-330).

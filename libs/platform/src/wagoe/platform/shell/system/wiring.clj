@@ -271,6 +271,12 @@
         c))
     entry))
 
+(defn shell-assets
+  "Every contribution's `:shell-assets` as one `{:css [..] :js [..]}`, in
+   module order; nil for none."
+  [contributions]
+  (not-empty (apply merge-with into {} (keep :shell-assets contributions))))
+
 (defn module-route-contributions
   "Fold every module's routes into {:static [..] :web [..] :api [..]}.
 
@@ -735,7 +741,8 @@
                                                                  {:reitit.core/router (:reitit/router (meta handler))}))]
                         (http-interceptors/wrap-nav
                          final-handler
-                         (if (some fn? contributions) collect (constantly (collect)))))
+                         (if (some fn? contributions) collect (constantly (collect)))
+                         (shell-assets (keep tagged-contribution module-routes))))
         ;; Outermost, so everything downstream reads the same client address.
         final-handler (http-interceptors/wrap-client-ip final-handler trusted-proxies)]
 

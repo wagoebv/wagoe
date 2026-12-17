@@ -1,6 +1,7 @@
 (ns wagoe.admin.shell.page-assets-test
   "An app's own stylesheets and scripts on the admin's pages, and an entity's
-   nav item with a count of its rows (BOU-1198)."
+   nav item with a count of its rows (BOU-1198), on any page in the shell
+   (BOU-1200)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [malli.core :as m]
@@ -9,13 +10,15 @@
             [wagoe.admin.ports :as ports]
             [wagoe.admin.schema :as schema]
             [wagoe.admin.shell.http :as admin-http]
+            [wagoe.admin.shell.http.support :as support]
             [wagoe.admin.shell.schema-repository :as schema-repo]
             [wagoe.admin.shell.service :as service]
             [wagoe.i18n.shell.catalogue :as i18n-catalogue]
             [wagoe.observability.errors.shell.adapters.no-op :as error-reporting-no-op]
             [wagoe.observability.logging.shell.adapters.no-op :as logging-no-op]
-            [wagoe.platform.core.http.nav :as nav]
             [wagoe.platform.database :as db]
+            [wagoe.platform.shell.http.interceptors :as interceptors]
+            [wagoe.shared.ui.core.shell :as shell]
             [support.test-db :as test-db]))
 
 ^{:kaocha.testable/meta {:integration true :admin true}}
@@ -61,17 +64,25 @@
 (def ^:private tenant-a #uuid "a0000000-0000-0000-0000-00000000000a")
 (def ^:private tenant-b #uuid "b0000000-0000-0000-0000-00000000000b")
 
+(defn- other-module-page
+  "Another module's page in the shell, as the workflow's or the roles' are."
+  [request]
+  (support/html-response request (shell/shell-page "Workflows" [:p "flows"] {:user (:user request)})))
+
 (defn- page
-  "The body of GET `uri` on the admin's web routes, its sidebar from the
-   admin's nav, as the platform binds it per request."
-  [uri & [user]]
+  "The body of GET `uri` on the admin's web routes, or with `other?` on another
+   module's page, wrapped as the platform wraps every request: the admin's nav
+   and its :shell-assets."
+  [uri & [user other?]]
   (let [{:keys [service provider db-ctx]} @state
         config (assoc settings :db-ctx db-ctx)
         routes (admin-http/admin-routes service provider config nil)
-        h      (ring/ring-handler (ring/router (admin-http/web-routes service provider config nil) {:conflicts nil}))]
-    (binding [nav/*nav* {:groups (delay [(:admin ((:nav routes)))]) :uri uri}]
-      (:body (h {:request-method :get :uri uri :headers {} :query-params {} :user (or user admin)
-                 :i18n/catalogue catalogue :i18n/default-locale :en})))))
+        h      (if other?
+                 other-module-page
+                 (ring/ring-handler (ring/router (admin-http/web-routes service provider config nil) {:conflicts nil})))
+        h      (interceptors/wrap-nav h #(vector (:admin ((:nav routes)))) (:shell-assets routes))]
+    (:body (h {:request-method :get :uri uri :headers {} :query-params {} :user (or user admin)
+               :i18n/catalogue catalogue :i18n/default-locale :en}))))
 
 (defn- badge
   "The alerts item's badge in `body`."
@@ -128,6 +139,22 @@
     (is (str/includes? (badge (page "/notes" {:id (random-uuid) :role :admin :tenant-id tenant-a})) ">1<"))
     (is (str/includes? (badge (page "/notes" {:id (random-uuid) :role :admin :tenant-id tenant-b})) ">2<"))
     (is (str/includes? (badge (page "/notes")) ">3<") "a platform admin: every tenant's")))
+
+(deftest ^:integration another-modules-page-in-the-shell-has-them-too
+  (let [db-ctx (:db-ctx @state)]
+    (db/execute-update! db-ctx {:raw "DELETE FROM alerts"})
+    (db/execute-update! db-ctx {:insert-into :alerts
+                                :values [{:id "1" :status "open" :tenant_id (str tenant-a)}
+                                         {:id "2" :status "open" :tenant_id (str tenant-b)}]})
+    (let [body (page "/web/admin/workflows" admin true)]
+      (is (str/includes? body "href=\"/css/monitoring.css\""))
+      (is (str/includes? body "src=\"/js/monitoring.js\""))
+      (is (< (str/index-of body "wagoe-admin.css") (str/index-of body "/css/monitoring.css")))
+      (is (str/includes? (badge body) ">2<")))
+    (testing "counted as the admin scopes it"
+      (is (str/includes? (badge (page "/web/admin/workflows" {:id (random-uuid) :role :admin :tenant-id tenant-a} true)) ">1<")))
+    (testing "loaded once on the admin's own pages"
+      (is (= 1 (count (re-seq #"/css/monitoring\.css" (page "/notes"))))))))
 
 (deftest ^:unit nav-badge-is-checked-at-startup
   (is (m/validate schema/EntityOverrides {:nav-badge {:where {:status :open} :id "a" :label "open"}}))
