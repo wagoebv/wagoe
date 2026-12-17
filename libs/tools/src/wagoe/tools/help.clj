@@ -184,7 +184,8 @@
                             {:id "ADM-009" :doc "warn: :type or :options the entity's Malli schema already says"}
                             {:id "ADM-010" :doc "warn: grouped and hidden, readonly yet needed on create, a non-text search field, :field-order beside :field-groups"}
                             {:id "ADM-011" :doc "warn: a [:t key] missing in a locale, or a string :label beside [:t] ones"}
-                            {:id "ADM-012" :doc "warn: :query-overrides or :split-table-update beside a :writer"}]]
+                            {:id "ADM-012" :doc "warn: :query-overrides or :split-table-update beside a :writer"}
+                            {:id "ADM-013" :doc ":nav-badge :where on a field the list cannot filter: no badge shows"}]]
     (println (str "  " id "  " doc)))
   (println)
   (println "  Add secret names in .wagoe/check-admin.edn: {:secret-patterns [\".*-pin\"]},")

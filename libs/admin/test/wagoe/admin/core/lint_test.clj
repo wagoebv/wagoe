@@ -220,6 +220,22 @@
     (is (= #{[:split-table-update] [:query-overrides]}
            (set (map :path (warn (assoc-in facts [:entities :users :writer] :user) :ADM-012)))))))
 
+(deftest ^:unit adm-013-a-nav-badge-on-a-field-the-list-cannot-filter
+  (let [badge (fn [where] (assoc-in clean [:entities :users :nav-badge] {:where where}))]
+    (is (empty? (sut/lint (badge {:name "open"}))) "a column the config does not name is a field")
+    (is (empty? (sut/lint (-> (badge {:tags 1})
+                              (assoc-in [:entities :users :many-to-many] [{:key :tags}]))))
+        "a many-to-many key filters too")
+    (doseq [[why facts] {"a typo"        (badge {:nmae "open"})
+                         ":filterable false" (-> (badge {:name "open"})
+                                                 (assoc-in [:entities :users :fields :name :filterable] false))
+                         "hidden"        (badge {:password-hash "x"})}]
+      (let [[f :as fs] (sut/lint facts)]
+        (is (= [:ADM-013] (map :rule fs)) why)
+        (is (= :fail (:severity f)) why)
+        (is (= :users (:entity f)) why)
+        (is (re-find #":nmae|:name|:password-hash" (:message f)) why)))))
+
 (deftest ^:unit ^:security a-write-only-secret-is-not-a-shown-one
   ;; BOU-1195: the form sets it and nothing shows it
   (is (empty? (sut/lint (-> clean
