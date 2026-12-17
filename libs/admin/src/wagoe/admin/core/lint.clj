@@ -310,16 +310,30 @@
              (str k " beside :writer " (:writer config) ": the module can own this entity")
              "move it to the module once :owner exists (BOU-904)")))
 
+(defn- loaded-fields
+  "The fields the admin loads for an entity: the table's columns, the split
+   table's :secondary-fields, and the config's own :fields (BOU-1199)."
+  [{:keys [columns]} entity config]
+  (let [{:keys [secondary-table secondary-fields]} (:split-table-update config)
+        secondary (filter (set secondary-fields) (some->> secondary-table kebab (get columns)))]
+    (some-> (get columns (table-of entity config))
+            (into secondary)
+            (zipmap (repeat {}))
+            (merge (:fields config)))))
+
 (defn- unfilterable-badges
   "`:nav-badge :where` keys the list cannot filter on, so the admin shows no
-   badge: the same test the badge makes, over the entity as loaded (BOU-1199)."
+   badge: the badge's own test over the fields as loaded. A relation's key is
+   left alone; the admin derives many-to-many from the join tables."
   [{:keys [entities] :as facts}]
   (for [[entity config] entities
-        :let  [cols (some-> (entity-columns facts entity config) (into (aliases config)))]
-        :when cols
-        :let  [loaded (update config :fields #(merge (zipmap cols (repeat {})) %))]
-        field (sort (keys (get-in config [:nav-badge :where])))
-        :when (not (filters/queryable-field? loaded :filterable field))]
+        :let  [where (get-in config [:nav-badge :where])]
+        :when (seq where)
+        :let  [fields (loaded-fields facts entity config)]
+        :when fields
+        field (sort (keys where))
+        :when (not (or (relation-column? facts field)
+                       (filters/queryable-field? (assoc config :fields fields) :filterable field)))]
     (finding :ADM-013 entity [:nav-badge :where field]
              (str field " is no field the list can filter on, so the nav badge never shows")
              (str "fix " field ", or make it a shown, filterable column"))))

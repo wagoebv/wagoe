@@ -1,5 +1,6 @@
 (ns wagoe.admin.core.lint-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
             [wagoe.admin.core.lint :as sut]))
 
 (def ^:private clean
@@ -223,18 +224,33 @@
 (deftest ^:unit adm-013-a-nav-badge-on-a-field-the-list-cannot-filter
   (let [badge (fn [where] (assoc-in clean [:entities :users :nav-badge] {:where where}))]
     (is (empty? (sut/lint (badge {:name "open"}))) "a column the config does not name is a field")
-    (is (empty? (sut/lint (-> (badge {:tags 1})
-                              (assoc-in [:entities :users :many-to-many] [{:key :tags}]))))
-        "a many-to-many key filters too")
-    (doseq [[why facts] {"a typo"        (badge {:nmae "open"})
-                         ":filterable false" (-> (badge {:name "open"})
-                                                 (assoc-in [:entities :users :fields :name :filterable] false))
-                         "hidden"        (badge {:password-hash "x"})}]
+    (is (empty? (sut/lint (badge {:notes 1 :notes-by-user-id 2})))
+        "a relation's key filters too: the admin derives it from the join tables")
+    (is (empty? (sut/lint (-> (badge {:owner "x"})
+                              (assoc-in [:entities :users :query-overrides :field-aliases :owner] :u.name)
+                              (assoc-in [:entities :users :fields :owner] {}))))
+        "a joined field its :fields names is one")
+    (let [split (-> (badge {:mfa "x"})
+                    (assoc-in [:columns :auth-users] #{:mfa :pin})
+                    (assoc-in [:entities :users :split-table-update]
+                              {:secondary-table :auth_users :secondary-fields [:mfa]}))]
+      (is (empty? (sut/lint split)) "a split table's secondary field is one")
+      (is (= [[:nav-badge :where :pin]]
+             (map :path (sut/lint (assoc-in split [:entities :users :nav-badge :where] {:pin 1}))))
+          "its other columns are not loaded"))
+    (doseq [[why bad facts] [["a typo" :nmae (badge {:nmae "open"})]
+                             [":filterable false" :name (-> (badge {:name "open"})
+                                                            (assoc-in [:entities :users :fields :name :filterable] false))]
+                             ["hidden" :password-hash (badge {:password-hash "x"})]]]
       (let [[f :as fs] (sut/lint facts)]
         (is (= [:ADM-013] (map :rule fs)) why)
-        (is (= :fail (:severity f)) why)
-        (is (= :users (:entity f)) why)
-        (is (re-find #":nmae|:name|:password-hash" (:message f)) why)))))
+        (is (= [:fail :users [:nav-badge :where bad]] ((juxt :severity :entity :path) f)) why)
+        (is (str/includes? (:message f) (str bad)) why)
+        (is (str/includes? (:fix f) (str bad)) why)))
+    (is (= [[:nav-badge :where :nmae] [:nav-badge :where :zzz]]
+           (map :path (sut/lint (badge {:zzz 1 :name "open" :nmae 2}))))
+        "each bad key once, the good one not")
+    (is (= #{:ADM-006} (rules-of (-> (badge {:nmae 1}) (update :columns dissoc :users)))))))
 
 (deftest ^:unit ^:security a-write-only-secret-is-not-a-shown-one
   ;; BOU-1195: the form sets it and nothing shows it
