@@ -398,7 +398,9 @@
         ;; Scoped as the admin's own handlers scope it: the request after
         ;; authentication and tenant resolution, its user prepared alike.
         ;; Once per page, not per badge.
+        ;; No signed-in user, no count: without one the reach is every tenant's.
         service  (delay (some->> (:request nav/*nav*)
+                                 (#(when (:user %) %))
                                  (as-admin-sees config)
                                  (scoped-service/for-request admin-service schema-provider)))
         nav      (update-in (layout/nav entities configs) [:admin :items]

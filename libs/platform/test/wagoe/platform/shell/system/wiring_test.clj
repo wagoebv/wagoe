@@ -84,6 +84,8 @@
 
     (testing "router config receives the injected extra middleware and i18n"
       (is (= 4 (count (:middleware @captured-config))) "and the nav request, innermost")
+      (is (= http-interceptors/wrap-nav-request (last (:middleware @captured-config)))
+          "after tenant resolution, so a nav badge counts what the page may")
       (is (= {:logger ::logger
               :metrics-emitter ::metrics
               :tracer ::tracer

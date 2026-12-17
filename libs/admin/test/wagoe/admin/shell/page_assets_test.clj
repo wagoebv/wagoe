@@ -82,11 +82,11 @@
         h      (if other?
                  other-module-page
                  (ring/ring-handler (ring/router (admin-http/web-routes service provider config nil) {:conflicts nil})))
-        h      (interceptors/wrap-nav (interceptors/wrap-nav-request h)
+        h      (interceptors/wrap-nav (cond-> h (not (::raw extra)) interceptors/wrap-nav-request)
                                       #(vector (:admin ((:nav routes)))) (:shell-assets routes))]
     (:body (h (merge {:request-method :get :uri uri :headers {} :query-params {} :user (or user admin)
                       :i18n/catalogue catalogue :i18n/default-locale :en}
-                     (dissoc extra ::settings))))))
+                     (dissoc extra ::settings ::raw))))))
 
 (defn- badge
   "The alerts item's badge in `body`."
@@ -159,6 +159,8 @@
       (is (str/includes? (badge (page "/web/admin/workflows" {:id (random-uuid) :role :admin :tenant-id tenant-a} true)) ">1<")))
     (testing "a platform admin in tenant B counts B's, as B's admin pages do"
       (is (str/includes? (badge (page "/web/admin/workflows" admin true {:tenant {:id tenant-b}})) ">1<")))
+    (testing "without the request the router's middleware hands on: no count"
+      (is (nil? (badge (page "/web/admin/workflows" admin true {::raw true})))))
     (testing "loaded once on the admin's own pages"
       (is (= 1 (count (re-seq #"/css/monitoring\.css" (page "/notes"))))))))
 
@@ -180,7 +182,14 @@
     (doseq [[uri other?] [["/web/admin/workflows" true] ["/notes" false]]]
       (is (str/includes? (badge (page uri home-a other?)) ">1<") (str uri ": in their own tenant, theirs")))
     (is (str/includes? (badge (page "/web/admin/workflows" admin true {:tenant {:id tenant-b}})) ">2<")
-        "a platform admin in B: B's, not every tenant's")))
+        "a platform admin in B: B's, not every tenant's")
+    (is (nil? (badge (:body ((interceptors/wrap-nav
+                              (interceptors/wrap-nav-request
+                               (fn [request] (support/html-response request (shell/shell-page "Public" [:p "x"] {:user admin}))))
+                              #(vector (:admin ((:nav (admin-http/admin-routes (:service @state) (:provider @state)
+                                                                               (assoc settings :db-ctx db-ctx) nil))))))
+                             {:request-method :get :uri "/web/public" :headers {} :i18n/catalogue catalogue}))))
+        "a page that renders the shell for an admin the request does not carry counts nothing")))
 
 (deftest ^:integration ^:security under-enforce-a-badge-counts-with-the-readers-rights
   ;; BOU-1200: on another module's page no admin middleware gave the user
