@@ -225,7 +225,12 @@
   (let [badge (fn [where] (assoc-in clean [:entities :users :nav-badge] {:where where}))]
     (is (empty? (sut/lint (badge {:name "open"}))) "a column the config does not name is a field")
     (is (empty? (sut/lint (badge {:notes 1 :notes-by-user-id 2})))
-        "a relation's key filters too: the admin derives it from the join tables")
+        "named like a relation: the lint cannot tell a many-to-many from a has-many, so leaves both")
+    (is (= [[:nav-badge :where :notes]]
+           (map :path (sut/lint (-> (badge {:notes 1})
+                                    (update-in [:columns :users] conj :notes)
+                                    (assoc-in [:entities :users :fields :notes :filterable] false)))))
+        "a column named like a relation is still checked")
     (is (empty? (sut/lint (-> (badge {:owner "x"})
                               (assoc-in [:entities :users :query-overrides :field-aliases :owner] :u.name)
                               (assoc-in [:entities :users :fields :owner] {}))))
@@ -250,6 +255,11 @@
     (is (= [[:nav-badge :where :nmae] [:nav-badge :where :zzz]]
            (map :path (sut/lint (badge {:zzz 1 :name "open" :nmae 2}))))
         "each bad key once, the good one not")
+    (doseq [k [:note :foo-by-user-id :owner]]
+      (is (= [[:nav-badge :where k]]
+             (map :path (sut/lint (-> (badge {k 1})
+                                      (assoc-in [:entities :users :query-overrides :field-aliases :owner] :u.name)))))
+          (str k ": near a relation, or an alias :fields does not name")))
     (is (= #{:ADM-006} (rules-of (-> (badge {:nmae 1}) (update :columns dissoc :users)))))))
 
 (deftest ^:unit ^:security a-write-only-secret-is-not-a-shown-one

@@ -323,8 +323,9 @@
 
 (defn- unfilterable-badges
   "`:nav-badge :where` keys the list cannot filter on, so the admin shows no
-   badge: the badge's own test over the fields as loaded. A relation's key is
-   left alone; the admin derives many-to-many from the join tables."
+   badge: the badge's own test over the fields as loaded. A key named like a
+   relation is left alone: the admin derives many-to-many from the join
+   tables, which the lint cannot tell from a has-many."
   [{:keys [entities] :as facts}]
   (for [[entity config] entities
         :let  [where (get-in config [:nav-badge :where])]
@@ -332,8 +333,9 @@
         :let  [fields (loaded-fields facts entity config)]
         :when fields
         field (sort (keys where))
-        :when (not (or (relation-column? facts field)
-                       (filters/queryable-field? (assoc config :fields fields) :filterable field)))]
+        :when (not (if (contains? fields field)
+                     (filters/queryable-field? (assoc config :fields fields) :filterable field)
+                     (relation-column? facts field)))]
     (finding :ADM-013 entity [:nav-badge :where field]
              (str field " is no field the list can filter on, so the nav badge never shows")
              (str "fix " field ", or make it a shown, filterable column"))))
