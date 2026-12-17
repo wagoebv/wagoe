@@ -23,6 +23,7 @@
    that rule."
   (:require [clojure.string :as str]
             [wagoe.admin.core.schema-introspection :as introspection]
+            [wagoe.admin.core.ui.filters :as filters]
             [wagoe.core.utils.secret-keys :as secret-keys]))
 
 (def ^:private secret-name
@@ -309,6 +310,36 @@
              (str k " beside :writer " (:writer config) ": the module can own this entity")
              "move it to the module once :owner exists (BOU-904)")))
 
+(defn- loaded-fields
+  "The fields the admin loads for an entity: the table's columns, the split
+   table's :secondary-fields, and the config's own :fields (BOU-1199)."
+  [{:keys [columns]} entity config]
+  (let [{:keys [secondary-table secondary-fields]} (:split-table-update config)
+        secondary (filter (set secondary-fields) (some->> secondary-table kebab (get columns)))]
+    (some-> (get columns (table-of entity config))
+            (into secondary)
+            (zipmap (repeat {}))
+            (merge (:fields config)))))
+
+(defn- unfilterable-badges
+  "`:nav-badge :where` keys the list cannot filter on, so the admin shows no
+   badge: the badge's own test over the fields as loaded. A key named like a
+   relation is left alone: the admin derives many-to-many from the join
+   tables, which the lint cannot tell from a has-many."
+  [{:keys [entities] :as facts}]
+  (for [[entity config] entities
+        :let  [where (get-in config [:nav-badge :where])]
+        :when (seq where)
+        :let  [fields (loaded-fields facts entity config)]
+        :when fields
+        field (sort (keys where))
+        :when (not (if (contains? fields field)
+                     (filters/queryable-field? (assoc config :fields fields) :filterable field)
+                     (relation-column? facts field)))]
+    (finding :ADM-013 entity [:nav-badge :where field]
+             (str field " is no field the list can filter on, so the nav badge never shows")
+             (str "fix " field ", or make it a shown, filterable column"))))
+
 (def rules
   "Every rule, in id order. :fail rules fail `bb check:admin`; :warn rules
    become :fail once BOU-904 lands."
@@ -322,7 +353,8 @@
    {:id :ADM-009 :severity :warn :doc ":type or :options the schema says" :check schema-repeats}
    {:id :ADM-010 :severity :warn :doc "Config that contradicts itself" :check contradictions}
    {:id :ADM-011 :severity :warn :doc "A label without a translation" :check untranslated}
-   {:id :ADM-012 :severity :warn :doc "Storage overrides beside a :writer" :check legacy}])
+   {:id :ADM-012 :severity :warn :doc "Storage overrides beside a :writer" :check legacy}
+   {:id :ADM-013 :severity :fail :doc "A :nav-badge :where the list cannot filter on" :check unfilterable-badges}])
 
 (defn- ignored?
   "Whether the entity skips the rule, with a reason: an ignore without one

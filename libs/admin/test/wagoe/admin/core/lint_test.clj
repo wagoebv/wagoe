@@ -1,5 +1,6 @@
 (ns wagoe.admin.core.lint-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
             [wagoe.admin.core.lint :as sut]))
 
 (def ^:private clean
@@ -219,6 +220,47 @@
     (is (empty? (warn facts :ADM-012)) "no writer, nothing to own")
     (is (= #{[:split-table-update] [:query-overrides]}
            (set (map :path (warn (assoc-in facts [:entities :users :writer] :user) :ADM-012)))))))
+
+(deftest ^:unit adm-013-a-nav-badge-on-a-field-the-list-cannot-filter
+  (let [badge (fn [where] (assoc-in clean [:entities :users :nav-badge] {:where where}))]
+    (is (empty? (sut/lint (badge {:name "open"}))) "a column the config does not name is a field")
+    (is (empty? (sut/lint (badge {:notes 1 :notes-by-user-id 2})))
+        "named like a relation: the lint cannot tell a many-to-many from a has-many, so leaves both")
+    (is (= [[:nav-badge :where :notes]]
+           (map :path (sut/lint (-> (badge {:notes 1})
+                                    (update-in [:columns :users] conj :notes)
+                                    (assoc-in [:entities :users :fields :notes :filterable] false)))))
+        "a column named like a relation is still checked")
+    (is (empty? (sut/lint (-> (badge {:owner "x"})
+                              (assoc-in [:entities :users :query-overrides :field-aliases :owner] :u.name)
+                              (assoc-in [:entities :users :fields :owner] {}))))
+        "a joined field its :fields names is one")
+    (let [split (-> (badge {:mfa "x"})
+                    (assoc-in [:columns :auth-users] #{:mfa :pin})
+                    (assoc-in [:entities :users :split-table-update]
+                              {:secondary-table :auth_users :secondary-fields [:mfa]}))]
+      (is (empty? (sut/lint split)) "a split table's secondary field is one")
+      (is (= [[:nav-badge :where :pin]]
+             (map :path (sut/lint (assoc-in split [:entities :users :nav-badge :where] {:pin 1}))))
+          "its other columns are not loaded"))
+    (doseq [[why bad facts] [["a typo" :nmae (badge {:nmae "open"})]
+                             [":filterable false" :name (-> (badge {:name "open"})
+                                                            (assoc-in [:entities :users :fields :name :filterable] false))]
+                             ["hidden" :password-hash (badge {:password-hash "x"})]]]
+      (let [[f :as fs] (sut/lint facts)]
+        (is (= [:ADM-013] (map :rule fs)) why)
+        (is (= [:fail :users [:nav-badge :where bad]] ((juxt :severity :entity :path) f)) why)
+        (is (str/includes? (:message f) (str bad)) why)
+        (is (str/includes? (:fix f) (str bad)) why)))
+    (is (= [[:nav-badge :where :nmae] [:nav-badge :where :zzz]]
+           (map :path (sut/lint (badge {:zzz 1 :name "open" :nmae 2}))))
+        "each bad key once, the good one not")
+    (doseq [k [:note :foo-by-user-id :owner]]
+      (is (= [[:nav-badge :where k]]
+             (map :path (sut/lint (-> (badge {k 1})
+                                      (assoc-in [:entities :users :query-overrides :field-aliases :owner] :u.name)))))
+          (str k ": near a relation, or an alias :fields does not name")))
+    (is (= #{:ADM-006} (rules-of (-> (badge {:nmae 1}) (update :columns dissoc :users)))))))
 
 (deftest ^:unit ^:security a-write-only-secret-is-not-a-shown-one
   ;; BOU-1195: the form sets it and nothing shows it

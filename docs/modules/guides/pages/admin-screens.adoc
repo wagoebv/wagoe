@@ -267,7 +267,7 @@ The count is read on each of those pages and is not shown at zero. With an `:id`
 the badge stays in the page, hidden at zero, so your script can update it:
 `el.hidden = n === 0; el.querySelector(".nav-badge-count").textContent = n`.
 `:where` names fields the list filters on, each with one value; naming another
-field shows no badge.
+field shows no badge, and `bb check:admin` fails on it (ADM-013).
 
 == Checking a definition
 
