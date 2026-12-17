@@ -373,7 +373,7 @@ document.addEventListener('alpine:init', function () {
       }
 
       // Don't navigate if clicking on interactive elements
-      if (target.closest('a, button, input, select, textarea, .checkbox-cell')) {
+      if (target.closest('a, button, input, select, textarea, .checkbox-cell, .row-actions')) {
         return;
       }
 

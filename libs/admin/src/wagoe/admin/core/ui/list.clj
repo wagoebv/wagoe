@@ -202,27 +202,21 @@
             known    (map (comp cells/value-name first) (:options fc))
             values   (distinct (concat known (sort (remove nil? (keys counts)))))
             tab      (fn [v label n]
-                       (let [active?   (= v current)
-                             page-url  (href v)]
-                         [:a {:href         page-url
-                              :class        (str "facet-tab"
-                                                 (when v (str " tone-" (name (cells/enum-tone fc v))))
-                                                 (when active? " active"))
-                              :aria-current (when active? "page")
-                              ;; Into the filter container: the filter
-                              ;; summary then shows the facet's filter too
-                              :hx-get       page-url
-                              :hx-target    "#filter-table-container"
-                              :hx-swap      "outerHTML"
-                              :hx-push-url  "true"}
-                          label
-                          [:span {:class "facet-count"} (str n)]]))]
-        [:nav {:class "facet-tabs" :aria-label (:label (first (cells/columns entity-config [facet])))}
-         (tab nil [:t :admin/facet-all] (reduce + 0 (vals counts)))
-         (for [v values
-               :let [n (get counts v 0)]
-               :when (or (pos? n) (= v current))]
-           (tab v (cells/enum-label fc v) n))]))))
+                       {:href    (href v)
+                        :label   label
+                        :count   n
+                        :active? (= v current)
+                        :class   (when v (str "tone-" (name (cells/enum-tone fc v))))})]
+        (table-ui/tab-bar
+         {:label     (:label (first (cells/columns entity-config [facet])))
+          ;; Into the filter container: the filter summary then shows the
+          ;; facet's filter too
+          :hx-target "#filter-table-container"
+          :tabs      (cons (tab nil [:t :admin/facet-all] (reduce + 0 (vals counts)))
+                           (for [v values
+                                 :let [n (get counts v 0)]
+                                 :when (or (pos? n) (= v current))]
+                             (tab v (cells/enum-label fc v) n)))})))))
 
 (defn summary-line
   "The entity's `:summary` aggregates over the filtered set (ADR-040)."
