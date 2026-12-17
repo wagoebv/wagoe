@@ -603,7 +603,8 @@
    sort select for narrow screens, or what to say when it is empty: `empty`,
    or with a search or filters, `empty-filtered` and a link to `url` clearing
    them. Holds the sort, and `keep-params` (string keys), for controls
-   outside it to send along, shows `before` above the table, a `tab-bar`
+   outside it to send along; a param the sort must keep too goes in
+   `filters`, shows `before` above the table, a `tab-bar`
    say, and `pagination` under it. `attrs` add to the container's, a
    refresh `:hx-trigger` say."
   [{:keys [id url columns rows table-query filters empty empty-filtered clear-label pagination

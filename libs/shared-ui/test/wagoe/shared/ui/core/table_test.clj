@@ -418,15 +418,17 @@
   (let [bar  (table-ui/tab-bar {:label "Status" :hx-target "#l"
                                 :tabs [{:href "/l" :label "All" :count 3}
                                        {:href "/l?s=open" :label "Open" :count 2 :active? true :class "tone-ok"}
-                                       {:href "/l?s=x" :label "X"}]})
-        [all open x] (tagged :a bar)]
+                                       {:href "/l?s=x" :label "X"}
+                                       {:href "/l?s=z" :label "Z" :count 0}]})
+        [all open x z] (tagged :a bar)]
     (is (= "Status" (:aria-label (second bar))))
     (is (= {:href "/l?s=open" :class "facet-tab tone-ok active" :aria-current "page"
             :hx-get "/l?s=open" :hx-target "#l" :hx-swap "outerHTML" :hx-push-url "true"}
            (second open)))
     (is (nil? (:aria-current (second all))))
     (is (= [:span {:class "facet-count"} "3"] (last all)))
-    (is (nil? (last x)) "no count, none shown")))
+    (is (nil? (last x)) "no count, none shown")
+    (is (= [:span {:class "facet-count"} "0"] (last z)) "zero is a count")))
 
 (deftest ^:unit a-list-row-has-actions-a-click-does-not-open-it-on
   (let [row  (table-ui/list-row {:href "/r/1" :columns [] :cells [] :open-label "Open"
@@ -434,5 +436,7 @@
         cell (last row)]
     (is (= [:span.row-actions [:button "Revoke"]] (second cell)) "before the chevron, in the cell the row click skips")
     (is (= :a.row-nav-hint (first (last cell))))
-    (is (nil? (second (last (table-ui/list-row {:href "/r/1" :columns [] :cells [] :open-label "Open"}))))
+    (is (= [:td.actions-cell nil :a.row-nav-hint]
+           (let [c (last (table-ui/list-row {:href "/r/1" :columns [] :cells [] :open-label "Open" :actions []}))]
+             [(first c) (second c) (first (nth c 2))]))
         "no actions, no span")))
