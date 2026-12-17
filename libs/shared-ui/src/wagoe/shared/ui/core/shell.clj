@@ -171,5 +171,5 @@
    {:user        (:user opts)
     :flash       (:flash opts)
     :skip-header true
-    :css         (-> (vec layout/admin-pilot-css) (into (:css (:assets nav/*nav*))) (into (paths (:css opts))))
-    :js          (-> (vec layout/admin-pilot-js) (into (:js (:assets nav/*nav*))) (into (paths (:js opts))))}))
+    :css         (-> (vec layout/admin-pilot-css) (into (paths (:css (:assets nav/*nav*)))) (into (paths (:css opts))))
+    :js          (-> (vec layout/admin-pilot-js) (into (paths (:js (:assets nav/*nav*)))) (into (paths (:js opts))))}))

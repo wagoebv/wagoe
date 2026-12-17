@@ -175,8 +175,8 @@
   ;; BOU-1200: the admin's :css and :js on another module's page
   (binding [nav/*nav* {:groups [] :uri "/web/admin/workflows"
                        :assets {:css ["/css/app.css"] :js ["/js/app.js"]}}]
-    (let [page (shell/shell-page "T" [:p "x"] {:css "/css/own.css"})
+    (let [page (shell/shell-page "T" [:p "x"] {:css "/css/own.css" :js "/js/own.js"})
           css  (keep #(:href (second %)) (tagged page :link))
           js   (keep #(:src (second %)) (tagged page :script))]
       (is (= ["/css/app.css" "/css/own.css"] (take-last 2 css)))
-      (is (= "/js/app.js" (last js))))))
+      (is (= ["/js/app.js" "/js/own.js"] (take-last 2 js))))))

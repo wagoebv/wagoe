@@ -368,19 +368,16 @@
 
 (defn- nav-badge
   "`item` with a badge function when its entity has a `:nav-badge`: the rows
-   the service scoped to the request and its user counts, on any page in the
-   shell (BOU-1200). None outside a request, nor when `:where` names a field
-   the list does not filter on, which the count would drop and so count every
+   `service`, a delay of the page's scoped service, counts, on any page in the shell
+   (BOU-1200). None outside a request, nor when `:where` names a field the
+   list does not filter on, which the count would drop and so count every
    row."
-  [admin-service schema-provider config entity-config {:keys [entity] :as item}]
+  [service config entity-config {:keys [entity] :as item}]
   (let [{:keys [where id label] :as badge} (:nav-badge entity-config)]
     (if-not (and badge (every? #(filters/queryable-field? entity-config :filterable %) (keys where)))
       item
-      (assoc item :badge (fn [user]
-                           (when-let [svc (some->> (:request nav/*nav*)
-                                                   (#(assoc % :user user))
-                                                   (as-admin-sees config)
-                                                   (scoped-service/for-request admin-service schema-provider))]
+      (assoc item :badge (fn [_user]
+                           (when-let [svc @service]
                              (when-let [n (support/isolated (:db-ctx config) [entity :nav-badge]
                                                             #(ports/count-entities svc entity
                                                                                    (update-vals where (fn [v] (if (keyword? v) (name v) v)))))]
@@ -398,8 +395,14 @@
         configs  (into {} (map (fn [e] [e (try (ports/get-entity-config schema-provider e)
                                                (catch Exception _ (get-in config [:entities e])))]))
                        entities)
+        ;; Scoped as the admin's own handlers scope it: the request after
+        ;; authentication and tenant resolution, its user prepared alike.
+        ;; Once per page, not per badge.
+        service  (delay (some->> (:request nav/*nav*)
+                                 (as-admin-sees config)
+                                 (scoped-service/for-request admin-service schema-provider)))
         nav      (update-in (layout/nav entities configs) [:admin :items]
-                            (partial mapv #(nav-badge admin-service schema-provider config (get configs (:entity %)) %)))]
+                            (partial mapv #(nav-badge service config (get configs (:entity %)) %)))]
     (if (= :enforce (:authorization-mode config))
       (let [access (memoize (partial with-access config))]
         (update-in nav [:admin :items]

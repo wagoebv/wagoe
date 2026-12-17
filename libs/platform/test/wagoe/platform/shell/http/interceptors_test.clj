@@ -6,6 +6,7 @@
             [wagoe.observability.logging.ports :as log-ports]
             [wagoe.observability.tracing.ports :as tracing-ports]
             [wagoe.platform.shell.http.interceptors :as http-interceptors]
+            [wagoe.platform.core.http.nav :as nav]
             [wagoe.config :as config]
             [sentry-clj.core :as sentry]))
 
@@ -577,3 +578,23 @@
       (is (not (re-find #"live-token-123" (pr-str @seen))) (ex-message ex))
       (is (re-find #"/api/v1/sessions/\[REDACTED\]" (pr-str @seen))))))
 
+(deftest ^:unit wrap-nav-binds-the-modules-assets
+  ;; BOU-1200
+  (let [request {:uri "/web/x"}
+        h       (fn [_] nav/*nav*)
+        bound   ((http-interceptors/wrap-nav h (constantly [{:id :g}]) {:css ["/a.css"]}) request)]
+    (is (nil? (:request bound)) "not the request as it came in: its tenant is not resolved yet")
+    (is (= {:css ["/a.css"]} (:assets bound)))
+    (is (= "/web/x" (:uri bound)))
+    (is (= [{:id :g}] @(:groups bound)))
+    (is (nil? (:assets ((http-interceptors/wrap-nav h (constantly [])) request))) "no assets without them")))
+
+(deftest ^:unit wrap-nav-request-puts-the-request-its-middleware-hands-on
+  ;; BOU-1200
+  (let [request {:uri "/web/x" :tenant {:id 1}}
+        h       (fn [_] nav/*nav*)]
+    (is (nil? ((http-interceptors/wrap-nav-request h) request)) "no nav outside wrap-nav")
+    (let [bound ((http-interceptors/wrap-nav (http-interceptors/wrap-nav-request h) (constantly []) {:css ["/a.css"]})
+                 request)]
+      (is (identical? request (:request bound)))
+      (is (= {:css ["/a.css"]} (:assets bound)) "the rest kept"))))

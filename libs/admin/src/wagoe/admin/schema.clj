@@ -292,10 +292,10 @@
      [:primary-color {:optional true} :string]
      [:logo-url {:optional true} :string]]]
    [:css {:optional true
-          :description "Paths of the app's stylesheets, loaded on the admin's pages after the shell's"}
+          :description "Paths of the app's stylesheets, loaded on every page in the shell after the shell's"}
     [:sequential :string]]
    [:js {:optional true
-         :description "Paths of the app's scripts, loaded on the admin's pages after the shell's"}
+         :description "Paths of the app's scripts, loaded on every page in the shell after the shell's"}
     [:sequential :string]]
    [:features {:optional true
                :description "Feature flags for admin functionality"}
@@ -395,7 +395,7 @@
    [:description "One line under the heading of the list; a string or a [:t key] marker"]
    [:icon "Sidebar icon name"]
    [:sidebar-hidden "true: left out of the sidebar, still reachable by URL (default: true for a join table)"]
-   [:nav-badge "A count after the sidebar item, of the rows the user may read that :where names, on the admin's pages; none at zero"
+   [:nav-badge "A count after the sidebar item, of the rows the user may read that :where names, on every page in the shell; none at zero"
     (closed-map [:where "Field -> value the counted rows have; a field the list filters on" [:map-of :keyword [:or :string :keyword :int :boolean]]]
                 [:id "Element id, for a script that updates the count live; the badge then stays, hidden, at zero" :string]
                 [:label "Read after the count by a screen reader, such as \"open\"; a string or a [:t key] marker"])]

@@ -27,8 +27,9 @@
 (def ^:dynamic *nav*
   "`{:groups [..] :uri \"..\" :request .. :assets {:css [..] :js [..]}}` for
    the request being handled: every module's groups, ordered (or a delay of
-   them), the path asked for, the request as it came in (before any module's
-   authentication), and every module's `:shell-assets`. nil outside a request."
+   them), the path asked for, every module's `:shell-assets`, and once the
+   router's middleware ran, the request it hands on: authenticated, its
+   tenant resolved. nil outside a request."
   nil)
 
 (def other-group

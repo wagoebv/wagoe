@@ -428,7 +428,8 @@
      ;; `sequential?`, not `fn?`: a var or multimethod is a middleware too.
      (mapcat #(if (or (nil? %) (sequential? %)) % [%]) module-middleware)
      (or extra-middleware [])
-     (when i18n-mw [i18n-mw]))))
+     (when i18n-mw [i18n-mw])
+     [http-interceptors/wrap-nav-request])))
 
 (defn- security-config
   "CSRF, rate-limit and trusted-proxy settings, and the guards that refuse to

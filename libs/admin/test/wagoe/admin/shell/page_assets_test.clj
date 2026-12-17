@@ -72,17 +72,21 @@
 (defn- page
   "The body of GET `uri` on the admin's web routes, or with `other?` on another
    module's page, wrapped as the platform wraps every request: the admin's nav
-   and its :shell-assets."
-  [uri & [user other?]]
+   and its :shell-assets outside, the request after its middleware inside.
+   `extra` goes on the request, as tenant resolution puts :tenant there; its
+   ::settings over the admin's."
+  [uri & [user other? extra]]
   (let [{:keys [service provider db-ctx]} @state
-        config (assoc settings :db-ctx db-ctx)
+        config (merge (assoc settings :db-ctx db-ctx) (::settings extra))
         routes (admin-http/admin-routes service provider config nil)
         h      (if other?
                  other-module-page
                  (ring/ring-handler (ring/router (admin-http/web-routes service provider config nil) {:conflicts nil})))
-        h      (interceptors/wrap-nav h #(vector (:admin ((:nav routes)))) (:shell-assets routes))]
-    (:body (h {:request-method :get :uri uri :headers {} :query-params {} :user (or user admin)
-               :i18n/catalogue catalogue :i18n/default-locale :en}))))
+        h      (interceptors/wrap-nav (interceptors/wrap-nav-request h)
+                                      #(vector (:admin ((:nav routes)))) (:shell-assets routes))]
+    (:body (h (merge {:request-method :get :uri uri :headers {} :query-params {} :user (or user admin)
+                      :i18n/catalogue catalogue :i18n/default-locale :en}
+                     (dissoc extra ::settings))))))
 
 (defn- badge
   "The alerts item's badge in `body`."
@@ -153,8 +157,55 @@
       (is (str/includes? (badge body) ">2<")))
     (testing "counted as the admin scopes it"
       (is (str/includes? (badge (page "/web/admin/workflows" {:id (random-uuid) :role :admin :tenant-id tenant-a} true)) ">1<")))
+    (testing "a platform admin in tenant B counts B's, as B's admin pages do"
+      (is (str/includes? (badge (page "/web/admin/workflows" admin true {:tenant {:id tenant-b}})) ">1<")))
     (testing "loaded once on the admin's own pages"
       (is (= 1 (count (re-seq #"/css/monitoring\.css" (page "/notes"))))))))
+
+(deftest ^:integration ^:security a-badge-counts-only-where-the-caller-is-an-admin
+  ;; BOU-1200: counted from the request after tenant resolution, as the
+  ;; admin's own handlers see it, not the request as it came in
+  (let [db-ctx    (:db-ctx @state)
+        home-a    {:id (random-uuid) :role :admin :tenant-id tenant-a}
+        member-b  {:tenant {:id tenant-b} :tenant-membership {:role :member}}]
+    (db/execute-update! db-ctx {:raw "DELETE FROM alerts"})
+    (db/execute-update! db-ctx {:insert-into :alerts
+                                :values [{:id "1" :status "open" :tenant_id (str tenant-a)}
+                                         {:id "2" :status "open" :tenant_id (str tenant-b)}
+                                         {:id "3" :status "open" :tenant_id (str tenant-b)}]})
+    ;; B's admin pages refuse them; another module's page in B shows the item
+    ;; by their home role, and must count nothing
+    (is (nil? (badge (page "/web/admin/workflows" home-a true member-b)))
+        "an admin of A who is a member of B counts nothing of B's")
+    (doseq [[uri other?] [["/web/admin/workflows" true] ["/notes" false]]]
+      (is (str/includes? (badge (page uri home-a other?)) ">1<") (str uri ": in their own tenant, theirs")))
+    (is (str/includes? (badge (page "/web/admin/workflows" admin true {:tenant {:id tenant-b}})) ">2<")
+        "a platform admin in B: B's, not every tenant's")))
+
+(deftest ^:integration ^:security under-enforce-a-badge-counts-with-the-readers-rights
+  ;; BOU-1200: on another module's page no admin middleware gave the user
+  ;; their rights; the badge reads them itself
+  (let [db-ctx  (:db-ctx @state)
+        reader  {:id (random-uuid) :role :user :tenant-id tenant-a}
+        narrow  {:id (random-uuid) :role :user :tenant-id tenant-a}
+        nobody  {:id (random-uuid) :role :user :tenant-id tenant-a}
+        enforce {::settings {:authorization-mode :enforce
+                             :access (fn [u] {:mode :enforce :platform-admin? false
+                                              :rights (condp = (:id u)
+                                                        (:id reader) [{:permission :admin.alerts/read :scope {}}]
+                                                        ;; read only in a tenant with no rows
+                                                        (:id narrow) [{:permission :admin.alerts/read
+                                                                       :scope {:tenant-id #{"none"}}}]
+                                                        nil)})}}]
+    (db/execute-update! db-ctx {:raw "DELETE FROM alerts"})
+    (db/execute-update! db-ctx {:insert-into :alerts
+                                :values [{:id "1" :status "open" :tenant_id (str tenant-a)}
+                                         {:id "2" :status "open" :tenant_id (str tenant-b)}]})
+    (is (str/includes? (badge (page "/web/admin/workflows" reader true enforce)) ">1<")
+        "who may read alerts: their tenant's")
+    (is (str/includes? (badge (page "/web/admin/workflows" narrow true enforce)) ">0<")
+        "rights narrower than the tenant: what they allow")
+    (is (nil? (badge (page "/web/admin/workflows" nobody true enforce))) "who may not: no item, no count")))
 
 (deftest ^:unit nav-badge-is-checked-at-startup
   (is (m/validate schema/EntityOverrides {:nav-badge {:where {:status :open} :id "a" :label "open"}}))
