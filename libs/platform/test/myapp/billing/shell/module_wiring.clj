@@ -34,7 +34,8 @@
                                                        (swap! seen assoc :webhook req)
                                                        {:status 200 :body {}})}}]]
    :nav        {:billing {:label "Billing" :icon :file-text
-                          :items [{:href "/web/billing/invoices" :label "Invoices" :icon :file-text}]}}})
+                          :items [{:href "/web/billing/invoices" :label "Invoices" :icon :file-text}]}}
+   :shell-assets {:css ["/css/billing.css"]}})
 
 (defmethod ig/halt-key! :wagoe/billing-routes [_ _] nil)
 

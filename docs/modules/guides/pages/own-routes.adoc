@@ -51,7 +51,9 @@ pages of your own, write the namespace:
    :nav        {:billing {:label [:t :billing/nav-title]
                           :icon  :file-text
                           :items [{:href "/web/billing/invoices" :icon :file-text
-                                   :label [:t :billing/nav-invoices] :access :admin}]}}})
+                                   :label [:t :billing/nav-invoices] :access :admin}]}}
+   ;; Optional: loaded on every page in the shell, after the shell's own
+   :shell-assets {:css ["/css/billing.css"]}})
 
 (defn ig-config
   [settings _ctx]
@@ -75,7 +77,8 @@ A key without `:enabled? true` stops the boot (WGE-106).
 
 `wagoe.shared.ui.core.shell/shell-page` puts a page in the same shell as the
 admin: the sidebar, with your items in it, and the topbar. `:css` and `:js` add
-the page's own stylesheets and scripts after the shell's:
+the page's own stylesheets and scripts after the shell's and every module's
+`:shell-assets`:
 
 [source,clojure]
 ----

@@ -47,11 +47,6 @@
   "`content` in the shell. `opts`: :user, :page-title, :logo-url."
   shell/admin-shell)
 
-(def ^:dynamic *assets*
-  "{:css [..] :js [..]}: the app's own stylesheets and scripts, which the admin
-   binds around each of its requests from its config."
-  nil)
-
 (defn admin-layout
   "A complete admin page: `content` in the shell.
 
@@ -68,7 +63,7 @@
                 [:t :admin/page-title-dashboard])
         page-title (when current-entity
                      (:label (get entity-configs current-entity)))]
-    (shell/shell-page title content (merge (assoc opts :page-title page-title) *assets*))))
+    (shell/shell-page title content (assoc opts :page-title page-title))))
 
 (defn dashboard-groups
   "The sidebar's groups for `user`, which the dashboard has a section each of.

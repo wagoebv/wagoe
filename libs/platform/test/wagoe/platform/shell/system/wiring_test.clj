@@ -1,5 +1,6 @@
 (ns wagoe.platform.shell.system.wiring-test
-  (:require [wagoe.platform.shell.system.wiring]
+  (:require [wagoe.platform.shell.system.wiring :as wiring]
+            [wagoe.platform.shell.http.interceptors :as http-interceptors]
             [wagoe.platform.ports.http]
             [wagoe.platform.shell.http.reitit-router]
             [wagoe.platform.shell.http.versioning]
@@ -82,7 +83,9 @@
       (is (some #(= "/users" (first %)) @captured-routes)))
 
     (testing "router config receives the injected extra middleware and i18n"
-      (is (= 3 (count (:middleware @captured-config))))
+      (is (= 4 (count (:middleware @captured-config))) "and the nav request, innermost")
+      (is (= http-interceptors/wrap-nav-request (last (:middleware @captured-config)))
+          "after tenant resolution, so a nav badge counts what the page may")
       (is (= {:logger ::logger
               :metrics-emitter ::metrics
               :tracer ::tracer
@@ -147,7 +150,8 @@
 
     (testing "no middleware is configured when tenant, membership, and i18n are absent"
       ;; The _method override is gone: it never re-routed (BOU-1139).
-      (is (= 0 (count (:middleware @captured-config))))
+      (is (= [http-interceptors/wrap-nav-request] (:middleware @captured-config))
+          "only the nav request")
       (is (= {:logger ::logger
               :metrics-emitter ::metrics
               :tracer ::tracer
@@ -583,17 +587,17 @@
 
     (testing "the new :i18n-middleware key is used as given"
       (let [mw (fn [h] h)]
-        (is (= 1 (count (:middleware (build {:i18n-middleware mw})))))))
+        (is (= [mw http-interceptors/wrap-nav-request] (:middleware (build {:i18n-middleware mw}))))))
 
     (testing "the legacy :i18n key still contributes middleware"
       ;; A real i18n component shape; wrap-i18n is resolved dynamically.
       (let [component {:catalogue {} :default-locale :en :dev? false}
             mws (:middleware (build {:i18n component}))]
-        (is (= 1 (count mws))
+        (is (= 2 (count mws))
             "an app passing :i18n lost its translation middleware")))
 
     (testing "neither key means no i18n middleware, and no error"
-      (is (empty? (:middleware (build {})))))))
+      (is (= [http-interceptors/wrap-nav-request] (:middleware (build {})))))))
 
 (deftest ^:unit ^:security the-profile-reaches-the-interceptors-that-gate-on-environment
   ;; Interceptors decide what an error may say by environment, and they read it
@@ -777,3 +781,10 @@
     (is (= "application/json" (get-in r [:headers "Content-Type"])))
     (is (= {:error {:type "unavailable" :message "Handler not initialized"}}
            (cheshire.core/parse-string (:body r) true)))))
+
+(deftest ^:unit shell-assets-merge-in-module-order
+  ;; BOU-1200
+  (is (nil? (wiring/shell-assets [{:web []} {:nav {}}])))
+  (is (= {:css ["/a.css" "/b.css"] :js ["/a.js"]}
+         (wiring/shell-assets
+          [{:shell-assets {:css ["/a.css"] :js ["/a.js"]}} {} {:shell-assets {:css ["/b.css"]}}]))))

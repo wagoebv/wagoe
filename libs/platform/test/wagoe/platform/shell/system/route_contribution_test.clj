@@ -259,7 +259,9 @@
             (is (= "10.1.2.3" (:client-ip request)))
             (is (some? (get-in resp [:headers "X-Content-Type-Options"])) "the security headers")
             (is (some #(= "/web/billing/invoices" (:href %)) (mapcat :items @(:groups nav)))
-                "its own item in the sidebar")))
+                "its own item in the sidebar")
+            (is (= {:css ["/css/billing.css"]} (:assets nav)) "its :shell-assets, for every shell page")
+            (is (some? (:i18n/t (:request nav))) "the request after the router's middleware, for a badge to scope by")))
         (testing "an API route keeps its own interceptor, under /api/v1"
           (is (= 401 (:status (handler {:request-method :post :uri "/api/v1/billing/webhook"
                                         :headers {} :remote-addr "10.1.2.3"}))))

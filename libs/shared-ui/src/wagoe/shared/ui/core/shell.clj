@@ -162,7 +162,8 @@
 (defn shell-page
   "A complete page titled `title` with `content` in the shell. `opts` as for
    `admin-shell`, plus :flash, and :css and :js: paths of a page's own
-   stylesheets and scripts, loaded after the shell's (BOU-1172)."
+   stylesheets and scripts, loaded after the shell's (BOU-1172) and the
+   modules' `:shell-assets` (BOU-1200)."
   [title content opts]
   (layout/admin-pilot-page-layout
    title
@@ -170,5 +171,5 @@
    {:user        (:user opts)
     :flash       (:flash opts)
     :skip-header true
-    :css         (into (vec layout/admin-pilot-css) (paths (:css opts)))
-    :js          (into (vec layout/admin-pilot-js) (paths (:js opts)))}))
+    :css         (-> (vec layout/admin-pilot-css) (into (paths (:css (:assets nav/*nav*)))) (into (paths (:css opts))))
+    :js          (-> (vec layout/admin-pilot-js) (into (paths (:js (:assets nav/*nav*)))) (into (paths (:js opts))))}))

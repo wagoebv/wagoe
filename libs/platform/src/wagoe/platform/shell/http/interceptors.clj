@@ -862,15 +862,25 @@
     (meta handler)))
 
 (defn wrap-nav
-  "Binds `nav/*nav*` to the request's path and `groups-fn`'s groups, asked
-   for only when a page renders them, so any page can render the sidebar.
-   Keeps the handler's metadata."
-  [handler groups-fn]
-  (with-meta
-    (fn [request]
-      (binding [nav/*nav* {:groups (delay (groups-fn)) :uri (:uri request)}]
-        (handler request)))
-    (meta handler)))
+  "Binds `nav/*nav*` to the request's path, `groups-fn`'s groups, asked for
+   only when a page renders them, and the modules' `assets`, so any page can
+   render the sidebar. Keeps the handler's metadata."
+  ([handler groups-fn] (wrap-nav handler groups-fn nil))
+  ([handler groups-fn assets]
+   (with-meta
+     (fn [request]
+       (binding [nav/*nav* {:groups (delay (groups-fn)) :uri (:uri request) :assets assets}]
+         (handler request)))
+     (meta handler))))
+
+(defn wrap-nav-request
+  "Puts `request` in `nav/*nav*` as the router's middleware hands it on:
+   authenticated and its tenant resolved, so a nav badge counts what the
+   page's own handler may (BOU-1200). The innermost of that middleware."
+  [handler]
+  (fn [request]
+    (binding [nav/*nav* (some-> nav/*nav* (assoc :request request))]
+      (handler request))))
 
 ;; ==============================================================================
 ;; Rate Limiting
