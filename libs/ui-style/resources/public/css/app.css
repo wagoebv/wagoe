@@ -426,8 +426,9 @@ table.data-table input[type="checkbox"] {
   accent-color: var(--color-primary-600);
 }
 
-/* Row actions (list-row :actions): beside the chevron, the cell widens for them */
-table.data-table td.actions-cell:has(.row-actions) {
+/* Row actions (list-row :actions): beside the chevron, the column widens for
+   them; through its header too, which sets it under a fixed table layout */
+table.data-table:has(.row-actions) :is(th.actions-header, td.actions-cell) {
   width: auto;
   max-width: none;
   white-space: nowrap;
