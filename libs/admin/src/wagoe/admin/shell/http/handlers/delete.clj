@@ -69,8 +69,8 @@
         list-request (assoc request :query-params (support/list-query-params request entity-name))
         state (list-handlers/list-state admin-service schema-provider config list-request user entity-name)
         {:keys [page page-size]} (:table-query state)
-        last-page (max 1 (long (Math/ceil (/ (or (:total-count state) 0) (double page-size)))))
-        state (if (> (or page 1) last-page)
+        last-page (max 1 (quot (+ (or (:total-count state) 0) (dec page-size)) page-size))
+        state (if (> page last-page)
                 (list-handlers/list-state admin-service schema-provider config
                                           (assoc-in list-request [:query-params "page"] (str last-page))
                                           user entity-name)
@@ -92,7 +92,7 @@
   "Handler for bulk deleting multiple entities.
 
    Expects form with 'ids[]' parameter containing entity IDs.
-   Returns HTMX fragment triggering table refresh."
+   Returns the list it was made in as an HTMX fragment."
   [admin-service schema-provider config]
   (fn [request]
     (let [user (support/require-admin-user! request schema-provider)

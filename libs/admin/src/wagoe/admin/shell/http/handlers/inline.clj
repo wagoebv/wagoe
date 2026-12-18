@@ -4,23 +4,19 @@
    [wagoe.admin.core.display :as display]
    [wagoe.admin.ports :as ports]
    [wagoe.admin.core.ui :as admin-ui]
-   [wagoe.admin.core.ui.base :as ui-base]
    [wagoe.admin.core.permissions :as permissions]
    [wagoe.admin.shell.permissions :as shell-permissions]
    [wagoe.admin.shell.http.support :as support]
-   [ring.util.response :as ring-response])
-  (:import (java.net URI)))
+   [ring.util.response :as ring-response]))
 
 (defn- list-return-to
   "The list the edited row is on, from the page htmx names, so a title cell
    links back to it as the list drew it. Nil unless that page is this entity's
    list."
   [request entity-name]
-  (when-let [uri (try (some-> (get-in request [:headers "hx-current-url"]) URI.)
-                      (catch Exception _ nil))]
-    (when (= (.getPath uri) (ui-base/list-path entity-name))
-      (cond-> (.getPath uri)
-        (.getRawQuery uri) (str "?" (.getRawQuery uri))))))
+  (when-let [uri (support/current-list-uri request entity-name)]
+    (cond-> (.getPath uri)
+      (.getRawQuery uri) (str "?" (.getRawQuery uri)))))
 
 (defn- list-cell
   "`field`'s cell after a save or cancel, rendered as the list renders it:

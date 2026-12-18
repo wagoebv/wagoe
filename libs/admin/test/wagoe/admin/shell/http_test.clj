@@ -896,24 +896,53 @@
                   (= 207 (:status response)))))))))
 
 (deftest ^:contract a-bulk-delete-keeps-the-list-it-was-made-in
-  (let [[a b _] (mapv #(str (:id (create-test-user! (str "keep" % "@example.com") (str "Keeper " %) true)))
-                      ["a" "b" "c"])
-        _       (create-test-user! "other@example.com" "Someone Else" true)
-        bulk    (fn [ids current-url]
-                  (:body (*handler* (make-request :post "/web/admin/test-users/bulk-delete" admin-user
-                                                  {:path    {:entity "test-users"}
-                                                   :form    {"ids[]" ids}
-                                                   :headers {"hx-current-url" current-url}}))))]
-    (testing "the search stays"
-      (let [body (bulk [a] "http://localhost/web/admin/test-users?search=Keeper")]
-        (is (str/includes? body "Keeper b"))
+  (let [users (fn [tag names]
+                (mapv #(str (:id (create-test-user! (str tag % "@example.com") (str tag " " %) true))) names))
+        bulk  (fn [ids current-url]
+                ;; The headers the bulk bar's htmx form sends
+                (:body (*handler* (make-request :post "/web/admin/test-users/bulk-delete" admin-user
+                                                {:path    {:entity "test-users"}
+                                                 :form    {"ids[]" ids}
+                                                 :headers {"hx-request"     "true"
+                                                           "hx-target"      "entity-table-container"
+                                                           "hx-current-url" current-url}}))))
+        list  "http://localhost/web/admin/test-users"]
+    (create-test-user! "other@example.com" "Someone Else" true)
+    (testing "the search stays, with the toast and the count"
+      (let [[a b] (users "srch" ["a" "b"])
+            body  (bulk [a] (str list "?search=srch"))]
+        (is (str/includes? body "srch b"))
+        (is (not (str/includes? body "srch a")) "the deleted row is gone")
+        (is (not (str/includes? body "Someone Else")))
+        (is (re-find #"hx-swap-oob=\"beforeend:#toasts\"" body))
+        (is (re-find #"id=\"record-count-badge\"" body))
+        (is (some? b))))
+    (testing "a filter stays"
+      (let [[a] (users "filt" ["a" "b"])
+            body (bulk [a] (str list "?filters%5Bemail%5D%5Bop%5D=contains&filters%5Bemail%5D%5Bvalue%5D=filt"))]
+        (is (str/includes? body "filt b"))
         (is (not (str/includes? body "Someone Else")))))
+    (testing "the sort stays"
+      (let [[a] (users "sort" ["a" "b" "c"])
+            ;; Ascending, against the default newest first
+            body (bulk [a] (str list "?search=sort&sort=name&dir=asc"))]
+        (is (< (str/index-of body "sort b") (str/index-of body "sort c")))))
+    (testing "a page still there stays"
+      (let [[a _ c] (users "page" ["a" "b" "c"])
+            body    (bulk [a] (str list "?search=page&sort=name&page-size=1&page=2"))]
+        (is (str/includes? body "page c"))
+        (is (not (str/includes? body "page b")) "page two, not page one")
+        (is (some? c))))
     (testing "a page the delete emptied goes back to the last one"
-      (let [body (bulk [b] "http://localhost/web/admin/test-users?search=Keeper&page-size=1&page=2")]
-        (is (str/includes? body "Keeper c"))
-        (is (not (str/includes? body "Someone Else")))))
-    (testing "another page's URL is not read"
-      (is (str/includes? (bulk [] "http://localhost/web/admin/other?search=Keeper") "Someone Else")))))
+      (let [[a b] (users "last" ["a" "b"])
+            body  (bulk [b] (str list "?search=last&sort=name&page-size=1&page=2"))]
+        (is (str/includes? body "last a"))
+        (is (some? a))))
+    (testing "another page's URL, or none that parses, is not read"
+      (let [[a b c] (users "guard" ["a" "b" "c"])]
+        (is (str/includes? (bulk [a] (str list "/" b "?search=guard")) "Someone Else") "a record page")
+        (is (str/includes? (bulk [c] "http://localhost/web/admin/other?search=guard") "Someone Else"))
+        (is (str/includes? (bulk [] "::not a url") "Someone Else"))))))
 
 ;; =============================================================================
 ;; Toasts name one record in the singular (BOU-589)
