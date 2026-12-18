@@ -292,7 +292,8 @@
    - :keep-blank-filters?  keep filters with no value, which a filter form
                      sends for its untouched inputs; dropped by default
 
-   :dir is :asc or :desc (`sort-dir` is accepted too)."
+   :dir is :asc or :desc (`sort-dir` is accepted too), :asc when only :sort
+   is given."
   ([params] (parse-table-params params {}))
   ([params {:keys [sortable max-page-size keep-blank-filters?]}]
    (let [params    (update-keys params param-name)
@@ -305,8 +306,8 @@
          filters   (cond->> (parse-filter-params params)
                      (not keep-blank-filters?) (into {} (remove (comp blank-spec? val))))]
      (cond-> {}
-       (and sort (or (nil? sortable) (contains? sortable sort))) (assoc :sort sort)
        dir             (assoc :dir dir)
+       (and sort (or (nil? sortable) (contains? sortable sort))) (assoc :sort sort :dir (or dir :asc))
        page            (assoc :page page)
        page-size       (assoc :page-size page-size)
        search          (assoc :search search)
@@ -402,14 +403,21 @@
    (`toolbar-search` opts), the `filters` and the `actions`, each when given.
    An empty `actions` still takes the free space, keeping the search beside
    the count. The count's container is live and not the badge, which a swap
-   replaces: a new live region is not read."
-  [{:keys [badge search filters actions]}]
-  [:div.table-toolbar-container
-   [:div.toolbar-row-actions
-    (when badge [:div.record-meta {:aria-live "polite"} badge])
-    (when search (toolbar-search search))
-    filters
-    (when actions (into [:div.toolbar-actions] actions))]])
+   replaces: a new live region is not read. `id` is the toolbar's own,
+   `<list id>-toolbar` for `state-include`."
+  [{:keys [id badge search filters actions]}]
+  (conj (if id [:div.table-toolbar-container {:id id}] [:div.table-toolbar-container])
+        [:div.toolbar-row-actions
+         (when badge [:div.record-meta {:aria-live "polite"} badge])
+         (when search (toolbar-search search))
+         filters
+         (when actions (into [:div.toolbar-actions] actions))]))
+
+(defn state-include
+  "An `hx-include` for a control outside the list `id`: the inputs of its
+   toolbar, given :id `<id>-toolbar`, and the sort the list holds."
+  [id]
+  (str "#" id "-toolbar [name], #" id " .table-state input"))
 
 (defn count-badge
   "A list toolbar's count, \"12 records\" or in a plural catalogue entry
@@ -562,14 +570,16 @@
 (defn list-row
   "A `data-table` row opening `href` on a click: its `cells` under `columns`,
    then its `actions`, buttons or links a click on does not open the row,
-   and a chevron link named `open-label`. `attrs` add to the row's."
+   and a chevron link named `open-label`. Without `href` the row opens
+   nowhere and has no chevron. `attrs` add to the row's."
   [{:keys [href attrs columns cells actions open-label]}]
-  [:tr (merge-with #(str %1 " " %2) {:class "clickable-row" :data-href href} attrs)
+  [:tr (merge-with #(str %1 " " %2) (when href {:class "clickable-row" :data-href href}) attrs)
    (column-cells columns cells)
    [:td.actions-cell
     (when (seq actions) (into [:span.row-actions] actions))
-    [:a.row-nav-hint {:href href :aria-label open-label}
-     (icons/icon :chevron-right {:size 14})]]])
+    (when href
+      [:a.row-nav-hint {:href href :aria-label open-label}
+       (icons/icon :chevron-right {:size 14})])]])
 
 (defn tab-bar
   "Tabs over a list, each with its count: a link that loads its list into
