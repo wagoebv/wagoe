@@ -561,13 +561,32 @@
 
 (defn list-row
   "A `data-table` row opening `href` on a click: its `cells` under `columns`,
-   then a chevron link named `open-label`. `attrs` add to the row's."
-  [{:keys [href attrs columns cells open-label]}]
+   then its `actions`, buttons or links a click on does not open the row,
+   and a chevron link named `open-label`. `attrs` add to the row's."
+  [{:keys [href attrs columns cells actions open-label]}]
   [:tr (merge-with #(str %1 " " %2) {:class "clickable-row" :data-href href} attrs)
    (column-cells columns cells)
    [:td.actions-cell
+    (when (seq actions) (into [:span.row-actions] actions))
     [:a.row-nav-hint {:href href :aria-label open-label}
      (icons/icon :chevron-right {:size 14})]]])
+
+(defn tab-bar
+  "Tabs over a list, each with its count: a link that loads its list into
+   `hx-target` and pushes its URL, the `:active?` one marked. `tabs` are
+   `{:href :label :count :active? :class}`; `label` names the bar."
+  [{:keys [label tabs hx-target]}]
+  [:nav {:class "facet-tabs" :aria-label label}
+   (for [{:keys [href active? count class] tab-label :label} tabs]
+     [:a {:href         href
+          :class        (str "facet-tab" (when class (str " " class)) (when active? " active"))
+          :aria-current (when active? "page")
+          :hx-get       href
+          :hx-target    hx-target
+          :hx-swap      "outerHTML"
+          :hx-push-url  "true"}
+      tab-label
+      (when count [:span {:class "facet-count"} (str count)])])])
 
 (defn grouped-rows
   "`items` as `(row item)` under a heading row per group `group-of` names,
@@ -583,13 +602,18 @@
   "A `data-table` list in the container `id` its controls re-render, with a
    sort select for narrow screens, or what to say when it is empty: `empty`,
    or with a search or filters, `empty-filtered` and a link to `url` clearing
-   them. Holds the sort for controls outside it to send along, and shows
-   `pagination` under the table."
-  [{:keys [id url columns rows table-query filters empty empty-filtered clear-label pagination]}]
+   them. Holds the sort, and `keep-params` (string keys), for controls
+   outside it to send along; a param the sort must keep too goes in
+   `filters`. Shows `before` above the table, a `tab-bar` say, and
+   `pagination` under it. `attrs` add to the container's, a refresh
+   `:hx-trigger` say."
+  [{:keys [id url columns rows table-query filters empty empty-filtered clear-label pagination
+           keep-params before attrs]}]
   (let [target (str "#" id)]
-    [:div {:id id}
+    [:div (assoc attrs :id id)
      [:div {:class "table-state" :hidden true}
-      (hidden-inputs (select-keys (table-query->params table-query) ["sort" "dir"]))]
+      (hidden-inputs (merge (select-keys (table-query->params table-query) ["sort" "dir"]) keep-params))]
+     before
      (cond
        (and (empty? rows) (or (seq filters) (:search table-query)))
        [:div.empty-state {:class "empty-state-filtered"}

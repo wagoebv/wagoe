@@ -396,3 +396,47 @@
                                    :pagination [:nav.pager]})]
     (is (= [:nav.pager] (last (last (body [[:tr]])))) "under the table")
     (is (not (str/includes? (str (body [])) "nav.pager")) "an empty list has no pager")))
+
+(deftest ^:unit a-list-body-keeps-params-shows-a-bar-and-takes-attrs
+  ;; BOU-1193: what License spliced in by position
+  (let [bar  [:nav.facet-tabs]
+        body (table-ui/list-body {:id "l" :url "/l" :columns [] :rows [[:tr]]
+                                  :table-query {:sort :name :dir :asc}
+                                  :keep-params {"status" "open" "tag" ["a" "b"]}
+                                  :before bar
+                                  :attrs {:hx-trigger "licenseChanged from:body" :id "ignored"}})
+        state (first (tagged :div (filter #(and (vector? %) (= "table-state" (:class (second %)))) (tree-seq coll? seq body))))]
+    (is (= {:hx-trigger "licenseChanged from:body" :id "l"} (second body)) "attrs added, the id kept")
+    (is (= #{["sort" "name"] ["dir" "asc"] ["status" "open"] ["tag" "a"] ["tag" "b"]}
+           (set (map (juxt :name :value) (map second (tagged :input state)))))
+        "the sort and the kept params, a list repeated")
+    (is (= bar (nth body 3)) "above the table")
+    (is (= [:div {:id "l"}] (subvec (table-ui/list-body {:id "l" :url "/l" :columns [] :rows [] :table-query {}}) 0 2))
+        "none of them: as before")))
+
+(deftest ^:unit a-tab-bar-links-each-tab-into-the-list-with-its-count
+  (let [bar  (table-ui/tab-bar {:label "Status" :hx-target "#l"
+                                :tabs [{:href "/l" :label "All" :count 3}
+                                       {:href "/l?s=open" :label "Open" :count 2 :active? true :class "tone-ok"}
+                                       {:href "/l?s=x" :label "X"}
+                                       {:href "/l?s=z" :label "Z" :count 0}]})
+        [all open x z] (tagged :a bar)]
+    (is (= "Status" (:aria-label (second bar))))
+    (is (= {:href "/l?s=open" :class "facet-tab tone-ok active" :aria-current "page"
+            :hx-get "/l?s=open" :hx-target "#l" :hx-swap "outerHTML" :hx-push-url "true"}
+           (second open)))
+    (is (nil? (:aria-current (second all))))
+    (is (= [:span {:class "facet-count"} "3"] (last all)))
+    (is (nil? (last x)) "no count, none shown")
+    (is (= [:span {:class "facet-count"} "0"] (last z)) "zero is a count")))
+
+(deftest ^:unit a-list-row-has-actions-a-click-does-not-open-it-on
+  (let [row  (table-ui/list-row {:href "/r/1" :columns [] :cells [] :open-label "Open"
+                                 :actions [[:button "Revoke"]]})
+        cell (last row)]
+    (is (= [:span.row-actions [:button "Revoke"]] (second cell)) "before the chevron, in the cell the row click skips")
+    (is (= :a.row-nav-hint (first (last cell))))
+    (is (= [:td.actions-cell nil :a.row-nav-hint]
+           (let [c (last (table-ui/list-row {:href "/r/1" :columns [] :cells [] :open-label "Open" :actions []}))]
+             [(first c) (second c) (first (nth c 2))]))
+        "no actions, no span")))

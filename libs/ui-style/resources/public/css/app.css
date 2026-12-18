@@ -426,20 +426,27 @@ table.data-table input[type="checkbox"] {
   accent-color: var(--color-primary-600);
 }
 
-/* Row actions - compact icon buttons */
-td.row-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
+/* Row actions (list-row :actions): beside the chevron, the column widens for
+   them; through its header too, which sets it under a fixed table layout */
+table.data-table:has(.row-actions) :is(th.actions-header, td.actions-cell) {
+  width: auto;
+  max-width: none;
+  white-space: nowrap;
 }
 
-td.row-actions .icon-button {
+td.actions-cell .row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-right: var(--space-2);
+}
+
+td.actions-cell .row-actions .icon-button {
   opacity: 0.6;
   transition: opacity var(--transition-fast);
 }
 
-tr:hover td.row-actions .icon-button {
+tr:hover td.actions-cell .row-actions .icon-button {
   opacity: 1;
 }
 
