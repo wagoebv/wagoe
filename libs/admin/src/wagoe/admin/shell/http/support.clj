@@ -1147,6 +1147,18 @@
 ;; Entity Detail Options (shared by detail + crud handlers)
 ;; =============================================================================
 
+(defn list-query-params
+  "The query params of the page htmx names, when that is `entity-name`'s
+   list: the search, filters, sort and page a control on it was used in.
+   Empty otherwise."
+  [request entity-name]
+  (let [uri (try (some-> (get-in request [:headers "hx-current-url"]) java.net.URI.)
+                 (catch Exception _ nil))
+        qs  (some-> uri .getRawQuery)]
+    (if (and qs (= (.getPath uri) (ui-base/list-path entity-name)))
+      (let [d (codec/form-decode qs)] (if (map? d) d {}))
+      {})))
+
 (defn- list-nav
   "Previous and next record in the list the page was opened from — its
    filters, search, sort and page — across a page edge, or nil when the page

@@ -895,6 +895,26 @@
           (is (or (= 200 (:status response))
                   (= 207 (:status response)))))))))
 
+(deftest ^:contract a-bulk-delete-keeps-the-list-it-was-made-in
+  (let [[a b _] (mapv #(str (:id (create-test-user! (str "keep" % "@example.com") (str "Keeper " %) true)))
+                      ["a" "b" "c"])
+        _       (create-test-user! "other@example.com" "Someone Else" true)
+        bulk    (fn [ids current-url]
+                  (:body (*handler* (make-request :post "/web/admin/test-users/bulk-delete" admin-user
+                                                  {:path    {:entity "test-users"}
+                                                   :form    {"ids[]" ids}
+                                                   :headers {"hx-current-url" current-url}}))))]
+    (testing "the search stays"
+      (let [body (bulk [a] "http://localhost/web/admin/test-users?search=Keeper")]
+        (is (str/includes? body "Keeper b"))
+        (is (not (str/includes? body "Someone Else")))))
+    (testing "a page the delete emptied goes back to the last one"
+      (let [body (bulk [b] "http://localhost/web/admin/test-users?search=Keeper&page-size=1&page=2")]
+        (is (str/includes? body "Keeper c"))
+        (is (not (str/includes? body "Someone Else")))))
+    (testing "another page's URL is not read"
+      (is (str/includes? (bulk [] "http://localhost/web/admin/other?search=Keeper") "Someone Else")))))
+
 ;; =============================================================================
 ;; Toasts name one record in the singular (BOU-589)
 ;; =============================================================================
