@@ -25,30 +25,32 @@
 
 (def ^:private ^:dynamic *repo* nil)
 
-(defn- with-admin [f]
-  (doseq [[engine open] [[:sqlite #(let [db (java.io.File/createTempFile "admin-params-" ".db")]
-                                     (.deleteOnExit db)
-                                     (factory/db-context (factory/sqlite-config (str db))))]
-                         [:h2 #(factory/db-context
-                                (factory/h2-config (str "mem:admin_params_" (System/nanoTime) ";DB_CLOSE_DELAY=-1")))]]]
-    (testing (name engine)
-      (let [ctx (open)]
-        (try
-          (user-persistence/initialize-user-schema! ctx)
-          (let [config {:enabled? true
-                        :entity-discovery {:mode :allowlist :allowlist #{:users}}
-                        :entities @users-entity}
-                repo   (user-persistence/create-user-repository ctx)
-                admin  (service/create-admin-service
-                        ctx (schema-repo/create-schema-repository ctx config)
-                        (logging-no-op/create-logging-component {})
-                        (error-reporting-no-op/create-error-reporting-component {})
-                        config)]
-            (doseq [[e role] [["ada@example.com" :user] ["bram@example.com" :admin]]]
-              (user-ports/create-user repo {:email e :name e :role role :active true
-                                            :password-hash "$2a$12$secret"}))
-            (binding [*repo* repo] (f admin)))
-          (finally (factory/close-db-context! ctx)))))))
+(defn- with-admin
+  ([f] (with-admin @users-entity f))
+  ([entities f]
+   (doseq [[engine open] [[:sqlite #(let [db (java.io.File/createTempFile "admin-params-" ".db")]
+                                      (.deleteOnExit db)
+                                      (factory/db-context (factory/sqlite-config (str db))))]
+                          [:h2 #(factory/db-context
+                                 (factory/h2-config (str "mem:admin_params_" (System/nanoTime) ";DB_CLOSE_DELAY=-1")))]]]
+     (testing (name engine)
+       (let [ctx (open)]
+         (try
+           (user-persistence/initialize-user-schema! ctx)
+           (let [config {:enabled? true
+                         :entity-discovery {:mode :allowlist :allowlist #{:users}}
+                         :entities entities}
+                 repo   (user-persistence/create-user-repository ctx)
+                 admin  (service/create-admin-service
+                         ctx (schema-repo/create-schema-repository ctx config)
+                         (logging-no-op/create-logging-component {})
+                         (error-reporting-no-op/create-error-reporting-component {})
+                         config)]
+             (doseq [[e role] [["ada@example.com" :user] ["bram@example.com" :admin]]]
+               (user-ports/create-user repo {:email e :name e :role role :active true
+                                             :password-hash "$2a$12$secret"}))
+             (binding [*repo* repo] (f admin)))
+           (finally (factory/close-db-context! ctx))))))))
 
 (defn- emails [admin query-params]
   (->> (ports/list-entities admin :users (support/parse-query-params query-params))
@@ -75,6 +77,13 @@
     (fn [admin]
       (is (= both (emails admin {"utm_source" "newsletter"})))
       (is (= both (emails admin {"sort" "nope"}))))))
+
+(deftest ^:integration a-refused-sort-keeps-the-default-direction
+  (with-admin (assoc-in @users-entity [:users :default-sort-dir] :desc)
+    (fn [admin]
+      (doseq [params [{"sort" "nope"} {"sort" "password-hash" "dir" "asc"}]]
+        (is (= :desc (:sort-dir (ports/list-entities admin :users (support/parse-query-params params))))
+            (pr-str params))))))
 
 (deftest ^:integration a-shown-field-both-tables-have-sorts-and-filters
   ;; auth_users and users both carry updated_at; SQLite refused it bare
