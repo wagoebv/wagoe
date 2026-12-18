@@ -452,5 +452,11 @@
         "the actions, no chevron")))
 
 (deftest ^:unit a-toolbar-with-an-id-is-what-state-include-sends
-  (is (= {:id "keys-toolbar"} (second (table-ui/list-toolbar {:id "keys-toolbar"}))))
-  (is (= "#keys-toolbar [name], #keys .table-state input" (table-ui/state-include "keys"))))
+  (let [opts    {:badge [:span "3"] :filters [:select] :actions [[:a "New"]]}
+        with-id (table-ui/list-toolbar (assoc opts :id "keys-toolbar"))]
+    (is (= {:id "keys-toolbar"} (second with-id)))
+    (is (= (drop 1 (table-ui/list-toolbar opts)) (drop 2 with-id)) "the same row, id or not"))
+  (is (= "#keys-toolbar [name], #keys .table-state input" (table-ui/state-include "keys")))
+  (is (= [:div {:class "table-state" :hidden true}]
+         (take 2 (nth (table-ui/list-body {:id "keys" :url "/k" :columns [] :rows [] :table-query {}}) 2)))
+      "the list holds the .table-state the include names"))

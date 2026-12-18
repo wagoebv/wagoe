@@ -352,7 +352,7 @@
   [query-params]
   (let [tq (table-ui/parse-table-params query-params {:sortable workflow-ui/sortable-fields})]
     (if (:sort tq)
-      (merge {:dir :asc} (select-keys tq [:sort :dir]))
+      (select-keys tq [:sort :dir])
       workflow-ui/default-query)))
 
 (defn- parse-list-opts

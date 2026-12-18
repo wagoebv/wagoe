@@ -406,7 +406,7 @@
    replaces: a new live region is not read. `id` is the toolbar's own,
    `<list id>-toolbar` for `state-include`."
   [{:keys [id badge search filters actions]}]
-  (conj (if id [:div.table-toolbar-container {:id id}] [:div.table-toolbar-container])
+  (conj (cond-> [:div.table-toolbar-container] id (conj {:id id}))
         [:div.toolbar-row-actions
          (when badge [:div.record-meta {:aria-live "polite"} badge])
          (when search (toolbar-search search))

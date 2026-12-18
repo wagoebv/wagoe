@@ -1525,9 +1525,11 @@
              ;; A sort the entity does not offer falls back to the default
              sort-field (let [f (:sort options)]
                           (when (and f (filters/queryable-field? entity-config :sortable f)) f))
-             ;; The default direction goes with the default field only
-             sort-dir (or (:sort-dir options)
-                          (when-not sort-field (:default-sort-dir entity-config)))
+             ;; The default direction goes with the default field: a refused
+             ;; sort falls back to both, whatever direction it came with
+             sort-dir (cond sort-field      (:sort-dir options)
+                            (:sort options) (:default-sort-dir entity-config)
+                            :else           (or (:sort-dir options) (:default-sort-dir entity-config)))
              default-sort (:default-sort entity-config :id)
 
              ;; A file's content is not read for a list, its size only where it is a column

@@ -99,7 +99,9 @@
   (testing "table state, with dir as :sort-dir"
     (is (= {:sort :email :sort-dir :desc :page 2 :page-size 25 :search "ann"}
            (support/parse-query-params {"sort" "email" "dir" "desc" "page" "2"
-                                        "page-size" "25" "search" "ann"}))))
+                                        "page-size" "25" "search" "ann"})))
+    (is (= {:sort :email :sort-dir :asc} (support/parse-query-params {"sort" "email"}))
+        "a sort without a dir is ascending"))
   (testing "both filter formats, blank ones kept for the drawer"
     (is (= {:filters {:role {:op :eq :value "admin"}
                       :name {:op :contains :value ""}}}
