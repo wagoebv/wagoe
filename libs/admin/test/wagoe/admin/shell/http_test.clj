@@ -909,14 +909,13 @@
         list  "http://localhost/web/admin/test-users"]
     (create-test-user! "other@example.com" "Someone Else" true)
     (testing "the search stays, with the toast and the count"
-      (let [[a b] (users "srch" ["a" "b"])
+      (let [[a]   (users "srch" ["a" "b"])
             body  (bulk [a] (str list "?search=srch"))]
         (is (str/includes? body "srch b"))
         (is (not (str/includes? body "srch a")) "the deleted row is gone")
         (is (not (str/includes? body "Someone Else")))
         (is (re-find #"hx-swap-oob=\"beforeend:#toasts\"" body))
-        (is (re-find #"id=\"record-count-badge\"" body))
-        (is (some? b))))
+        (is (re-find #"id=\"record-count-badge\"" body))))
     (testing "a filter stays"
       (let [[a] (users "filt" ["a" "b"])
             body (bulk [a] (str list "?filters%5Bemail%5D%5Bop%5D=contains&filters%5Bemail%5D%5Bvalue%5D=filt"))]
@@ -928,16 +927,14 @@
             body (bulk [a] (str list "?search=sort&sort=name&dir=asc"))]
         (is (< (str/index-of body "sort b") (str/index-of body "sort c")))))
     (testing "a page still there stays"
-      (let [[a _ c] (users "page" ["a" "b" "c"])
+      (let [[a]     (users "page" ["a" "b" "c"])
             body    (bulk [a] (str list "?search=page&sort=name&page-size=1&page=2"))]
         (is (str/includes? body "page c"))
-        (is (not (str/includes? body "page b")) "page two, not page one")
-        (is (some? c))))
+        (is (not (str/includes? body "page b")) "page two, not page one")))
     (testing "a page the delete emptied goes back to the last one"
-      (let [[a b] (users "last" ["a" "b"])
+      (let [[_ b] (users "last" ["a" "b"])
             body  (bulk [b] (str list "?search=last&sort=name&page-size=1&page=2"))]
-        (is (str/includes? body "last a"))
-        (is (some? a))))
+        (is (str/includes? body "last a"))))
     (testing "another page's URL, or none that parses, is not read"
       (let [[a b c] (users "guard" ["a" "b" "c"])]
         (is (str/includes? (bulk [a] (str list "/" b "?search=guard")) "Someone Else") "a record page")
