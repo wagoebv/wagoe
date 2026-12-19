@@ -19,6 +19,8 @@
             [wagoe.platform.core.http.nav :as nav]
             [wagoe.shared.ui.core.home :as home]
             [wagoe.shared.ui.core.shell :as shell]
+            [clojure.edn :as edn]
+            [clojure.java.io :as io]
             [clojure.test :refer [deftest is testing]]
             [clojure.string :as str])
   (:import [java.time Instant]
@@ -2148,3 +2150,19 @@
            (:hx-trigger on)))
     (is (every? #(str/includes? (:hx-get on) %) ["page=2" "search=ann" "sort=name" "role" "admin"]))
     (is (not (str/includes? (:hx-trigger (attrs sample-entity-config)) "document")))))
+
+(deftest ^:unit the-list-shows-every-key-and-a-new-button-from-shared-ui
+  (let [page #(str (ui/entity-list-page :users [sample-record] sample-entity-config {:page 1 :page-size 20} 1 % {}))
+        kbd  [:common/kbd-search :common/kbd-move :common/kbd-page :common/kbd-select :common/kbd-filter :common/kbd-view
+              :common/kbd-open :common/kbd-edit :common/kbd-inline :common/kbd-saved-filter :common/kbd-close]]
+    (is (= (map str kbd) (re-seq #":common/kbd-[a-z-]+" (page sample-permissions)))
+        "the keys keyboard.js handles on an admin list, in order")
+    (is (str/includes? (page sample-permissions) "[:a.button.primary {:class \"gap-2\", :href \"/web/admin/users/new\"}"))
+    (is (str/includes? (page sample-permissions) "[:t :admin/button-new {:entity "))
+    (is (not (str/includes? (page (assoc sample-permissions :can-create false)) "/web/admin/users/new"))
+        "no create right, no button")
+    (testing "each label is translated"
+      (doseq [locale ["en" "nl"]
+              :let [catalogue (edn/read-string (slurp (io/resource (str "wagoe/i18n/translations/" locale ".edn"))))]
+              k kbd]
+        (is (not (str/blank? (get catalogue k))) (str locale " " k))))))
