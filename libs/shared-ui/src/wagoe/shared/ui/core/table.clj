@@ -581,6 +581,35 @@
       [:a.row-nav-hint {:href href :aria-label open-label}
        (icons/icon :chevron-right {:size 14})])]])
 
+(def ^:private kbd-hints
+  "Each key keyboard.js knows: its caps and its label."
+  {:search       [["/"] :common/kbd-search]
+   :move         [["j" "k"] :common/kbd-move]
+   :page         [["PgUp" "PgDn"] :common/kbd-page] ; i18n-ignore: key caps
+   :select       [["x"] :common/kbd-select]
+   :filter       [["f"] :common/kbd-filter]
+   :view         [["v"] :common/kbd-view]
+   :open         [["↵"] :common/kbd-open]
+   :edit         [["e"] :common/kbd-edit]
+   :inline       [["i"] :common/kbd-inline]
+   :saved-filter [["1–9"] :common/kbd-saved-filter]
+   :close        [["q"] :common/kbd-close]})
+
+(defn keyboard-hints
+  "The list's keys, shown once below it: `keys` from :search :move :page
+   :select :filter :view :open :edit :inline :saved-filter :close, in that
+   order; by default those of a list without selection, filters or editing."
+  ([] (keyboard-hints [:search :move :page :open]))
+  ([keys]
+   [:p {:class "kbd-hints" :aria-hidden "true"}
+    (for [k keys :let [[caps label] (kbd-hints k)] :when label]
+      [:span (for [c caps] [:kbd c]) " " [:t label]])]))
+
+(defn new-button
+  "A toolbar's create link: primary, with a plus."
+  [href label]
+  [:a.button.primary {:class "gap-2" :href href} (icons/icon :plus {:size 18}) label])
+
 (defn tab-bar
   "Tabs over a list, each with its count: a link that loads its list into
    `hx-target` and pushes its URL, the `:active?` one marked. `tabs` are

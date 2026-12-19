@@ -4366,11 +4366,11 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
 
   /* The value says what it is: no label */
   .admin-content .entity-list-page .data-table tbody td:is(.c-title, .c-enum, .c-email, .c-url)::before,
-  .admin-content .entity-list-page .data-table tbody tr:not(:has(> td.c-title)) > td:nth-child(2)::before { content: none; }
+  .admin-content .entity-list-page .data-table tbody tr:not(:has(> td.c-title)) > td:nth-child(1 of :not(.checkbox-cell))::before { content: none; }
 
   /* The title heads the card; with no title field, the first field does */
   .admin-content .entity-list-page .data-table tbody td.c-title,
-  .admin-content .entity-list-page .data-table tbody tr:not(:has(> td.c-title)) > td:nth-child(2) {
+  .admin-content .entity-list-page .data-table tbody tr:not(:has(> td.c-title)) > td:nth-child(1 of :not(.checkbox-cell)) {
     order: -1;
     flex: 0 0 100%;
     font-size: 15px;
@@ -4415,6 +4415,19 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
     margin: 0;
   }
   .admin-content .entity-list-page .data-table tbody tr td.actions-cell .row-nav-hint { opacity: 1; color: var(--text-muted); }
+  /* Row buttons: a full-width row under the fields, the chevron at its end */
+  .admin-content .entity-list-page .data-table tbody tr:nth-child(n):has(> td.actions-cell .row-actions) { padding-right: 14px; }
+  .admin-content .entity-list-page .data-table tbody td.actions-cell:has(.row-actions) {
+    position: static;
+    transform: none;
+    flex: 0 0 100%;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    margin-top: 6px;
+    overflow: visible;
+  }
+  .admin-content .entity-list-page .data-table tbody td.actions-cell .row-actions .icon-button { opacity: 1; }
 
   /* No checkbox to make room for */
   .admin-content .entity-list-page .data-table tbody tr:not(:has(> td.checkbox-cell), .list-group-row):nth-child(n) { padding-left: 14px; }
