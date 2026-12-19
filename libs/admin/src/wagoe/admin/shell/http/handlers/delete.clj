@@ -2,10 +2,9 @@
   "Delete + bulk-delete entity handlers."
   (:require
    [wagoe.admin.ports :as ports]
-   [wagoe.admin.core.ui :as admin-ui]
-   [wagoe.admin.core.permissions :as permissions]
    [wagoe.admin.core.schema-introspection :as introspection]
    [wagoe.admin.shell.permissions :as shell-permissions]
+   [wagoe.admin.shell.http.handlers.list :as list-handlers]
    [wagoe.admin.shell.http.support :as support]
    [wagoe.shared.ui.core.toast :as toast]
    [ring.util.response :as ring-response]))
@@ -61,39 +60,39 @@
         (throw (ex-info "Entity not found" {:type :not-found :entity-name entity-name :id id}))))))
 
 (defn- bulk-delete-response
-  "The refreshed table after a bulk delete, with a toast counting it."
-  [request admin-service entity-name entity-config config user result]
+  "The list the delete was made in, its search, filters, sort and page kept,
+   back to its last page when the delete emptied this one, with a toast
+   counting it."
+  [request admin-service schema-provider entity-name entity-config config user result]
   (let [success-count (or (:success-count result) 0)
         failed-count (or (:failed-count result) 0)
-
-        ; Fetch updated list
-        list-result (ports/list-entities admin-service entity-name {})
-        records (support/with-workflow-states config entity-config (:records list-result))
-        total-count (:total-count list-result)
-        table-query {:page-size (:page-size list-result)
-                     :page (:page-number list-result)}
-        permissions (permissions/get-entity-permissions user entity-name entity-config)
+        list-request (assoc request :query-params (support/list-query-params request entity-name))
+        state (list-handlers/list-state admin-service schema-provider config list-request user entity-name)
+        {:keys [page page-size]} (:table-query state)
+        last-page (max 1 (quot (+ (or (:total-count state) 0) (dec page-size)) page-size))
+        state (if (> page last-page)
+                (list-handlers/list-state admin-service schema-provider config
+                                          (assoc-in list-request [:query-params "page"] (str last-page))
+                                          user entity-name)
+                state)
 
         ; One record is named in the singular (BOU-589)
         label (if (= 1 success-count)
                 (introspection/singular-label entity-config entity-name)
                 (introspection/plural-label entity-config entity-name))
         all? (zero? failed-count)]
-    (support/htmx-fragment-response request
-                                    (admin-ui/entity-table entity-name records entity-config table-query total-count permissions {}
-                                                           (support/display-options config request))
-                                    [(toast/oob-toast
-                                      {:type    (if all? :success :warning)
-                                       :message (if all?
-                                                  [:t :admin/flash-bulk-deleted {:count success-count :label label}]
-                                                  [:t :admin/flash-bulk-deleted-partial {:count success-count :failed failed-count}])})
-                                     (admin-ui/record-count-badge total-count)])))
+    (list-handlers/table-fragment-response request entity-name state
+                                           (toast/oob-toast
+                                            {:type    (if all? :success :warning)
+                                             :message (if all?
+                                                        [:t :admin/flash-bulk-deleted {:count success-count :label label}]
+                                                        [:t :admin/flash-bulk-deleted-partial {:count success-count :failed failed-count}])}))))
 
 (defn bulk-delete-handler
   "Handler for bulk deleting multiple entities.
 
    Expects form with 'ids[]' parameter containing entity IDs.
-   Returns HTMX fragment triggering table refresh."
+   Returns the list it was made in as an HTMX fragment."
   [admin-service schema-provider config]
   (fn [request]
     (let [user (support/require-admin-user! request schema-provider)
@@ -120,7 +119,7 @@
                                                (ports/bulk-delete-entities admin-service entity-name ids)))]
       (if refusal
         (refused request refusal)
-        (bulk-delete-response request admin-service entity-name entity-config config user result)))))
+        (bulk-delete-response request admin-service schema-provider entity-name entity-config config user result)))))
 
 (defn restore-entity-handler
   "Restores a soft-deleted record and opens it again (BOU-1187). Needs the

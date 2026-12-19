@@ -108,7 +108,7 @@
 ;; Entity List Handlers
 ;; =============================================================================
 
-(defn- list-state
+(defn list-state
   "Everything the list page and its table fragment render from."
   [admin-service schema-provider config request user entity-name]
   (when-not (ports/validate-entity-exists schema-provider entity-name)
@@ -141,11 +141,11 @@
      :permissions (permissions/get-entity-permissions user entity-name entity-config)
      :display (support/display-with-overview admin-service config request entity-name options records)}))
 
-(defn- table-fragment-response
+(defn table-fragment-response
   "The table, or with the filter summary when that is the target, plus the
-   toolbar count out of band."
+   toolbar count and `oobs` out of band."
   [request entity-name {:keys [entity-config options records total-count table-query
-                               permissions display]}]
+                               permissions display]} & oobs]
   (let [args [entity-name records entity-config table-query total-count permissions
               (:filters options) display]]
     (support/htmx-fragment-response
@@ -153,7 +153,7 @@
      (if (= "filter-table-container" (get-in request [:headers "hx-target"]))
        (apply admin-ui/filter-table-container args)
        (apply admin-ui/entity-table args))
-     [(admin-ui/record-count-badge total-count)])))
+     (conj (vec oobs) (admin-ui/record-count-badge total-count)))))
 
 (defn list-redirect
   "Where the admin's list of an entity sends `user` instead, with

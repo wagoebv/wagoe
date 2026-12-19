@@ -1144,6 +1144,27 @@
       records)))
 
 ;; =============================================================================
+;; The list a control was used in
+;; =============================================================================
+
+(defn current-list-uri
+  "The page htmx names (HX-Current-URL) as a URI, when it is `entity-name`'s
+   list: the list a control on it was used in. Nil otherwise."
+  ^java.net.URI [request entity-name]
+  (when-let [uri (try (some-> (get-in request [:headers "hx-current-url"]) java.net.URI.)
+                      (catch Exception _ nil))]
+    (when (= (.getPath ^java.net.URI uri) (ui-base/list-path entity-name))
+      uri)))
+
+(defn list-query-params
+  "The search, filters, sort and page of the list `current-list-uri` names,
+   as query params; empty without one."
+  [request entity-name]
+  (if-let [qs (some-> (current-list-uri request entity-name) .getRawQuery)]
+    (let [d (codec/form-decode qs)] (if (map? d) d {}))
+    {}))
+
+;; =============================================================================
 ;; Entity Detail Options (shared by detail + crud handlers)
 ;; =============================================================================
 
