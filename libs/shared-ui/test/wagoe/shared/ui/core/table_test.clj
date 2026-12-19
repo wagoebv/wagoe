@@ -1,5 +1,6 @@
 (ns wagoe.shared.ui.core.table-test
   (:require [wagoe.core.utils.text :as text]
+            [wagoe.shared.ui.core.icons :as icons]
             [wagoe.shared.ui.core.table :as table-ui]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]))
@@ -460,3 +461,26 @@
   (is (= [:div {:class "table-state" :hidden true}]
          (take 2 (nth (table-ui/list-body {:id "keys" :url "/k" :columns [] :rows [] :table-query {}}) 2)))
       "the list holds the .table-state the include names"))
+
+(deftest ^:unit keyboard-hints-name-the-keys-a-list-supports
+  (let [labels #(map (fn [span] (last (last span))) (nth % 2))]
+    (is (= [:common/kbd-search :common/kbd-move :common/kbd-page :common/kbd-open]
+           (labels (table-ui/keyboard-hints)))
+        "by default those of a list without selection, filters or editing")
+    (is (= [:common/kbd-select :common/kbd-close] (labels (table-ui/keyboard-hints [:select :nope :close])))
+        "in the order given, an unknown key left out")
+    (is (= [:span [[:kbd "j"] [:kbd "k"]] " " [:t :common/kbd-move]]
+           (first (nth (table-ui/keyboard-hints [:move]) 2))))
+    (is (= {:class "kbd-hints" :aria-hidden "true"} (second (table-ui/keyboard-hints))))
+    (is (empty? (labels (table-ui/keyboard-hints []))))
+    (is (= [["/"] ["j" "k"] ["PgUp" "PgDn"] ["x"] ["f"] ["v"] ["↵"] ["e"] ["i"] ["1–9"] ["q"]] ; i18n-ignore: key caps
+           (map (fn [span] (mapv second (second span)))
+                (nth (table-ui/keyboard-hints [:search :move :page :select :filter :view :open :edit :inline :saved-filter :close]) 2)))
+        "the caps keyboard.js listens for")))
+
+(deftest ^:unit a-new-button-is-a-primary-link-with-a-plus
+  (let [[tag attrs icon label] (table-ui/new-button "/keys/new" "New key")]
+    (is (= :a.button.primary tag))
+    (is (= {:class "gap-2" :href "/keys/new"} attrs))
+    (is (= (icons/icon :plus {:size 18}) icon))
+    (is (= "New key" label))))
