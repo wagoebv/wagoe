@@ -460,3 +460,20 @@
   (is (= [:div {:class "table-state" :hidden true}]
          (take 2 (nth (table-ui/list-body {:id "keys" :url "/k" :columns [] :rows [] :table-query {}}) 2)))
       "the list holds the .table-state the include names"))
+
+(deftest ^:unit keyboard-hints-name-the-keys-a-list-supports
+  (let [labels #(map (fn [span] (last (last span))) (nth % 2))]
+    (is (= [:common/kbd-search :common/kbd-move :common/kbd-page :common/kbd-open]
+           (labels (table-ui/keyboard-hints)))
+        "by default those of a list without selection, filters or editing")
+    (is (= [:common/kbd-select :common/kbd-close] (labels (table-ui/keyboard-hints [:select :nope :close])))
+        "in the order given, an unknown key left out")
+    (is (= [:span [[:kbd "j"] [:kbd "k"]] " " [:t :common/kbd-move]]
+           (first (nth (table-ui/keyboard-hints [:move]) 2))))
+    (is (= {:class "kbd-hints" :aria-hidden "true"} (second (table-ui/keyboard-hints))))))
+
+(deftest ^:unit a-new-button-is-a-primary-link-with-a-plus
+  (let [[tag attrs _icon label] (table-ui/new-button "/keys/new" "New key")]
+    (is (= :a.button.primary tag))
+    (is (= "/keys/new" (:href attrs)))
+    (is (= "New key" label))))
