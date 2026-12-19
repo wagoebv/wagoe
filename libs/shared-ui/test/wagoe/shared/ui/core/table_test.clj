@@ -1,5 +1,6 @@
 (ns wagoe.shared.ui.core.table-test
   (:require [wagoe.core.utils.text :as text]
+            [wagoe.shared.ui.core.icons :as icons]
             [wagoe.shared.ui.core.table :as table-ui]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]))
@@ -470,10 +471,16 @@
         "in the order given, an unknown key left out")
     (is (= [:span [[:kbd "j"] [:kbd "k"]] " " [:t :common/kbd-move]]
            (first (nth (table-ui/keyboard-hints [:move]) 2))))
-    (is (= {:class "kbd-hints" :aria-hidden "true"} (second (table-ui/keyboard-hints))))))
+    (is (= {:class "kbd-hints" :aria-hidden "true"} (second (table-ui/keyboard-hints))))
+    (is (empty? (labels (table-ui/keyboard-hints []))))
+    (is (= [["/"] ["j" "k"] ["PgUp" "PgDn"] ["x"] ["f"] ["v"] ["↵"] ["e"] ["i"] ["1–9"] ["q"]] ; i18n-ignore: key caps
+           (map (fn [span] (mapv second (second span)))
+                (nth (table-ui/keyboard-hints [:search :move :page :select :filter :view :open :edit :inline :saved-filter :close]) 2)))
+        "the caps keyboard.js listens for")))
 
 (deftest ^:unit a-new-button-is-a-primary-link-with-a-plus
-  (let [[tag attrs _icon label] (table-ui/new-button "/keys/new" "New key")]
+  (let [[tag attrs icon label] (table-ui/new-button "/keys/new" "New key")]
     (is (= :a.button.primary tag))
-    (is (= "/keys/new" (:href attrs)))
+    (is (= {:class "gap-2" :href "/keys/new"} attrs))
+    (is (= (icons/icon :plus {:size 18}) icon))
     (is (= "New key" label))))

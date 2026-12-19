@@ -4424,9 +4424,13 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
     display: flex;
     align-items: center;
     justify-content: flex-end;
+    gap: 8px;
     margin-top: 6px;
+    white-space: normal;
     overflow: visible;
   }
+  .admin-content .entity-list-page .data-table tbody td.actions-cell .row-actions { flex: 1 1 0; min-width: 0; flex-wrap: wrap; justify-content: flex-end; margin: 0; }
+  /* Dimmed until hover on a desktop (app.css); a phone has no hover */
   .admin-content .entity-list-page .data-table tbody td.actions-cell .row-actions .icon-button { opacity: 1; }
 
   /* No checkbox to make room for */

@@ -596,13 +596,14 @@
    :close        [["q"] :common/kbd-close]})
 
 (defn keyboard-hints
-  "The list's keys, shown once below it: `keys` from :search :move :page
-   :select :filter :view :open :edit :inline :saved-filter :close, in that
-   order; by default those of a list without selection, filters or editing."
+  "The list's keys, shown once below it: `ks` from :search :move :page
+   :select :filter :view :open :edit :inline :saved-filter :close, in the
+   order given, unknown ones left out; by default those of a list without
+   selection, filters or editing."
   ([] (keyboard-hints [:search :move :page :open]))
-  ([keys]
+  ([ks]
    [:p {:class "kbd-hints" :aria-hidden "true"}
-    (for [k keys :let [[caps label] (kbd-hints k)] :when label]
+    (for [k ks :let [[caps label] (kbd-hints k)] :when label]
       [:span (for [c caps] [:kbd c]) " " [:t label]])]))
 
 (defn new-button
