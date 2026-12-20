@@ -455,15 +455,6 @@
                    " " [:t :admin/saved-filter-share]])
                 [:button.button.ghost {:type "submit"} [:t :admin/saved-filter-save]])]))
 
-(defn- keyboard-hints
-  "The list's keys (keyboard.js), shown once below the table."
-  []
-  [:p {:class "kbd-hints" :aria-hidden "true"}
-   (for [[ks label] [[["/"] :admin/kbd-search] [["j" "k"] :admin/kbd-move] [["PgUp" "PgDn"] :admin/kbd-page] ; i18n-ignore: key caps
-                     [["x"] :admin/kbd-select] [["f"] :admin/kbd-filter] [["v"] :admin/kbd-view] [["↵"] :admin/kbd-open] [["e"] :admin/kbd-edit] [["i"] :admin/kbd-inline]
-                     [["1–9"] :admin/kbd-saved-filter] [["q"] :admin/kbd-close]]]
-     [:span (for [k ks] [:kbd k]) " " [:t label]])])
-
 (defn- bulk-bar
   "The bar that appears once rows are selected. Inside the Alpine
    bulk-selection scope of the list page."
@@ -543,13 +534,11 @@
                                     :hx-push-url "true"}
          (icons/icon :refresh {:size 18})]
         (when (:can-create permissions)
-          [:a.button.primary
-           {:class "gap-2"
-            :href (base/entity-create-url entity-name entity-config
-                                          (when (:create-redirect-url entity-config)
-                                            (base/current-list-url entity-name table-query filters)))}
-           (icons/icon :plus {:size 18})
-           [:t :admin/button-new {:entity (introspection/singular-label entity-config entity-name)}]])]})
+          (table-ui/new-button
+           (base/entity-create-url entity-name entity-config
+                                   (when (:create-redirect-url entity-config)
+                                     (base/current-list-url entity-name table-query filters)))
+           [:t :admin/button-new {:entity (introspection/singular-label entity-config entity-name)}]))]})
 
      ;; Its one action is delete (BOU-1194)
      (when (:can-bulk-delete permissions) (bulk-bar entity-name))
@@ -559,6 +548,6 @@
        ;; Filter builder + Table wrapper (THIS is the HTMX target for filter updates)
      (filter-table-container entity-name records entity-config table-query total-count
                              permissions filters display)
-     (keyboard-hints)
+     (table-ui/keyboard-hints [:search :move :page :select :filter :view :open :edit :inline :saved-filter :close])
      ;; A row click opens its record here (admin-ux.js), beside the list
      [:div {:id drawer/slot-id}]]))
