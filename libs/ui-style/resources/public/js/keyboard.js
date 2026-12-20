@@ -196,8 +196,9 @@
     const el = document.activeElement;
     const control = el && el.closest('a, button, summary');
     if (control) {
-      // Only with a row to open; else the click target keeps its Enter
-      if (control !== clickedControl || !document.querySelector('tr.row-cursor')) return false;
+      // Only with a row to open, and not in the drawer, whose arrows step on
+      if (control !== clickedControl || control.closest('#record-drawer') ||
+          !document.querySelector('tr.row-cursor')) return false;
       control.blur();
     }
     return rowAction('openCursorRow');
@@ -317,11 +318,11 @@
         document.activeElement.matches(SEARCH_SELECTOR) &&
         !document.activeElement.matches('[role="combobox"], [aria-controls]') &&
         !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-      const rows = document.querySelector('tr.clickable-row');
-      if (event.key === 'ArrowDown' && !rows) return;
+      const hasRows = Boolean(document.querySelector('tr.clickable-row'));
+      if (event.key === 'ArrowDown' && !hasRows) return;
       if (event.key === 'ArrowDown') event.preventDefault();
       document.activeElement.blur();
-      if (rows && (event.key === 'ArrowDown' || !document.querySelector('tr.row-cursor'))) {
+      if (hasRows && (event.key === 'ArrowDown' || !document.querySelector('tr.row-cursor'))) {
         rowAction('firstRow');
       }
       return;

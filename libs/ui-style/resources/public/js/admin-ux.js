@@ -672,11 +672,11 @@ document.addEventListener('alpine:init', function () {
   }
 
   // The pagination's own button, so the URL, the filters and the table swap
-  // are exactly what a click does. `landOn` is where the cursor goes.
-  function turnPage(which, landOn) {
+  // are exactly what a click does. `landing` is where the cursor goes.
+  function turnPage(which, landing) {
     var button = document.querySelector('.table-pagination [data-page="' + which + '"]');
     if (!button || button.disabled) return false;
-    pendingLanding = landOn || 'first';
+    pendingLanding = landing || 'first';
     button.click();
     return true;
   }

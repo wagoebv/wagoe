@@ -111,6 +111,7 @@
       (page/keyboard-press pg "Tab")
       (loc/focus toggle)
       (let [before (theme)]
+        (is (= 0 (cursor-index pg)) "a row Enter could open")
         (page/keyboard-press pg "Enter")
         (is (true? (wait-for! pg (str "document.documentElement.getAttribute('data-theme') !== '" before "'")))
             "Enter toggles the theme")
@@ -164,3 +165,11 @@
       (is (true? (open?)))
       (page/keyboard-press pg "Enter")
       (is (false? (open?)) "Enter closes it again, as a click would"))))
+
+(deftest ^:integration ^:e2e down-in-a-search-with-no-results-stays-in-the-field
+  (spel/with-testing-page [pg]
+    (open-users! pg)
+    (admin/search! pg "no-such-user-anywhere")
+    (page/keyboard-press pg "ArrowDown")
+    (is (true? (page/evaluate pg "document.activeElement.matches('input.search-input')")))))
+
