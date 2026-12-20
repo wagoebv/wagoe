@@ -390,6 +390,17 @@
     display: block;
   }
 
+  /* Bridges the gap between the group and its flyout, so the hover holds on
+     the way across. Wide enough for a classic scrollbar too (BOU-1204). */
+  :root[data-sidebar="closed"] .admin-shell .nav-module > .entity-list::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 100%;
+    width: var(--space-6);
+  }
+
   :root[data-sidebar="closed"] .admin-shell .nav-module .nav-text {
     opacity: 1;
     width: auto;
