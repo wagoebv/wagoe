@@ -83,17 +83,20 @@
     return true;
   }
 
+  // Inputs that take typed text. A checkbox, radio or colour picker someone
+  // clicked does not, so the shortcuts stay on there (BOU-1205).
+  const TEXT_INPUT_TYPES = /^(text|search|email|url|tel|password|number|date|datetime-local|month|week|time)$/;
+
   /**
-   * Check if focus is in an input element
+   * Check if focus is where typing goes: a text input, textarea or select
    */
   function isInputFocused() {
     const active = document.activeElement;
     if (!active) return false;
 
     const tagName = active.tagName.toLowerCase();
-    if (tagName === 'input' || tagName === 'textarea' || tagName === 'select') {
-      return true;
-    }
+    if (tagName === 'input') return TEXT_INPUT_TYPES.test(active.type || 'text');
+    if (tagName === 'textarea' || tagName === 'select') return true;
 
     // Also check contenteditable
     return active.isContentEditable;
@@ -178,13 +181,21 @@
     return true;
   }
 
+  // The link or button a click left focused, such as the theme toggle. Enter
+  // there opens the cursor row rather than clicking it again (BOU-1205).
+  let clickedControl = null;
+
   /**
-   * Handle Enter - open the cursor row, unless Enter means something already
-   * (a focused link or button)
+   * Handle Enter - open the cursor row, unless Enter means something already:
+   * a link or button reached with the keyboard
    */
   function handleEnter() {
     const el = document.activeElement;
-    if (el && el.closest('a, button, summary')) return false;
+    const control = el && el.closest('a, button, summary');
+    if (control) {
+      if (control !== clickedControl) return false;
+      control.blur();
+    }
     return rowAction('openCursorRow');
   }
 
@@ -295,11 +306,16 @@
       console.log('[Stitch] Input focused:', isInputFocused(), '| Modifiers: ctrl=', event.ctrlKey, 'meta=', event.metaKey, 'alt=', event.altKey);
     }
 
-    // Enter in the list search: the search already ran as you typed, so
-    // leave the field and let j / k / x work on the results
-    if (event.key === 'Enter' && document.activeElement &&
-        document.activeElement.matches(SEARCH_SELECTOR)) {
+    // Enter or ↓ in the list search: the search already ran as you typed, so
+    // leave the field for the results, the cursor on a row (BOU-1205)
+    if ((event.key === 'Enter' || event.key === 'ArrowDown') && document.activeElement &&
+        document.activeElement.matches(SEARCH_SELECTOR) &&
+        !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      event.preventDefault();
       document.activeElement.blur();
+      if (event.key === 'ArrowDown' || !document.querySelector('tr.row-cursor')) {
+        rowAction('moveRow', 1);
+      }
       return;
     }
 
@@ -411,6 +427,13 @@
    */
   function init() {
     document.addEventListener('keydown', handleKeydown);
+    document.addEventListener('pointerdown', function (event) {
+      clickedControl = event.target.closest ? event.target.closest('a, button, summary') : null;
+    }, true);
+    // Tab moves focus by keyboard: what it lands on keeps its own Enter
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Tab') clickedControl = null;
+    }, true);
 
     // Expose help function and enable debugging
     window.stitch = window.stitch || {};

@@ -238,10 +238,12 @@ document.addEventListener('alpine:init', function () {
       },
 
       // The cursor starts where the work is: the first field with an error,
-      // else the first field that can be edited. Not when the page was opened
-      // at an anchor, or something else already has focus.
+      // else, on a new record, the first field that can be edited. An edit
+      // page leaves focus alone, so u, [ and ] work at once (BOU-1205). Not
+      // when the page was opened at an anchor, or something else has focus.
       focusFirst: function () {
         if (window.location.hash) return;
+        var editing = this.$root.hasAttribute('hx-put');
         var active = document.activeElement;
         if (active && active !== document.body && this.$root.contains(active) === false &&
             active.matches('input, select, textarea, [contenteditable]')) return;
@@ -249,7 +251,7 @@ document.addEventListener('alpine:init', function () {
           ':not([readonly]):not([disabled]), select:not([disabled]), textarea:not([readonly]):not([disabled])';
         var visible = function (el) { return el.offsetParent !== null; };
         var field = Array.from(this.$root.querySelectorAll('[aria-invalid="true"]')).filter(visible)[0] ||
-          Array.from(this.$root.querySelectorAll(editable)).filter(visible)[0];
+          (editing ? null : Array.from(this.$root.querySelectorAll(editable)).filter(visible)[0]);
         if (!field) return;
         field.focus({ preventScroll: false });
         // Text: the caret at the end, not the whole value selected
