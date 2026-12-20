@@ -83,17 +83,23 @@
     return true;
   }
 
+  // Inputs that take typed text. A checkbox, radio or colour picker someone
+  // clicked does not, so the shortcuts stay on there (BOU-1205).
+  const TEXT_INPUT_TYPES = /^(text|search|email|url|tel|password|number|date|datetime-local|month|week|time)$/;
+
   /**
-   * Check if focus is in an input element
+   * Check if focus is where typing goes: a text input, textarea or select
    */
   function isInputFocused() {
     const active = document.activeElement;
     if (!active) return false;
 
+    // An inline cell editor owns its keys, a checkbox one too
+    if (active.closest('form.inline-edit-form')) return true;
+
     const tagName = active.tagName.toLowerCase();
-    if (tagName === 'input' || tagName === 'textarea' || tagName === 'select') {
-      return true;
-    }
+    if (tagName === 'input') return TEXT_INPUT_TYPES.test(active.type || 'text');
+    if (tagName === 'textarea' || tagName === 'select') return true;
 
     // Also check contenteditable
     return active.isContentEditable;
@@ -178,13 +184,23 @@
     return true;
   }
 
+  // The link or button a click left focused, such as the theme toggle. Enter
+  // there opens the cursor row rather than clicking it again (BOU-1205).
+  let clickedControl = null;
+
   /**
-   * Handle Enter - open the cursor row, unless Enter means something already
-   * (a focused link or button)
+   * Handle Enter - open the cursor row, unless Enter means something already:
+   * a link or button reached with the keyboard
    */
   function handleEnter() {
     const el = document.activeElement;
-    if (el && el.closest('a, button, summary')) return false;
+    const control = el && el.closest('a, button, summary');
+    if (control) {
+      // Only with a row to open, and not in the drawer, whose arrows step on
+      if (control !== clickedControl || control.closest('#record-drawer') ||
+          !document.querySelector('tr.row-cursor')) return false;
+      control.blur();
+    }
     return rowAction('openCursorRow');
   }
 
@@ -295,11 +311,20 @@
       console.log('[Stitch] Input focused:', isInputFocused(), '| Modifiers: ctrl=', event.ctrlKey, 'meta=', event.metaKey, 'alt=', event.altKey);
     }
 
-    // Enter in the list search: the search already ran as you typed, so
-    // leave the field and let j / k / x work on the results
-    if (event.key === 'Enter' && document.activeElement &&
-        document.activeElement.matches(SEARCH_SELECTOR)) {
+    // Enter or ↓ in a list's search: the search already ran as you typed, so
+    // leave the field for the results. ↓ lands on the first row, Enter keeps a
+    // cursor it finds (BOU-1205). Not in a combobox, whose ↓ is its own.
+    if ((event.key === 'Enter' || event.key === 'ArrowDown') && document.activeElement &&
+        document.activeElement.matches(SEARCH_SELECTOR) &&
+        !document.activeElement.matches('[role="combobox"], [aria-controls]') &&
+        !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      const hasRows = Boolean(document.querySelector('tr.clickable-row'));
+      if (event.key === 'ArrowDown' && !hasRows) return;
+      if (event.key === 'ArrowDown') event.preventDefault();
       document.activeElement.blur();
+      if (hasRows && (event.key === 'ArrowDown' || !document.querySelector('tr.row-cursor'))) {
+        rowAction('firstRow');
+      }
       return;
     }
 
@@ -411,6 +436,13 @@
    */
   function init() {
     document.addEventListener('keydown', handleKeydown);
+    document.addEventListener('pointerdown', function (event) {
+      clickedControl = event.target.closest ? event.target.closest('a, button, summary') : null;
+    }, true);
+    // Tab moves focus by keyboard: what it lands on keeps its own Enter
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Tab') clickedControl = null;
+    }, true);
 
     // Expose help function and enable debugging
     window.stitch = window.stitch || {};

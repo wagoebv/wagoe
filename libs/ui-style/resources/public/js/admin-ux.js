@@ -238,10 +238,12 @@ document.addEventListener('alpine:init', function () {
       },
 
       // The cursor starts where the work is: the first field with an error,
-      // else the first field that can be edited. Not when the page was opened
-      // at an anchor, or something else already has focus.
+      // else, on a new record, the first field that can be edited. An edit
+      // page leaves focus alone, so u, [ and ] work at once (BOU-1205). Not
+      // when the page was opened at an anchor, or something else has focus.
       focusFirst: function () {
         if (window.location.hash) return;
+        var editing = this.$root.hasAttribute('hx-put');
         var active = document.activeElement;
         if (active && active !== document.body && this.$root.contains(active) === false &&
             active.matches('input, select, textarea, [contenteditable]')) return;
@@ -249,7 +251,7 @@ document.addEventListener('alpine:init', function () {
           ':not([readonly]):not([disabled]), select:not([disabled]), textarea:not([readonly]):not([disabled])';
         var visible = function (el) { return el.offsetParent !== null; };
         var field = Array.from(this.$root.querySelectorAll('[aria-invalid="true"]')).filter(visible)[0] ||
-          Array.from(this.$root.querySelectorAll(editable)).filter(visible)[0];
+          (editing ? null : Array.from(this.$root.querySelectorAll(editable)).filter(visible)[0]);
         if (!field) return;
         field.focus({ preventScroll: false });
         // Text: the caret at the end, not the whole value selected
@@ -639,17 +641,8 @@ document.addEventListener('alpine:init', function () {
     if (next) next.disabled = i === -1 || (i === rows.length - 1 && !canTurn('next'));
   }
 
-  // j / k and the drawer's arrows: move the cursor; with the drawer open, the
-  // drawer follows it
-  function moveRow(delta) {
-    var rows = clickableRows();
-    if (!rows.length) return false;
-    var i = rows.indexOf(rowByHref(cursorHref || openHref));
-    // Past the edge of the page: on to the next or previous page
-    if (i !== -1 && i + delta >= rows.length) return turnPage('next', 'first');
-    if (i !== -1 && i + delta < 0) return turnPage('prev', 'last');
-    var row = rows[i === -1 ? (delta > 0 ? 0 : rows.length - 1)
-                            : Math.max(0, Math.min(rows.length - 1, i + delta))];
+  // The cursor on `row`; with the drawer open, the drawer follows it
+  function landOn(row) {
     cursorHref = row.getAttribute('data-href');
     row.scrollIntoView({ block: 'nearest' });
     if (openHref) {
@@ -660,12 +653,30 @@ document.addEventListener('alpine:init', function () {
     return true;
   }
 
+  // j / k and the drawer's arrows: move the cursor
+  function moveRow(delta) {
+    var rows = clickableRows();
+    if (!rows.length) return false;
+    var i = rows.indexOf(rowByHref(cursorHref || openHref));
+    // Past the edge of the page: on to the next or previous page
+    if (i !== -1 && i + delta >= rows.length) return turnPage('next', 'first');
+    if (i !== -1 && i + delta < 0) return turnPage('prev', 'last');
+    return landOn(rows[i === -1 ? (delta > 0 ? 0 : rows.length - 1)
+                                : Math.max(0, Math.min(rows.length - 1, i + delta))]);
+  }
+
+  // The cursor on the first row, wherever it was: ↓ from the search field
+  function firstRow() {
+    var rows = clickableRows();
+    return rows.length ? landOn(rows[0]) : false;
+  }
+
   // The pagination's own button, so the URL, the filters and the table swap
-  // are exactly what a click does. `landOn` is where the cursor goes.
-  function turnPage(which, landOn) {
+  // are exactly what a click does. `landing` is where the cursor goes.
+  function turnPage(which, landing) {
     var button = document.querySelector('.table-pagination [data-page="' + which + '"]');
     if (!button || button.disabled) return false;
-    pendingLanding = landOn || 'first';
+    pendingLanding = landing || 'first';
     button.click();
     return true;
   }
@@ -1146,6 +1157,7 @@ document.addEventListener('alpine:init', function () {
     window.AdminUX = {
       closeDrawer: closeDrawer,
       moveRow: moveRow,
+      firstRow: firstRow,
       turnPage: turnPage,
       openCursorRow: openCursorRow,
       editCursorRow: editCursorRow,
