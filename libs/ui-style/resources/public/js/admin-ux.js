@@ -641,17 +641,8 @@ document.addEventListener('alpine:init', function () {
     if (next) next.disabled = i === -1 || (i === rows.length - 1 && !canTurn('next'));
   }
 
-  // j / k and the drawer's arrows: move the cursor; with the drawer open, the
-  // drawer follows it
-  function moveRow(delta) {
-    var rows = clickableRows();
-    if (!rows.length) return false;
-    var i = rows.indexOf(rowByHref(cursorHref || openHref));
-    // Past the edge of the page: on to the next or previous page
-    if (i !== -1 && i + delta >= rows.length) return turnPage('next', 'first');
-    if (i !== -1 && i + delta < 0) return turnPage('prev', 'last');
-    var row = rows[i === -1 ? (delta > 0 ? 0 : rows.length - 1)
-                            : Math.max(0, Math.min(rows.length - 1, i + delta))];
+  // The cursor on `row`; with the drawer open, the drawer follows it
+  function landOn(row) {
     cursorHref = row.getAttribute('data-href');
     row.scrollIntoView({ block: 'nearest' });
     if (openHref) {
@@ -660,6 +651,24 @@ document.addEventListener('alpine:init', function () {
       markOpenRow();
     }
     return true;
+  }
+
+  // j / k and the drawer's arrows: move the cursor
+  function moveRow(delta) {
+    var rows = clickableRows();
+    if (!rows.length) return false;
+    var i = rows.indexOf(rowByHref(cursorHref || openHref));
+    // Past the edge of the page: on to the next or previous page
+    if (i !== -1 && i + delta >= rows.length) return turnPage('next', 'first');
+    if (i !== -1 && i + delta < 0) return turnPage('prev', 'last');
+    return landOn(rows[i === -1 ? (delta > 0 ? 0 : rows.length - 1)
+                                : Math.max(0, Math.min(rows.length - 1, i + delta))]);
+  }
+
+  // The cursor on the first row, wherever it was: ↓ from the search field
+  function firstRow() {
+    var rows = clickableRows();
+    return rows.length ? landOn(rows[0]) : false;
   }
 
   // The pagination's own button, so the URL, the filters and the table swap
@@ -1148,6 +1157,7 @@ document.addEventListener('alpine:init', function () {
     window.AdminUX = {
       closeDrawer: closeDrawer,
       moveRow: moveRow,
+      firstRow: firstRow,
       turnPage: turnPage,
       openCursorRow: openCursorRow,
       editCursorRow: editCursorRow,

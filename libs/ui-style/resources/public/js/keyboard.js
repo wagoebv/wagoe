@@ -94,6 +94,9 @@
     const active = document.activeElement;
     if (!active) return false;
 
+    // An inline cell editor owns its keys, a checkbox one too
+    if (active.closest('form.inline-edit-form')) return true;
+
     const tagName = active.tagName.toLowerCase();
     if (tagName === 'input') return TEXT_INPUT_TYPES.test(active.type || 'text');
     if (tagName === 'textarea' || tagName === 'select') return true;
@@ -193,7 +196,8 @@
     const el = document.activeElement;
     const control = el && el.closest('a, button, summary');
     if (control) {
-      if (control !== clickedControl) return false;
+      // Only with a row to open; else the click target keeps its Enter
+      if (control !== clickedControl || !document.querySelector('tr.row-cursor')) return false;
       control.blur();
     }
     return rowAction('openCursorRow');
@@ -306,15 +310,19 @@
       console.log('[Stitch] Input focused:', isInputFocused(), '| Modifiers: ctrl=', event.ctrlKey, 'meta=', event.metaKey, 'alt=', event.altKey);
     }
 
-    // Enter or ↓ in the list search: the search already ran as you typed, so
-    // leave the field for the results, the cursor on a row (BOU-1205)
+    // Enter or ↓ in a list's search: the search already ran as you typed, so
+    // leave the field for the results. ↓ lands on the first row, Enter keeps a
+    // cursor it finds (BOU-1205). Not in a combobox, whose ↓ is its own.
     if ((event.key === 'Enter' || event.key === 'ArrowDown') && document.activeElement &&
         document.activeElement.matches(SEARCH_SELECTOR) &&
+        !document.activeElement.matches('[role="combobox"], [aria-controls]') &&
         !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-      event.preventDefault();
+      const rows = document.querySelector('tr.clickable-row');
+      if (event.key === 'ArrowDown' && !rows) return;
+      if (event.key === 'ArrowDown') event.preventDefault();
       document.activeElement.blur();
-      if (event.key === 'ArrowDown' || !document.querySelector('tr.row-cursor')) {
-        rowAction('moveRow', 1);
+      if (rows && (event.key === 'ArrowDown' || !document.querySelector('tr.row-cursor'))) {
+        rowAction('firstRow');
       }
       return;
     }
