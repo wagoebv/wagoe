@@ -2,6 +2,7 @@
   (:require [wagoe.platform.core.http.nav :as nav]
             [wagoe.platform.core.http.pages :as pages]
             [wagoe.shared.ui.core.shell :as shell]
+            [clojure.string :as str]
             [clojure.test :refer [deftest testing is]]))
 
 (defn- nodes [tree]
@@ -180,3 +181,19 @@
           js   (keep #(:src (second %)) (tagged page :script))]
       (is (= ["/css/app.css" "/css/own.css"] (take-last 2 css)))
       (is (= ["/js/app.js" "/js/own.js"] (take-last 2 js))))))
+
+(deftest ^:unit the-sidebar-wears-the-apps-brand
+  ;; BOU-886: the app's :theme, through the request's assets
+  (let [brand (fn [assets & [opts]]
+                (binding [nav/*nav* {:groups [] :uri "/" :assets assets}]
+                  (pr-str (first (filter #(= "sidebar-brand" (:class (second %))) (tagged (shell/sidebar [] (or opts {})) :a))))))]
+    (is (re-find #"\"wagoe\"" (brand nil)) "Wagoe's, by default")
+    (let [named (brand {:brand {:name "acme"}})]
+      (is (re-find #"sidebar-brand-monogram.*\"A\"" named) "its first letter as the mark")
+      (is (str/includes? named "\"acme\""))
+      (is (not (str/includes? named "\"wagoe\""))))
+    (let [logo (brand {:brand {:name "Acme" :logo-url "/img/acme.svg"}})]
+      (is (str/includes? logo "/img/acme.svg"))
+      (is (str/includes? logo ":alt \"Acme\"")))
+    (is (str/includes? (brand {:brand {:logo-url "/img/acme.svg"}} {:logo-url "/img/own.svg"}) "/img/own.svg")
+        "a page's own :logo-url wins")))

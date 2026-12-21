@@ -25,7 +25,7 @@
             [wagoe.platform.core.http.access :as access]))
 
 (def ^:dynamic *nav*
-  "`{:groups [..] :uri \"..\" :request .. :assets {:css [..] :js [..]}}` for
+  "`{:groups [..] :uri \"..\" :request .. :assets {:css [..] :js [..] :brand {..}}}` for
    the request being handled: every module's groups, ordered (or a delay of
    them), the path asked for, every module's `:shell-assets`, and once the
    router's middleware ran, the request it hands on: authenticated, its

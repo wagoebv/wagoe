@@ -91,7 +91,15 @@
    Routes use flexible-authentication-middleware for session or token auth."
   [admin-service schema-provider config user-service]
   (let [{auth-middleware :auth h :h} (request-scoped admin-service schema-provider config user-service)]
-    [["/"
+    [;; The app's :theme as a stylesheet: a file, so the CSP needs no inline
+     ;; style. Before /:entity, which would take it.
+     ["/theme.css"
+      {:get {:handler (constantly {:status  200
+                                   :headers {"Content-Type"  "text/css; charset=utf-8"
+                                             "Cache-Control" "public, max-age=31536000, immutable"}
+                                   :body    (or (layout/theme-css (:theme config)) "")})
+             :summary "The app's theme tokens"}}]
+     ["/"
       {:middleware [auth-middleware]
        :get {:handler (h #(list-handlers/admin-home-handler %1 %2 %3 user-service))
              :summary "Admin home page"}}]
@@ -421,6 +429,22 @@
   [routes]
   (mapv (fn [[path data]] [path (assoc data :authorization :self)]) routes))
 
+(defn- shell-assets
+  "What the admin puts on every page in the shell: the app's stylesheets and
+   scripts, its `:theme` stylesheet first so the app's own can override it,
+   and its brand (BOU-886). The stylesheet's URL changes with the colour, so
+   it caches for good."
+  [config]
+  (let [theme (:theme config)
+        brand (into {} (remove (comp nil? val))
+                    {:name     (:name theme)
+                     :logo-url (or (:logo-url theme) (:logo-url config))})]
+    (cond-> (select-keys config [:css :js])
+      (seq brand)            (assoc :brand brand)
+      (:primary-color theme) (update :css #(into [(str "/web/admin/theme.css?v="
+                                                       (Integer/toHexString (hash (:primary-color theme))))]
+                                                 %)))))
+
 (defn admin-routes
   "Admin's contribution to the application's route table: the server-rendered
    UI under /web/admin and its JSON API under /api/v1/admin."
@@ -433,8 +457,9 @@
    ;; table, and so hidden, needs its table, which may come after boot.
    :nav #(nav-contribution admin-service schema-provider config)
 
-   ;; The app's own stylesheets and scripts, on every page in the shell
-   :shell-assets (not-empty (select-keys config [:css :js]))
+   ;; The app's own stylesheets and scripts, and its brand, on every page in
+   ;; the shell
+   :shell-assets (not-empty (shell-assets config))
 
    ;; Where these mount. Platform held this for six modules and a seventh could
    ;; not contribute routes without editing it (BOU-330).

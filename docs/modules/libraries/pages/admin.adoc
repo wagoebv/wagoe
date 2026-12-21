@@ -180,6 +180,43 @@ same permissions and tenant scoping. xref:guides:replacing-admin-ui.adoc[Replaci
 the admin UI] says how to put your own frontend on it, and what you keep and
 lose.
 
+== Theming the admin
+
+The admin wears Wagoe's look until your app sets its own brand under
+`:wagoe/admin`. It shows on every page in the shell, other modules' too:
+
+[source,clojure]
+----
+:wagoe/admin {:theme {:name          "Acme"
+                      :primary-color "light-dark(#7A3E9D, #C9A2E0)"
+                      :logo-url      "/img/acme.svg"}}
+----
+
+`:name` replaces Wagoe's name in the sidebar. Without a logo, its first letter
+is the mark. `:primary-color` is the primary token, for light and dark mode
+apart with `light-dark()`. Buttons, links, focus rings and selected rows
+derive their colour from it. It must be a CSS colour.
+
+For more than that, override the tokens in a stylesheet of your own, which
+the shell loads after its own:
+
+[source,clojure]
+----
+:wagoe/admin {:css ["/css/admin-brand.css"]}
+----
+
+[source,css]
+----
+:root {
+  --color-primary: #7A3E9D;
+  --font-display: "Fraunces", serif;
+  --radius-box: 10px;
+}
+----
+
+The tokens are the daisyUI variables and Wagoe's own, listed in section "1.
+Tokens" of `wagoe-admin.css`.
+
 == UI conventions
 
 * Standalone data-entry forms (login, register, create/edit) get `form.form-card` class

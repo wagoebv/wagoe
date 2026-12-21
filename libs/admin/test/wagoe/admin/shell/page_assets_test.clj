@@ -241,3 +241,31 @@
     (is (fn? (badge-of status {:status "open"})) "a field it filters on: a badge")
     (is (nil? (badge-of status {:stauts "open"})) "a typo, which the count would drop and count every row")
     (is (nil? (badge-of {:status {:name :status :type :string :filterable false}} {:status "open"})))))
+
+(deftest ^:integration the-apps-theme-reaches-every-page-in-the-shell
+  ;; BOU-886: the admin wears the app's brand, not Wagoe's
+  (let [theme {::settings {:theme {:name "Acme" :primary-color "#7A3E9D"}}}]
+    (doseq [[what body] [["an admin page" (page "/notes" admin false theme)]
+                         ["another module's page" (page "/web/admin/workflows" admin true theme)]]]
+      (testing what
+        (is (str/includes? body "sidebar-brand-monogram"))
+        (is (str/includes? body ">Acme</span>"))
+        (is (not (str/includes? body ">wagoe</span>")))
+        (is (re-find #"href=\"/web/admin/theme\.css\?v=[0-9a-f]+\"" body))
+        (is (< (str/index-of body "/web/admin/theme.css") (str/index-of body "/css/monitoring.css"))
+            "before the app's own stylesheets, which may override it")))
+    (testing "the stylesheet sets the primary token"
+      (is (= ":root { --color-primary: #7A3E9D; }\n" (page "/theme.css" admin false theme))))
+    (testing "without a theme: Wagoe's mark, and no stylesheet"
+      (let [body (page "/notes")]
+        (is (str/includes? body ">wagoe</span>"))
+        (is (not (str/includes? body "theme.css")))))))
+
+(deftest ^:unit ^:security a-theme-colour-is-only-a-colour
+  ;; It is written into a stylesheet
+  (let [color? #(m/validate (mu/get schema/AdminConfig :theme) {:primary-color %})]
+    (is (color? "#7A3E9D"))
+    (is (color? "light-dark(#7A3E9D, #C9A2E0)"))
+    (is (color? "oklch(55% 0.15 300)"))
+    (is (not (color? "red; } body { display: none")))
+    (is (not (color? "url(https://example.com/x)"))  "no url(), whatever the characters")))

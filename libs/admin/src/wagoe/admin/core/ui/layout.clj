@@ -47,6 +47,13 @@
   "`content` in the shell. `opts`: :user, :page-title, :logo-url."
   shell/admin-shell)
 
+(defn theme-css
+  "The stylesheet an app's `:theme` sets: its :primary-color as the primary
+   token, which the admin's other accent tokens derive from; nil without one."
+  [theme]
+  (when-let [color (:primary-color theme)]
+    (str ":root { --color-primary: " color "; }\n")))
+
 (defn admin-layout
   "A complete admin page: `content` in the shell.
 

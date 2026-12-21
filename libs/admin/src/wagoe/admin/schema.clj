@@ -286,11 +286,13 @@
          :description "Global UI configuration (can be overridden per-entity)"}
     UIConfig]
    [:theme {:optional true
-            :description "UI theme configuration"}
+            :description "The app's brand on every page in the shell (BOU-886)"}
     [:map {:closed true}
-     [:name {:optional true} :string]
-     [:primary-color {:optional true} :string]
-     [:logo-url {:optional true} :string]]]
+     [:name {:optional true :description "Shown in the sidebar instead of Wagoe's"} [:string {:min 1}]]
+     ;; A CSS colour only: it is written into a stylesheet
+     [:primary-color {:optional true :description "The primary token, e.g. \"#7A3E9D\" or \"light-dark(#7A3E9D, #C9A2E0)\""}
+      [:re #"^[#a-zA-Z0-9(),.%\s-]+$"]]
+     [:logo-url {:optional true :description "The sidebar's logo"} :string]]]
    [:css {:optional true
           :description "Paths of the app's stylesheets, loaded on every page in the shell after the shell's"}
     [:sequential :string]]
