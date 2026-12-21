@@ -173,3 +173,15 @@
     (page/keyboard-press pg "ArrowDown")
     (is (true? (page/evaluate pg "document.activeElement.matches('input.search-input')")))))
 
+(deftest ^:integration ^:e2e the-hints-say-esc-while-a-field-has-focus
+  ;; BOU-1206: typing turns the keys off, and the hints line says so
+  (spel/with-testing-page [pg]
+    (open-users! pg)
+    (let [shown? #(page/evaluate pg "getComputedStyle(document.querySelector('.kbd-hints .kbd-paused')).display !== 'none'")]
+      (is (false? (shown?)) "hidden while the keys work")
+      (loc/focus (page/locator pg "input.search-input"))
+      (is (true? (shown?)) "shown while the search field has focus")
+      (page/keyboard-press pg "Escape")
+      (is (false? (shown?)) "hidden again once Esc leaves the field")
+      (loc/click (page/locator pg "tr.clickable-row input[type=checkbox] >> nth=0"))
+      (is (false? (shown?)) "a ticked checkbox leaves the keys on"))))

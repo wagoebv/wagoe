@@ -473,6 +473,8 @@
            (first (nth (table-ui/keyboard-hints [:move]) 2))))
     (is (= {:class "kbd-hints" :aria-hidden "true"} (second (table-ui/keyboard-hints))))
     (is (empty? (labels (table-ui/keyboard-hints []))))
+    (is (= [:span.kbd-paused [:kbd "Esc"] " " [:t :common/kbd-paused]] (nth (table-ui/keyboard-hints []) 3))
+        "and, shown by CSS while a field has focus, that Esc turns the keys back on")
     (is (= [["/"] ["j" "k"] ["PgUp" "PgDn"] ["x"] ["f"] ["v"] ["↵"] ["e"] ["i"] ["1–9"] ["q"]] ; i18n-ignore: key caps
            (map (fn [span] (mapv second (second span)))
                 (nth (table-ui/keyboard-hints [:search :move :page :select :filter :view :open :edit :inline :saved-filter :close]) 2)))
