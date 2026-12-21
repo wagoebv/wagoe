@@ -1051,9 +1051,10 @@
      (when (:deleted? opts)
        (deleted-banner entity-name entity-config record singular (:can-restore permissions) (:display opts)))
      (page/page-header
-      {:crumbs  [[[:t :admin/breadcrumb-admin] "/web/admin"]
-                 [label list-url {:data-action "list"}]
-                 [(if is-edit? heading page-title)]]
+      {:crumbs  (when-not (:parent-trail opts)
+                  [[[:t :admin/breadcrumb-admin] "/web/admin"]
+                   [label list-url {:data-action "list"}]
+                   [(if is-edit? heading page-title)]])
        ;; The list is the way back: the breadcrumb, Cancel and the save bar
        :trail   (when-let [trail (:parent-trail opts)]
                   (base/parent-breadcrumbs (cells/with-record-title trail (:display opts))

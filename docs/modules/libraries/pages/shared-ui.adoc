@@ -131,8 +131,7 @@ as the admin's `:display` config does. Without a zone, a moment shows in UTC.
 
 An app page in the admin shell looks like the admin's own with these pieces.
 `form-field` takes `{:help "..." :full? true}`: a hint read with the control,
-and a field across the form's width. On a phone, a detail page's tables show
-a row as a card.
+and a field across the form's width.
 
 [source,clojure]
 ----

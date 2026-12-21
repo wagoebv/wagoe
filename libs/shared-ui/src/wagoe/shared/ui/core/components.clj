@@ -198,6 +198,9 @@
                 :else                            node))]
       (walk input-html))))
 
+(defn- add-describedby [attrs id]
+  (assoc attrs :aria-describedby (str/trim (str (:aria-describedby attrs) " " id))))
+
 (defn describe-input
   "Mark the visible control(s) named `field-key` in `input-html` invalid and
    add `error-id` to their aria-describedby, so a screen reader reads the error
@@ -207,8 +210,7 @@
                    (fn [attrs]
                      (-> attrs
                          (assoc :aria-invalid "true")
-                         (assoc :aria-describedby
-                                (str/trim (str (:aria-describedby attrs) " " error-id)))))))
+                         (add-describedby error-id)))))
 
 (defn field-errors
   "A field's error messages, in the container `describe-input` points at."
@@ -230,11 +232,9 @@
          error-id (str base "-error")
          help-id  (str base "-help")]
      [:div {:class (if full? "form-field full-width" "form-field")}
-      [:label {:for (name field-key)} label]
+      [:label {:for base} label]
       (cond-> input-html
-        help         (update-controls field-key
-                                      #(assoc % :aria-describedby
-                                              (str/trim (str (:aria-describedby %) " " help-id))))
+        help         (update-controls field-key #(add-describedby % help-id))
         (seq errors) (describe-input field-key error-id))
       (when help [:small.help-text {:id help-id} help])
       (field-errors error-id errors)])))

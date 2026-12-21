@@ -220,6 +220,7 @@
                                          ["Invalid"])
           [input] (with-attr result :aria-describedby)]
       (is (= "signup-email-error" (:aria-describedby input)))
+      (is (some #(= {:for "signup-email"} (second %)) (elements result)) "the label names the control")
       (is (some #(= "signup-email-error" (:id (second %))) (elements result)))))
 
   (testing "a control submitted as name[] is matched"

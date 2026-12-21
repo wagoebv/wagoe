@@ -4364,7 +4364,7 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
   .card-sort .select { width: auto; height: 32px; min-height: 0; padding-block: 0; padding-inline-end: 32px; font-size: 13px; line-height: 30px; }
   .card-sort .select:first-child { flex: 1 1 auto; min-width: 0; }
 
-  :is(.entity-list-page, .entity-detail-page .related-records) .table-wrapper {
+  :is(.entity-list-page, .related-records) .table-wrapper {
     width: auto;
     margin: 0;
     background: none;

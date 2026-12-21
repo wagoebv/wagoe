@@ -35,15 +35,15 @@
    a [:t ...] marker, or nil for none), :count-title (its tooltip), :tone
    (:warning or :danger colours the count), :description, and :body, Hiccup
    under the count."
-  [{:keys [href icon label count count-title tone description body] :or {icon :file}}]
+  [{:keys [href icon label count-title tone description body] n :count :or {icon :file}}]
   [:div {:class (cond-> "entity-card" tone (str " tone-" (name tone)))}
    [:a {:href href :class "entity-card-link"}
     [:div.entity-card-head
      [:span.entity-card-icon (icons/icon icon {:size 18})]
      [:span.entity-card-title label]]
-    (when (some? count)
+    (when (some? n)
       [:div.entity-card-meta
-       [:span.entity-card-count (when count-title {:title count-title}) count]])
+       [:span.entity-card-count (when count-title {:title count-title}) n]])
     body
     (when description
       [:div.entity-card-description description])]])
