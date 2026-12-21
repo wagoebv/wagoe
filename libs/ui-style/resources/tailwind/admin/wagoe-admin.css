@@ -1421,9 +1421,7 @@
     margin-bottom: var(--space-1);
   }
 
-  /* Checkbox cell - position at top right */
   .admin-content .data-table td.checkbox-cell {
-    right: var(--space-3);
     width: auto;
   }
 
@@ -1655,7 +1653,7 @@
   gap: var(--space-1);
   padding: 0 var(--space-1);
   font-size: var(--text-xs);
-  color: var(--accent-primary);
+  color: var(--accent-on-tint);
   background: var(--accent-primary-light);
   border: 1px solid var(--accent-primary);
   border-radius: var(--radius-sm);
@@ -2416,17 +2414,28 @@ button.htmx-request::after,
    Page Entry Animations
    ============================================================================= */
 
-/* Opacity only: a transform, even while it runs, makes the page the
-   containing block of a fixed drawer inside it, which then opened inside the
-   page rather than on the screen (BOU-883) */
 @keyframes fadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* The admin's pages hold the drawers. A transform on a page, or an animation
+   still in effect (fill both), made it their containing block or stacking
+   context: a fixed drawer opened inside the page, under the topbar (BOU-883) */
+@keyframes fadeIn {
   from { opacity: 0; }
   to   { opacity: 1; }
 }
 
 /* Content area children fade in */
 .admin-content > *:where(:not(.profile-page)) {
-  animation: fadeInUp 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
+  animation: fadeIn 0.35s cubic-bezier(0.25, 0.46, 0.45, 0.94) backwards;
 }
 
 /* Stagger first 10 table rows */
@@ -2947,6 +2956,8 @@ button.htmx-request::after,
   /* Mixed from the primary, so an app's :theme colour reaches them (BOU-886) */
   --accent-primary-light: color-mix(in oklab, var(--color-primary) 11%, transparent);
   --color-primary-faint:  color-mix(in oklab, var(--color-primary) 6%, transparent);
+  /* The accent as text on that tint: darker in light mode, where it fell under 4.5:1 */
+  --accent-on-tint: light-dark(color-mix(in oklab, var(--accent-primary), black 18%), var(--accent-primary));
   --row-hover:      light-dark(#F1F6F4, #1A2C25);
   --row-selected:   light-dark(#E9F5F0, #1E3A30); /* the accent on it stays over 4.5:1 */
 
@@ -3126,7 +3137,7 @@ button.htmx-request::after,
   box-shadow: none;
 }
 .filter-summary .filter-open.has-filters {
-  color: var(--accent-primary);
+  color: var(--accent-on-tint);
   border-color: color-mix(in oklab, var(--accent-primary) 40%, transparent);
   background: var(--accent-primary-light);
 }
@@ -3241,7 +3252,7 @@ button.htmx-request::after,
 .admin-content .table-pagination .page-btn.active,
 .admin-content .table-pagination .page-btn.active:hover {
   border-color: var(--accent-primary);
-  color: var(--accent-primary);
+  color: var(--accent-on-tint);
   background: var(--accent-primary-light);
 }
 .admin-content .pagination-nav { gap: 4px; }
@@ -3513,8 +3524,7 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
 .facet-tab.active {
   background: var(--accent-primary-light);
   border-color: color-mix(in oklab, var(--accent-primary) 30%, transparent);
-  /* The accent on its own tint fell under 4.5:1 */
-  color: var(--text-primary);
+  color: var(--accent-on-tint);
 }
 .facet-count {
   font-family: var(--font-mono);
@@ -3543,6 +3553,15 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
   border-left: 1px solid var(--color-base-300);
   display: flex;
   flex-direction: column;
+}
+/* The whole screen on a phone or tablet, the record or the filters (BOU-883) */
+@media (max-width: 768px) {
+  .record-drawer {
+    inset: 0;
+    width: auto;
+    z-index: var(--z-modal);
+    border-left: 0;
+  }
 }
 
 .drawer-header {
@@ -4442,18 +4461,6 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
     position: absolute;
     top: 11px;
     left: 14px;
-    /* Its box only: stretched across the card by a right inset, it took
-       every tap on the title */
-    right: auto;
-    width: auto;
-  }
-
-  /* A drawer, the record or the filters, is the whole screen on a phone */
-  .record-drawer {
-    top: 0;
-    width: 100vw;
-    z-index: var(--z-modal);
-    border-left: 0;
   }
   .admin-content .entity-list-page .data-table tbody td.actions-cell {
     position: absolute;
