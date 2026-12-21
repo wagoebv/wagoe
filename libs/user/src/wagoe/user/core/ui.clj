@@ -560,7 +560,7 @@
                           :limit     20})
          filters     (or (:filters opts) {})
          {:keys [choices]} (:access opts)
-         ids         (cond-> ["#users-search" "#users-role-filter"]
+         ids         (cond-> ["#users-search" "#users-role-filter" "#users-status-filter"]
                        choices (into ["#users-permission-filter" "#users-group-filter" "#users-has-role-filter"]))
          ;; Page one, sorted as now, with the other filters' values
          filter-opts (fn [self]
@@ -606,6 +606,16 @@
                     :options     [["user" [:t :common/role-user]]
                                   ["admin" [:t :common/role-admin]]]
                     :attrs       {:id "users-role-filter" :class "select select-sm"}}))]
+          [:div.toolbar-filter
+           (table-ui/filter-input
+            (merge (filter-opts "#users-status-filter")
+                   {:name        "status"
+                    :value       (:status filters)
+                    :label       [:t :common/column-status]
+                    :placeholder [:t :user.list/any-status]
+                    :options     [["active" [:t :user/badge-active]]
+                                  ["inactive" [:t :user/badge-inactive]]]
+                    :attrs       {:id "users-status-filter" :class "select select-sm"}}))]
           (when choices
             (list (access-filter :permission [:t :user.list/filter-permission] [:t :user.list/any-permission]
                                  (map (juxt identity identity) (:permissions choices)))

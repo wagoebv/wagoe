@@ -205,3 +205,17 @@
             {:users (get pages (quot (:offset opts) 100) [])}))]
     (is (= ["a100@x.test"] (map :email (access-filter/platform-admins svc))))
     (is (every? #(and (contains? % :filter-tenant-id) (nil? (:filter-tenant-id %))) @asked))))
+
+(deftest ^:integration a-deactivated-user-is-listed-with-their-status
+  (with-app
+    (fn [{:keys [usvc gsvc user!]}]
+      (let [admin (user! "admin@example.com" {:role :admin})
+            _     (user! "gone@example.com" {:active false})
+            body  (page usvc gsvc admin {})]
+        (is (= #{"admin@example.com" "gone@example.com"}
+               (listed body ["admin@example.com" "gone@example.com"])))
+        (is (re-find #"gone@example.com</a>.*?tone-warning user-status-badge\">badge-inactive<" body)
+            "the Inactive badge is on their row")
+        (testing "the status filter picks one or the other"
+          (is (= #{"gone@example.com"} (listed (page usvc gsvc admin {"status" "inactive"}) ["admin@example.com" "gone@example.com"])))
+          (is (= #{"admin@example.com"} (listed (page usvc gsvc admin {"status" "active"}) ["admin@example.com" "gone@example.com"]))))))))

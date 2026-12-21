@@ -262,19 +262,22 @@
 (defn- build-user-list-opts
   "Build list-users options from table query and search filters.
 
-   Only active (non-deleted) users are returned."
+   Deactivated users are listed too, with their status, so an admin can find
+   and reactivate one; deleted users are not."
   [table-query filters]
   (let [base {:limit          (:limit table-query)
               :offset         (:offset table-query)
               :sort-by        (:sort table-query)
-              :sort-direction (:dir table-query)
-              :filter-active  true}]
+              :sort-direction (:dir table-query)}]
     (cond-> base
       (:q filters)
       (assoc :filter-email-contains (:q filters))
 
       (:role filters)
-      (assoc :filter-role (keyword (:role filters))))))
+      (assoc :filter-role (keyword (:role filters)))
+
+      (#{"active" "inactive"} (:status filters))
+      (assoc :filter-active (= "active" (:status filters))))))
 
 ;; =============================================================================
 ;; Page Handlers (Full HTML)

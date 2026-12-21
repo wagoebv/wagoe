@@ -187,6 +187,7 @@
  :user.list/any-group "Any group"
  :user.list/filter-role "Has role"
  :user.list/any-role "Any role"
+ :user.list/any-status "Any status"
  :user.list/via-everyone "Every user holds it: Everyone gives it."
  :user.list/via-provider {:zero "None of them through an identity provider." :one "{count} of them through an identity provider." :many "{count} of them through an identity provider."}
  :user.list/via-platform-admin {:zero "No platform admin, who passes every check." :one "{count} platform admin, who passes every check." :many "{count} platform admins, who pass every check."}
