@@ -4228,34 +4228,37 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
   grid-template-columns: repeat(auto-fill, minmax(max(200px, calc((100% - 3 * var(--space-3)) / 4)), 1fr));
   gap: var(--space-3);
 }
-.admin-home .entity-card { box-shadow: none; }
-.admin-home .entity-card:hover { transform: none; box-shadow: none; border-color: var(--color-primary); }
+/* A tile in any grid looks like the dashboard's, so an app page can use them */
+.entity-grid .entity-card { box-shadow: none; }
+.entity-grid .entity-card:hover { transform: none; box-shadow: none; border-color: var(--color-primary); }
 /* Column flex with the count pushed down, so counts line up across a row
    whether a title takes one line or two */
-.admin-home .entity-card-link {
+.entity-grid .entity-card-link {
   display: flex; flex-direction: column; gap: var(--space-2);
   height: 100%;
   min-height: 5rem;
   padding: var(--space-3) var(--space-4);
 }
-.admin-home .entity-card-head { justify-content: flex-start; align-items: flex-start; gap: var(--space-2); margin: 0; }
-.admin-home .entity-card-icon { width: 28px; height: 28px; flex: none; }
-.admin-home .entity-card-title { min-width: 0; padding-top: 3px; line-height: 1.3; overflow-wrap: anywhere; }
-.admin-home .entity-card:hover .entity-card-icon { transform: none; }
-.admin-home .entity-card-meta { margin-top: auto; padding-left: calc(28px + var(--space-2)); }
-.admin-home .entity-card-count {
+.entity-grid .entity-card-head { justify-content: flex-start; align-items: flex-start; gap: var(--space-2); margin: 0; }
+.entity-grid .entity-card-icon { width: 28px; height: 28px; flex: none; }
+.entity-grid .entity-card-title { min-width: 0; padding-top: 3px; line-height: 1.3; overflow-wrap: anywhere; }
+.entity-grid .entity-card:hover .entity-card-icon { transform: none; }
+.entity-grid .entity-card-meta { margin-top: auto; padding-left: calc(28px + var(--space-2)); }
+.entity-grid .entity-card-count {
   height: auto; padding: 0; border: 0; background: none;
   font-size: var(--text-base);
   font-weight: 400;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
+.entity-grid .tone-warning .entity-card-count { color: var(--tone-warning-fg); font-weight: 600; }
+.entity-grid .tone-danger .entity-card-count { color: var(--tone-danger-fg); font-weight: 600; }
 /* The list page's summary, smaller and stacked */
 .entity-card .list-summary { display: grid; gap: 2px; font-size: var(--text-sm); }
 .entity-card .list-summary-item { flex-direction: row; justify-content: space-between; gap: var(--space-2); }
 .entity-card .list-summary-item dt { font-size: inherit; }
 .entity-card .list-summary-item dd { font-family: inherit; font-size: inherit; font-weight: 400; }
-.admin-home .entity-card-description {
+.entity-grid .entity-card-description {
   font-size: var(--text-xs);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4533,6 +4536,40 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
     padding: 0;
     border: 0;
   }
+
+  /* A record's related records: the same cards, Edit beside the fields */
+  .entity-detail-page .related-records .table-wrapper { width: auto; margin: 0; background: none; border: 0; overflow: visible; }
+  .admin-content .related-table thead { display: none; }
+  .admin-content .related-table,
+  .admin-content .related-table tbody { display: block; width: 100%; }
+  .admin-content .related-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 2px 12px;
+    padding: 10px 14px;
+    margin-bottom: 8px;
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--radius-box);
+    background: var(--color-base-100);
+  }
+  /* :nth-child(n) outranks the table's own :first-child and :last-child */
+  .admin-content .related-table tbody td:nth-child(n) {
+    grid-column: 1;
+    width: auto;
+    padding: 0;
+    border: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+  .admin-content .related-table tbody td:not(.actions-cell, .c-title)::before {
+    content: attr(data-label);
+    margin-right: 4px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .admin-content .related-table tbody td.actions-cell:nth-child(n) { grid-column: 2; grid-row: 1 / span 4; }
 
   /* The pager: one line, sticky under the cards */
   .admin-content .entity-list-page .table-pagination {

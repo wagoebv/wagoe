@@ -15,6 +15,7 @@
             [wagoe.shared.ui.core.form :as form]
             [wagoe.shared.ui.core.icons :as icons]
             [wagoe.shared.ui.core.modal :as modal]
+            [wagoe.shared.ui.core.page :as page]
             [cheshire.core :as json]
             [clojure.string :as str]))
 
@@ -434,11 +435,10 @@
   (let [fields    (:fields group)
         optional? (not-any? #(true? (get-in entity-config [:fields % :required])) fields)
         open?     (not (folded? group entity-config record errors))
-        body      [:div.form-fields
-                   (for [field-name fields]
-                     (render-field-widget field-name (get record field-name)
-                                          (get-in entity-config [:fields field-name])
-                                          (get errors field-name) display))]
+        widgets   (for [field-name fields]
+                    (render-field-widget field-name (get record field-name)
+                                         (get-in entity-config [:fields field-name])
+                                         (get errors field-name) display))
         group-id  (name (:id group))]
     (if optional?
       [:details {:class         "form-section form-field-group form-section-optional"
@@ -452,10 +452,10 @@
           (when-not open?
             [:span.when-closed [:t :admin/form-section-empty {:count (count fields)} (count fields)]])]]
         [:span.form-section-toggle-icon (icons/icon :chevron-down {:size 16})]]
-       body]
-      [:div {:class "form-section form-field-group" :data-group-id group-id}
-       [:div.form-section-header [:h3.form-section-title (:label group)]]
-       body])))
+       [:div.form-fields widgets]]
+      (page/form-section {:title (:label group)
+                          :attrs {:class "form-field-group" :data-group-id group-id}}
+                         widgets))))
 
 ;; =============================================================================
 ;; Child rows of a create form (BOU-570)
@@ -716,16 +716,13 @@
          ;; Priority 2: Split into required/optional sections if both exist
          (and (seq required-fields) (seq optional-fields))
          [:div.form-sections {:class "form-sections"}
-          [:div.form-section {:class "form-section"}
-           [:div.form-section-header {:class "form-section-header"}
-            [:h3.form-section-title [:t :admin/form-section-required]]
-            [:p.form-section-description [:t :admin/form-section-required-description]]]
-           [:div.form-fields {:class "form-fields"}
-            (for [field-name required-fields]
-              (let [field-config (get-in entity-config [:fields field-name])
-                    field-value (get values field-name)
-                    field-errors (get errors field-name)]
-                (render-field-widget field-name field-value field-config field-errors display)))]]
+          (page/form-section {:title       [:t :admin/form-section-required]
+                              :description [:t :admin/form-section-required-description]}
+                             (for [field-name required-fields]
+                               (let [field-config (get-in entity-config [:fields field-name])
+                                     field-value (get values field-name)
+                                     field-errors (get errors field-name)]
+                                 (render-field-widget field-name field-value field-config field-errors display))))
           [:details.form-section.form-section-optional
            {:class "form-section form-section-optional"
             :x-data (str "collapsibleOptionalFields('" optional-details-key "')")
@@ -950,7 +947,7 @@
                    (list/entity-cell entity record child-cfg nil display column
                                      (when editable? edit-url)))
                  (when editable?
-                   [:td
+                   [:td.actions-cell
                     [:a.button.secondary {:href edit-url}
                      [:t :common/button-edit]]])])]]]))
        (when (and (:has-more? relationship) fk-param (some? (:parent-id relationship)))
@@ -1055,75 +1052,67 @@
           flash-msg]))
      (when (:deleted? opts)
        (deleted-banner entity-name entity-config record singular (:can-restore permissions) (:display opts)))
-     [:div.page-header {:class "space-y-3"}
-      [:div.page-header-row
+     (page/page-header
+      {:crumbs  [[[:t :admin/breadcrumb-admin] "/web/admin"]
+                 [label list-url {:data-action "list"}]
+                 [(if is-edit? heading page-title)]]
        ;; The list is the way back: the breadcrumb, Cancel and the save bar
-       (if-let [trail (:parent-trail opts)]
-         (base/parent-breadcrumbs (cells/with-record-title trail (:display opts))
-                                  [:a {:href (:list-href trail) :data-action "list"} label]
-                                  [:span (if is-edit? heading page-title)])
-         [:div.page-breadcrumbs
-          [:a {:href "/web/admin"} [:t :admin/breadcrumb-admin]]
-          " / "
-          [:a {:href list-url :data-action "list"} label]
-          " / "
-          [:span (if is-edit? heading page-title)]])
-       [:div.page-header-actions {:class "flex flex-wrap items-center gap-2"}
-        (when sibling-nav
-          [:div.sibling-nav
-           (if (:prev-url sibling-nav)
-             [:a.button.secondary {:href (:prev-url sibling-nav) :title [:t :admin/sibling-prev] :data-nav "prev"}
-              (icons/icon :chevron-left {:size 14})]
-             [:span.button.secondary.disabled {:aria-disabled "true"}
-              (icons/icon :chevron-left {:size 14})])
-           [:span.sibling-nav-count
-            (:position sibling-nav) " / " (:total sibling-nav)]
-           (if (:next-url sibling-nav)
-             [:a.button.secondary {:href (:next-url sibling-nav) :title [:t :admin/sibling-next] :data-nav "next"}
-              (icons/icon :chevron-right {:size 14})]
-             [:span.button.secondary.disabled {:aria-disabled "true"}
-              (icons/icon :chevron-right {:size 14})])])
-        (when (and is-edit? (:can-create permissions))
-          [:a.button.secondary
-           {:class "gap-2"
-            ;; `list-url` is the caller context (either return-to from the
-            ;; query string or the plain list URL). Threading it through
-            ;; ensures the delegated create flow lands the user back on
-            ;; their filtered/paginated list on cancel or success.
-            :href (base/entity-create-url entity-name entity-config list-url)}
-           (icons/icon :plus {:size 14})
-           [:t :admin/form-create-heading {:label singular}]])
-        (when (and is-edit? (:can-delete permissions))
-          ;; URL-encode return-to because contextual list URLs may already
-          ;; carry their own query string (filters, pagination). Without
-          ;; encoding, any `&` inside return-to would be parsed as additional
-          ;; params on the delete request, so the server would drop the
-          ;; original list state when redirecting back.
-          (let [delete-url (cond-> (str "/web/admin/" (name entity-name) "/" (get record (:primary-key entity-config :id)))
-                             return-to (str "?return_to=" (base/url-encode return-to)))]
-            (modal/confirm-button
-             {:id            "delete-record-confirm"
-              :title         [:t :admin/modal-confirm-delete-title]
-              :message       [:t :admin/confirm-delete-record]
-              :confirm-label [:t :common/button-delete]
-              :danger?       true}
-             {:class     "button ghost gap-2 button-danger-text"
-              :hx-delete delete-url
-              :hx-target "body"
-              :hx-swap   "outerHTML"}
-             (icons/icon :trash {:size 14})
-             [:t :common/button-delete])))]]
-      ;; Edit: the record's name, with what this page is above it.
-      ;; New: what this page is.
-      (if is-edit?
-        [:div.page-heading
-         [:span.page-kicker page-title]
-         [:h1.page-title heading]]
-        [:h1.page-title page-title])
+       :trail   (when-let [trail (:parent-trail opts)]
+                  (base/parent-breadcrumbs (cells/with-record-title trail (:display opts))
+                                           [:a {:href (:list-href trail) :data-action "list"} label]
+                                           [:span (if is-edit? heading page-title)]))
+       ;; Edit: the record's name, with what this page is above it.
+       ;; New: what this page is.
+       :kicker  (when is-edit? page-title)
+       :title   (if is-edit? heading page-title)
+       :actions [(when sibling-nav
+                   [:div.sibling-nav
+                    (if (:prev-url sibling-nav)
+                      [:a.button.secondary {:href (:prev-url sibling-nav) :title [:t :admin/sibling-prev] :data-nav "prev"}
+                       (icons/icon :chevron-left {:size 14})]
+                      [:span.button.secondary.disabled {:aria-disabled "true"}
+                       (icons/icon :chevron-left {:size 14})])
+                    [:span.sibling-nav-count
+                     (:position sibling-nav) " / " (:total sibling-nav)]
+                    (if (:next-url sibling-nav)
+                      [:a.button.secondary {:href (:next-url sibling-nav) :title [:t :admin/sibling-next] :data-nav "next"}
+                       (icons/icon :chevron-right {:size 14})]
+                      [:span.button.secondary.disabled {:aria-disabled "true"}
+                       (icons/icon :chevron-right {:size 14})])])
+                 (when (and is-edit? (:can-create permissions))
+                   [:a.button.secondary
+                    {:class "gap-2"
+             ;; `list-url` is the caller context (either return-to from the
+             ;; query string or the plain list URL). Threading it through
+             ;; ensures the delegated create flow lands the user back on
+             ;; their filtered/paginated list on cancel or success.
+                     :href (base/entity-create-url entity-name entity-config list-url)}
+                    (icons/icon :plus {:size 14})
+                    [:t :admin/form-create-heading {:label singular}]])
+                 (when (and is-edit? (:can-delete permissions))
+           ;; URL-encode return-to because contextual list URLs may already
+           ;; carry their own query string (filters, pagination). Without
+           ;; encoding, any `&` inside return-to would be parsed as additional
+           ;; params on the delete request, so the server would drop the
+           ;; original list state when redirecting back.
+                   (let [delete-url (cond-> (str "/web/admin/" (name entity-name) "/" (get record (:primary-key entity-config :id)))
+                                      return-to (str "?return_to=" (base/url-encode return-to)))]
+                     (modal/confirm-button
+                      {:id            "delete-record-confirm"
+                       :title         [:t :admin/modal-confirm-delete-title]
+                       :message       [:t :admin/confirm-delete-record]
+                       :confirm-label [:t :common/button-delete]
+                       :danger?       true}
+                      {:class     "button ghost gap-2 button-danger-text"
+                       :hx-delete delete-url
+                       :hx-target "body"
+                       :hx-swap   "outerHTML"}
+                      (icons/icon :trash {:size 14})
+                      [:t :common/button-delete])))]}
       (when-let [workflow (:workflow opts)]
         [:div.workflow-state-row
          [:span.workflow-state-label [:t :admin/column-workflow]] " "
-         (base/workflow-state-link workflow)])]
+         (base/workflow-state-link workflow)]))
      (when (and is-edit? (seq (:detail-tabs entity-config)))
        (detail-tabs entity-name entity-config (get record pk)))
      (when-let [ctx (:parent-context opts)]

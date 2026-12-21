@@ -168,6 +168,14 @@
   (or (some-> (:id (second node)) name)
       (second (re-find #"#([^.#]+)" (name (first node))))))
 
+(defn- control-base
+  "The id of the control named `field-key` in `input-html`, else `field-key`."
+  [field-key input-html]
+  (let [control (->> (tree-seq #(or (vector? %) (seq? %)) seq input-html)
+                     (filter #(named-control? (name field-key) %))
+                     first)]
+    (or (some-> control control-id) (name field-key))))
+
 (defn field-error-id
   "Id of a field's error container: the id of the control named `field-key`
    in `input-html` plus `-error`, so it is as unique on the page as that
@@ -175,10 +183,7 @@
   ([field-key]
    (str (name field-key) "-error"))
   ([field-key input-html]
-   (let [control (->> (tree-seq #(or (vector? %) (seq? %)) seq input-html)
-                      (filter #(named-control? (name field-key) %))
-                      first)]
-     (str (or (some-> control control-id) (name field-key)) "-error"))))
+   (str (control-base field-key input-html) "-error")))
 
 (defn update-controls
   "`input-html` with `f` applied to the attribute map of each visible control
@@ -214,22 +219,24 @@
        [:span.error error])]))
 
 (defn form-field
-  "Form field wrapper with label and error display.
-   
-   Args:
-     field-key: Keyword for field identification
-     label: String label for the field
-     input-html: Hiccup structure for the input element
-     errors: Optional collection of error messages
-     
-   Returns:
-     Hiccup form field structure"
-  [field-key label input-html errors]
-  (let [error-id (field-error-id field-key input-html)]
-    [:div {:class "form-field"}
-     [:label {:for (name field-key)} label]
-     (if (seq errors) (describe-input input-html field-key error-id) input-html)
-     (field-errors error-id errors)]))
+  "A field: `label`, `input-html` and its `errors`.
+
+   `opts`: :help, a hint under the control that a screen reader reads with
+   it, and :full?, the field spans the form's width."
+  ([field-key label input-html errors]
+   (form-field field-key label input-html errors nil))
+  ([field-key label input-html errors {:keys [help full?]}]
+   (let [error-id (field-error-id field-key input-html)
+         help-id  (str (control-base field-key input-html) "-help")]
+     [:div {:class (if full? "form-field full-width" "form-field")}
+      [:label {:for (name field-key)} label]
+      (cond-> input-html
+        help         (update-controls field-key
+                                      #(assoc % :aria-describedby
+                                              (str/trim (str (:aria-describedby %) " " help-id))))
+        (seq errors) (describe-input field-key error-id))
+      (when help [:small.help-text {:id help-id} help])
+      (field-errors error-id errors)])))
 
 ;; =============================================================================
 ;; Button Components
