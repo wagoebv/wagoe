@@ -173,3 +173,29 @@
     (page/keyboard-press pg "ArrowDown")
     (is (true? (page/evaluate pg "document.activeElement.matches('input.search-input')")))))
 
+(deftest ^:integration ^:e2e the-hints-say-esc-while-a-field-has-focus
+  ;; BOU-1206: typing turns the keys off, and the hints line says so
+  (spel/with-testing-page [pg]
+    (open-users! pg)
+    (let [shown? (fn [want]
+                   ;; keyboard.js marks <html> just after the focus event
+                   (fx/wait-for-js pg (str "document.documentElement.hasAttribute('data-keys-paused') === " want)
+                                   {:timeout 3000.0 :polling 50.0})
+                   (loc/is-visible? (page/locator pg ".kbd-hints .kbd-paused")))]
+      (is (false? (shown? false)) "hidden while the keys work")
+      (loc/focus (page/locator pg "input.search-input"))
+      (is (true? (shown? true)) "shown while the search field has focus")
+      (page/keyboard-press pg "Escape")
+      (is (false? (shown? false)) "hidden again once Esc leaves the field")
+      (loc/click (page/locator pg "tr.clickable-row input[type=checkbox] >> nth=0"))
+      ;; keyboard.js marks a tick after focus moves: let it run first
+      (page/evaluate pg "new Promise(r => setTimeout(r, 50))")
+      (is (false? (shown? false)) "a ticked checkbox leaves the keys on")
+      (page/keyboard-press pg "j")
+      (page/keyboard-press pg "i")
+      (is (true? (shown? true)) "shown in the inline editor, which owns its keys")
+      ;; Not full screen, where keyboard.js leaves Esc to the browser; a
+      ;; headless viewport the size of its screen looks like one
+      (page/evaluate pg "Object.defineProperty(window.screen, 'height', {get: () => 100000})")
+      (page/keyboard-press pg "Escape")
+      (is (false? (shown? false)) "one Esc cancels the edit, a row still ticked"))))

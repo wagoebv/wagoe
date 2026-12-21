@@ -952,6 +952,7 @@
  :common/kbd-close                  "sluiten"
  :common/kbd-filter                 "filters"
  :common/kbd-view                   "weergave"
+ :common/kbd-paused                 "sneltoetsen"
  :admin/kbd-prev-next               "vorige / volgende"
  :admin/kbd-to-list                 "lijst"
  :admin/empty-state-no-matches           "Geen {label} voor deze filters"

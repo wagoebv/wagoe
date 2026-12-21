@@ -3605,6 +3605,14 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
 }
 @media (pointer: coarse) { .kbd-hints { display: none; } }
 
+/* Typing in a field turns the keys off: keyboard.js marks <html>. Say so,
+   and that Esc turns them back on (BOU-1206) */
+.kbd-hints .kbd-paused { display: none; }
+[data-keys-paused] .kbd-hints {
+  & > span:not(.kbd-paused) { opacity: 0.45; }
+  & .kbd-paused { display: inline; }
+}
+
 /* -----------------------------------------------------------------------------
    5. Bulk bar: what to do with the selected rows
    ----------------------------------------------------------------------------- */

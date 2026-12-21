@@ -258,12 +258,17 @@
       return true;
     }
 
-    // First Esc leaves a field ('/' put you in the search): blur it, keep
-    // what was typed. Also in full screen, where the browser takes Esc too.
-    // An inline cell edit is left by cancelling it, below.
+    // First Esc gives the keys back wherever typing took them, as the hints
+    // promise (BOU-1206): an inline cell edit is cancelled, any other field
+    // blurred with what was typed kept. Also in full screen.
     const active = document.activeElement;
-    if (active && active !== document.body && active.matches('input, select, textarea') &&
-        !document.querySelector('.inline-cancel')) {
+    const inline = active && active.closest && active.closest('form.inline-edit-form');
+    const cancel = inline && (inline.querySelector('.inline-cancel') || document.querySelector('.inline-cancel'));
+    if (cancel) {
+      cancel.click();
+      return true;
+    }
+    if (isInputFocused()) {
       active.blur();
       return true;
     }
@@ -436,6 +441,23 @@
    */
   function init() {
     document.addEventListener('keydown', handleKeydown);
+    // Whether typing has the keys off, on <html>, for the key hints' CSS
+    // (BOU-1206). After the event, once: focusout runs before focus has moved
+    // on, and a swap, a history restore or a removed drawer can take a
+    // focused field away without one, so each key checks again too.
+    let markPending = false;
+    const markPaused = function () {
+      if (markPending) return;
+      markPending = true;
+      setTimeout(function () {
+        markPending = false;
+        document.documentElement.toggleAttribute('data-keys-paused', isInputFocused());
+      }, 0);
+    };
+    ['focusin', 'focusout', 'keydown', 'htmx:afterSwap', 'htmx:historyRestore'].forEach(function (type) {
+      document.addEventListener(type, markPaused);
+    });
+    markPaused(); // a field the browser focused before this script ran
     document.addEventListener('pointerdown', function (event) {
       clickedControl = event.target.closest ? event.target.closest('a, button, summary') : null;
     }, true);

@@ -2154,9 +2154,11 @@
 (deftest ^:unit the-list-shows-every-key-and-a-new-button-from-shared-ui
   (let [page #(str (ui/entity-list-page :users [sample-record] sample-entity-config {:page 1 :page-size 20} 1 % {}))
         kbd  [:common/kbd-search :common/kbd-move :common/kbd-page :common/kbd-select :common/kbd-filter :common/kbd-view
-              :common/kbd-open :common/kbd-edit :common/kbd-inline :common/kbd-saved-filter :common/kbd-close]]
+              :common/kbd-open :common/kbd-edit :common/kbd-inline :common/kbd-saved-filter :common/kbd-close
+              ;; shown while typing has the keys off (BOU-1206)
+              :common/kbd-paused]]
     (is (= (map str kbd) (re-seq #":common/kbd-[a-z-]+" (page sample-permissions)))
-        "the keys keyboard.js handles on an admin list, in order")
+        "the keys keyboard.js handles on an admin list, in order, then the Esc hint")
     (is (str/includes? (page sample-permissions) "[:a.button.primary {:class \"gap-2\", :href \"/web/admin/users/new\"}"))
     (is (str/includes? (page sample-permissions) "[:t :admin/button-new {:entity "))
     (is (not (str/includes? (page (assoc sample-permissions :can-create false)) "/web/admin/users/new"))
