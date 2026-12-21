@@ -231,8 +231,8 @@
 
 (def common-hidden-fields
   "Fields hidden in the admin UI even when an app's admin config lists them
-   (BOU-562). `should-be-hidden?` also hides, by default only, what
-   `secret-keys/secret-key?` names (BOU-981)."
+   (BOU-562). `should-be-hidden?` also hides what `secret-keys/secret-key?`
+   names (BOU-981), whatever the config says too (BOU-1146)."
   #{:password-hash :password-encrypted :secret :token
     :api-key :private-key :salt :hash
     :search-vector :tsv :fts-vector})
@@ -727,15 +727,24 @@
   (if manual-config
     (let [;; Detected secrets stay hidden whatever the manual config says: a
           ;; manual :hide-fields replaced this set, and a scaffolded
-          ;; #{:deleted-at} showed password hashes (BOU-562).
-          secrets (set (filter common-hidden-fields (:hide-fields auto-config)))
-          visible #(some->> % (remove secrets) vec)
+          ;; #{:deleted-at} showed password hashes (BOU-562) and any column
+          ;; only `secret-key?` names, such as :mfa-secret (BOU-1146).
+          secrets (set (filter should-be-hidden? (:hide-fields auto-config)))
+          hidden  (into secrets (:hide-fields manual-config (:hide-fields auto-config)))
+          ;; A hidden field named in a list, the search or a form is dropped:
+          ;; listed or searched, its value shows or can be guessed (BOU-1146)
+          visible #(some->> % (remove hidden) vec)
+          ;; A secret the app's own form names stays settable, as a write-only
+          ;; password input; a hash or a search vector does not (BOU-981)
+          named   (seq (filter (set (:editable-fields manual-config))
+                               (remove common-hidden-fields secrets)))
           merged (-> auto-config
                      (merge (dissoc manual-config :fields))  ; Merge all except :fields
                      (assoc :fields (merge-fields-config
                                      (:fields auto-config)
                                      (:fields manual-config)))
-                     (update :hide-fields #(into secrets %))
+                     (assoc :hide-fields hidden)
+                     (cond-> named (update :write-only-fields #(vec (distinct (concat % named)))))
                      (cond->
                       (:list-fields manual-config)   (update :list-fields visible)
                       (:search-fields manual-config) (update :search-fields visible)
