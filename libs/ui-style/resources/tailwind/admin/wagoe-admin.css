@@ -2416,15 +2416,12 @@ button.htmx-request::after,
    Page Entry Animations
    ============================================================================= */
 
+/* Opacity only: a transform, even while it runs, makes the page the
+   containing block of a fixed drawer inside it, which then opened inside the
+   page rather than on the screen (BOU-883) */
 @keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 
 /* Content area children fade in */
@@ -3516,7 +3513,8 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
 .facet-tab.active {
   background: var(--accent-primary-light);
   border-color: color-mix(in oklab, var(--accent-primary) 30%, transparent);
-  color: var(--accent-primary);
+  /* The accent on its own tint fell under 4.5:1 */
+  color: var(--text-primary);
 }
 .facet-count {
   font-family: var(--font-mono);
@@ -4444,6 +4442,18 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
     position: absolute;
     top: 11px;
     left: 14px;
+    /* Its box only: stretched across the card by a right inset, it took
+       every tap on the title */
+    right: auto;
+    width: auto;
+  }
+
+  /* A drawer, the record or the filters, is the whole screen on a phone */
+  .record-drawer {
+    top: 0;
+    width: 100vw;
+    z-index: var(--z-modal);
+    border-left: 0;
   }
   .admin-content .entity-list-page .data-table tbody td.actions-cell {
     position: absolute;

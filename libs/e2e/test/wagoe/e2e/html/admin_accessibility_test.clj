@@ -155,3 +155,65 @@
         (loc/click (page/locator pg "#record-drawer .drawer-close"))
         (wait-for! pg closed? "drawer closed")
         (is (= href (focused)))))))
+
+(defn- overflow [pg]
+  (page/evaluate pg "document.documentElement.scrollWidth - window.innerWidth"))
+
+(defn- box [pg selector]
+  (page/evaluate pg (str "(() => { const r = document.querySelector('" selector "').getBoundingClientRect();"
+                         " return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; })()")))
+
+(deftest ^:integration ^:e2e list-record-and-dashboard-fit-every-width
+  ;; BOU-883: no page scrolls sideways, and axe passes, on a phone, a tablet and a desktop
+  (spel/with-testing-page [pg]
+    (admin/login-as-admin! pg fx/*seed*)
+    (page/navigate pg (admin/admin-url "/users"))
+    (page/wait-for-load-state pg)
+    (let [record (page/evaluate pg "document.querySelector('tr.clickable-row').dataset.href")]
+      (is (some? record) "a record to open")
+      (doseq [scheme [:light :dark]
+              w      [390 768 1440]
+              [what path] [["the dashboard" (admin/admin-url "/")]
+                           ["the list" (admin/admin-url "/users")]
+                           ;; Status tabs, whose active one fell under 4.5:1
+                           ["a list with status tabs" (admin/admin-url "/tenants")]
+                           ["the record" (admin/app-url record)]]]
+        (page/emulate-media! pg {:color-scheme scheme})
+        (page/set-viewport-size! pg w 844)
+        (page/navigate pg path)
+        (page/wait-for-load-state pg)
+        (testing (str (name scheme) " " w "px: " what)
+          (when (= what "a list with status tabs")
+            (is (pos? (page/evaluate pg "document.querySelectorAll('.facet-tab.active').length"))))
+          (is (zero? (overflow pg)) "no sideways scroll")
+          (is (empty? (serious-violations pg))))))))
+
+(deftest ^:integration ^:e2e on-a-phone-a-drawer-is-the-whole-screen
+  ;; BOU-883: the page's entry animation left a transform that held a fixed
+  ;; drawer inside the page, and the card's checkbox cell took every tap on its title
+  (spel/with-testing-page [pg]
+    (open-users! pg "/users")
+    (doseq [w [390 768]]
+      (page/set-viewport-size! pg w 844)
+      (page/navigate pg (admin/admin-url "/users"))
+      (page/wait-for-load-state pg)
+      (testing (str w "px: a tap on a card's title opens its record, full screen")
+        (loc/click (page/locator pg "tr.clickable-row >> nth=0 >> td.c-title"))
+        (wait-for! pg "!!document.querySelector('#record-drawer')" "drawer open")
+        (is (= [0 0 w 844] (box pg "#record-drawer"))))
+      (testing (str w "px: the filters, full screen")
+        (page/navigate pg (admin/admin-url "/users"))
+        (page/wait-for-load-state pg)
+        (page/keyboard-press pg "f")
+        (wait-for! pg "!!document.querySelector('.filter-drawer')" "filters open")
+        (is (= [0 0 w 844] (box pg ".filter-drawer")))))
+    (testing "on a desktop, beside the list, under the topbar"
+      (page/set-viewport-size! pg 1440 844)
+      (page/navigate pg (admin/admin-url "/users"))
+      (page/wait-for-load-state pg)
+      (loc/click (page/locator pg "tr.clickable-row >> nth=0 >> td.c-title a"))
+      (wait-for! pg "!!document.querySelector('#record-drawer')" "drawer open")
+      (let [[x y] (box pg "#record-drawer")
+            topbar (page/evaluate pg "Math.round(document.querySelector('.admin-topbar').getBoundingClientRect().bottom)")]
+        (is (< 1000 x))
+        (is (<= (- topbar 1) y (+ topbar 1)) "where the topbar ends, not inside the page")))))
