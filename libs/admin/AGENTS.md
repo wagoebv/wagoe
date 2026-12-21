@@ -236,7 +236,10 @@ From a shell: `clj-nrepl-eval -p 7888 "(reset)"`. A CSS change needs
 `npm run build:css` and a refresh, no reset. Check light and dark mode and a
 narrow window. More in the [development reference](../../dev-docs/agents/development.md).
 
-<!-- The admin demo (seeded data for every screen) lands in another PR; link it here. -->
+For seeded data on every screen, run the
+[shop demo](../../examples/shop/README.md#the-admin-with-demo-data); stop the
+REPL above first, as its REPL takes port 7888 too.
+
 On the test profile `curl -X POST localhost:<port>/test/reset` wipes the
 database, seeds an admin and returns its credentials, as the e2e suite does;
 on a profile with a database, `bb create-admin` makes one.

@@ -241,8 +241,10 @@ contract; [libs/admin/AGENTS.md](libs/admin/AGENTS.md) says how to build one.
   named in the PR and approved by the maintainer, Thijs. Every other design
   choice is the contributor's call.
 
-Thijs answers within two working days and adds the `approved` label to a PR
-that meets the contract.
+Thijs answers within two working days of the last push, and adds the
+`approved` label to a PR that meets the contract. Asking for changes is an
+answer. Without one, any other core member who did not open the PR may add
+the label, unless it names a design departure.
 
 ### 🚀 **Releases**
 
