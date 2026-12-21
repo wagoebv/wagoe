@@ -863,13 +863,14 @@
 
 (defn wrap-nav
   "Binds `nav/*nav*` to the request's path, `groups-fn`'s groups, asked for
-   only when a page renders them, and the modules' `assets`, so any page can
-   render the sidebar. Keeps the handler's metadata."
+   only when a page renders them, the modules' `assets` and the app's `brand`,
+   so any page can render the sidebar. Keeps the handler's metadata."
   ([handler groups-fn] (wrap-nav handler groups-fn nil))
-  ([handler groups-fn assets]
+  ([handler groups-fn assets] (wrap-nav handler groups-fn assets nil))
+  ([handler groups-fn assets brand]
    (with-meta
      (fn [request]
-       (binding [nav/*nav* {:groups (delay (groups-fn)) :uri (:uri request) :assets assets}]
+       (binding [nav/*nav* {:groups (delay (groups-fn)) :uri (:uri request) :assets assets :brand brand}]
          (handler request)))
      (meta handler))))
 

@@ -3287,8 +3287,8 @@ button.htmx-request::after,
   align-items: center;
   justify-content: center;
   flex: none;
-  width: calc(var(--topbar-height) - 20px);
   height: calc(var(--topbar-height) - 20px);
+  aspect-ratio: 1;
   border-radius: var(--radius-box);
   background: var(--color-primary);
   color: var(--color-primary-content);

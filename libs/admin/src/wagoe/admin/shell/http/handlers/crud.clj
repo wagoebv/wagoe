@@ -151,7 +151,6 @@
                                       {:user user
                                        :current-entity entity-name
                                        :entity-configs entity-configs
-                                       :logo-url (:logo-url config)
                                        :flash {:type :success
                                                :message [:t :admin/flash-created {:label (introspection/singular-label entity-config entity-name)}]}}))))
           (catch Exception e
@@ -179,7 +178,6 @@
                                        {:user user
                                         :current-entity entity-name
                                         :entity-configs entity-configs
-                                        :logo-url (:logo-url config)
                                         :flash {:type :error
                                                ;; Only 4xx-mapped domain errors carry
                                                ;; client-safe messages; anything else is
@@ -208,7 +206,6 @@
                                       {:user user
                                        :current-entity entity-name
                                        :entity-configs entity-configs
-                                       :logo-url (:logo-url config)
                                        :flash {:type :error
                                                :message [:t :admin/flash-validation-errors]}}))
               ;; A form that was rejected is not a 200. The page is the same
@@ -294,7 +291,6 @@
                                     {:user user
                                      :current-entity entity-name
                                      :entity-configs (:entity-configs ctx)
-                                     :logo-url (:logo-url config)
                                      ;; A toast in the new page's region: out of band it would go with the body
                                      :flash {:type :success
                                              :message [:t :admin/flash-updated {:label (introspection/singular-label entity-config entity-name)}]}}))))
@@ -317,8 +313,7 @@
                                                                                       [:t :admin/flash-validation-errors])}))
                                       {:user user
                                        :current-entity entity-name
-                                       :entity-configs (:entity-configs ctx)
-                                       :logo-url (:logo-url config)}))
+                                       :entity-configs (:entity-configs ctx)}))
               (assoc :status (if conflict 409 422))))))))
 
 (defn validate-field-handler

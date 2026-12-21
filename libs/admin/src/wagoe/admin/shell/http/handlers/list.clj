@@ -101,8 +101,7 @@
                                {:user user
                                 :nav groups
                                 :current-entity nil
-                                :entity-configs entity-configs
-                                :logo-url (:logo-url config)}))))))
+                                :entity-configs entity-configs}))))))
 
 ;; =============================================================================
 ;; Entity List Handlers
@@ -447,8 +446,7 @@
                                    {:user user
                                     :current-entity entity-name
                                     :entity-configs entity-configs
-                                    :flash (:flash request)
-                                    :logo-url (:logo-url config)}))))
+                                    :flash (:flash request)}))))
        "Vary" "HX-Request, HX-Target"))))
 
 (defn entity-table-fragment-handler

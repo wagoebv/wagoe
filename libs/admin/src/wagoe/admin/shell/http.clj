@@ -32,7 +32,8 @@
    [wagoe.admin.shell.scoped-service :as scoped-service]
    [wagoe.core.http.access :as core-access]
    [wagoe.platform.core.http.nav :as nav]
-   [wagoe.user.shell.middleware :as user-middleware]))
+   [wagoe.user.shell.middleware :as user-middleware]
+   [clojure.string :as str]))
 
 ;; Facade re-export: consumers (e.g. http_test) resolve
 ;; `wagoe.admin.shell.http/create-entity-handler`.
@@ -87,17 +88,21 @@
   "The admin interface's web routes, as Reitit data.
 
    Paths are relative to :web-prefix below, not to /web.
-   All routes require authentication; the handlers check permissions.
+   All routes but /theme.css, the app's colours, require authentication; the
+   handlers check permissions.
    Routes use flexible-authentication-middleware for session or token auth."
   [admin-service schema-provider config user-service]
   (let [{auth-middleware :auth h :h} (request-scoped admin-service schema-provider config user-service)]
     [;; The app's :theme as a stylesheet: a file, so the CSP needs no inline
-     ;; style. Before /:entity, which would take it.
+     ;; style. Before /:entity, which would take it. Private, as the platform
+     ;; caches versioned assets: a CDN that ignores ?v= would pin one.
      ["/theme.css"
-      {:get {:handler (constantly {:status  200
+      {:get {:handler (constantly (if-let [css (layout/theme-css (:theme config))]
+                                    {:status  200
                                    :headers {"Content-Type"  "text/css; charset=utf-8"
-                                             "Cache-Control" "public, max-age=31536000, immutable"}
-                                   :body    (or (layout/theme-css (:theme config)) "")})
+                                               "Cache-Control" "private, max-age=31536000, immutable"}
+                                     :body    css}
+                                    {:status 404 :headers {} :body ""}))
              :summary "The app's theme tokens"}}]
      ["/"
       {:middleware [auth-middleware]
@@ -430,20 +435,22 @@
   (mapv (fn [[path data]] [path (assoc data :authorization :self)]) routes))
 
 (defn- shell-assets
-  "What the admin puts on every page in the shell: the app's stylesheets and
-   scripts, its `:theme` stylesheet first so the app's own can override it,
-   and its brand (BOU-886). The stylesheet's URL changes with the colour, so
-   it caches for good."
+  "The app's stylesheets and scripts for every shell page; the theme's
+   stylesheet first, so the app's own can override it."
   [config]
-  (let [theme (:theme config)
-        brand (into {} (remove (comp nil? val))
-                    {:name     (:name theme)
-                     :logo-url (or (:logo-url theme) (:logo-url config))})]
+  (let [css  (layout/theme-css (:theme config))
+        ;; Changes with what it holds, so it caches for good
+        href (str "/web/admin/theme.css?v=" (Integer/toHexString (hash css)))]
     (cond-> (select-keys config [:css :js])
-      (seq brand)            (assoc :brand brand)
-      (:primary-color theme) (update :css #(into [(str "/web/admin/theme.css?v="
-                                                       (Integer/toHexString (hash (:primary-color theme))))]
-                                                 %)))))
+      css (update :css #(into [href] %)))))
+
+(defn- shell-brand
+  "The app's name and logo for the sidebar of every shell page (BOU-886); a
+   blank one is none."
+  [config]
+  (not-empty (into {} (remove (comp str/blank? val))
+                   (merge (select-keys config [:logo-url])
+                          (select-keys (:theme config) [:name :logo-url])))))
 
 (defn admin-routes
   "Admin's contribution to the application's route table: the server-rendered
@@ -460,6 +467,7 @@
    ;; The app's own stylesheets and scripts, and its brand, on every page in
    ;; the shell
    :shell-assets (not-empty (shell-assets config))
+   :shell-brand  (shell-brand config)
 
    ;; Where these mount. Platform held this for six modules and a seventh could
    ;; not contribute routes without editing it (BOU-330).

@@ -87,18 +87,19 @@
 
 (defn- brand
   "The sidebar's mark and name: the app's logo, else its name with its first
-   letter as the mark, else Wagoe's. The app's brand comes from the request's
-   `:assets` (BOU-886); `:logo-url` in `opts` wins."
+   letter as the mark, else Wagoe's (BOU-886). A page's `:logo-url` wins."
   [opts]
-  (let [{:keys [name logo-url]} (:brand (:assets nav/*nav*))
-        logo (or (:logo-url opts) logo-url)]
-    (cond
-      logo [:img.sidebar-brand-logo {:src logo :alt (or name "")}]
-      name (list [:span.sidebar-brand-monogram {:aria-hidden "true"} (text/upper-case (subs name 0 1))]
-                 [:span {:class "nav-text sidebar-wordmark"} name])
-      :else (list
-             (icons/brand-logo {:size 48 :variant :icon :class "sidebar-brand-mark"})
-             [:span {:class "nav-text sidebar-wordmark"} "wagoe"]))))
+  (let [{:keys [name logo-url]} (:brand nav/*nav*)
+        logo (user-menu/safe-src (or (:logo-url opts) logo-url))]
+    (if logo
+      ;; The link's only content: its alt is its name
+      [:img.sidebar-brand-logo {:src logo :alt (or name [:t :admin/sidebar-dashboard])}]
+      (list (if name
+              ;; By code point, so a name starting with an emoji keeps it whole
+              [:span.sidebar-brand-monogram {:aria-hidden "true"}
+               (text/upper-case (subs name 0 (Character/charCount (.codePointAt ^String name 0))))]
+              (icons/brand-logo {:size 48 :variant :icon :class "sidebar-brand-mark"}))
+            [:span {:class "nav-text sidebar-wordmark"} (or name "wagoe")]))))
 
 (defn sidebar
   "The sidebar for `nav` (see the ns docstring). `opts` supports :logo-url for

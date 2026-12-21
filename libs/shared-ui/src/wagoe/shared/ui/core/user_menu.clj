@@ -21,10 +21,15 @@
        (seq from-email)         (subs from-email 0 (min 2 (count from-email)))
        :else                    "?"))))
 
+(defn safe-src
+  "`url` when it is an http(s) URL or a path on this site, for an img's src."
+  [url]
+  (some->> url str/trim (re-matches #"(?i)https?://\S+|/[^/\\]\S*")))
+
 (defn- avatar-src
   "The user's :avatar-url when it is an http(s) URL or a path on this site."
   [user]
-  (some->> (:avatar-url user) str/trim (re-matches #"(?i)https?://\S+|/[^/\\]\S*")))
+  (safe-src (:avatar-url user)))
 
 (defn avatar
   "The user's picture, else their initials."

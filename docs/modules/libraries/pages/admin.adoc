@@ -193,9 +193,11 @@ The admin wears Wagoe's look until your app sets its own brand under
 ----
 
 `:name` replaces Wagoe's name in the sidebar. Without a logo, its first letter
-is the mark. `:primary-color` is the primary token, for light and dark mode
-apart with `light-dark()`. Buttons, links, focus rings and selected rows
-derive their colour from it. It must be a CSS colour.
+is the mark. `:primary-color` is the primary token. Buttons, links, focus
+rings and the sidebar's active item take their colour from it. It must be a
+CSS colour. Give it as `light-dark()`, with a lighter value for dark mode and
+the always-dark sidebar, and check its contrast. Text on it is
+`--color-primary-content`, which you can set in your own stylesheet.
 
 For more than that, override the tokens in a stylesheet of your own, which
 the shell loads after its own:

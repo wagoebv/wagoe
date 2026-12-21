@@ -94,8 +94,7 @@
                                 (admin-ui/entity-detail-page entity-name entity-config record {} permissions (:page-opts ctx))
                                 {:user user
                                  :current-entity entity-name
-                                 :entity-configs (:entity-configs ctx)
-                                 :logo-url (:logo-url config)}))))))
+                                 :entity-configs (:entity-configs ctx)}))))))
 
 (defn new-entity-handler
   "Handler for new entity creation form.
@@ -160,8 +159,7 @@
                                                                                              entity-name nil {})})
                                    {:user user
                                     :current-entity entity-name
-                                    :entity-configs entity-configs
-                                    :logo-url (:logo-url config)}))))))))
+                                    :entity-configs entity-configs}))))))))
 
 (defn- row-index
   "An index for an added child row: random, so replicas do not hand out the
