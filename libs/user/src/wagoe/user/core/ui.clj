@@ -10,6 +10,7 @@
             [wagoe.shared.ui.core.home :as home]
             [wagoe.shared.ui.core.layout :as layout]
             [wagoe.shared.ui.core.modal :as modal]
+            [wagoe.shared.ui.core.page :as page]
             [wagoe.shared.ui.core.shell :as shell]
             [wagoe.shared.ui.core.table :as table-ui]
             [wagoe.shared.ui.core.icons :as icons]
@@ -348,10 +349,7 @@
 (defn- form-section
   "`fields` under `title`, laid out as the admin's forms are."
   [title & fields]
-  [:div.form-card
-   [:div.form-section
-    [:div.form-section-header [:h3.form-section-title title]]
-    (into [:div.form-fields] fields)]])
+  [:div.form-card (apply page/form-section {:title title} fields)])
 
 (defn create-user-form
   "Generate a form for creating new users based on CreateUserRequest schema.

@@ -35,6 +35,10 @@ covers them as such.
   `admin-pilot-page-layout`, `error-layout`, `main-navigation`, `sidebar`,
   `breadcrumbs`, `card`, `render-error-page`
 
+| `wagoe.shared.ui.core.page`
+| The admin's page pieces for an app's own pages: `page-header`,
+  `count-tile` and `form-section`
+
 | `wagoe.shared.ui.core.shell`, `wagoe.shared.ui.core.user-menu`
 | The admin shell (sidebar, topbar) and the signed-in user's menu
 
@@ -122,6 +126,29 @@ returned, and shows nil as an em dash:
 `display` also takes `:server-zone-id`, the zone a timestamp stored without
 one is read in, and the patterns `:date-time-format` and `:date-format`,
 as the admin's `:display` config does. Without a zone, a moment shows in UTC.
+
+== App pages
+
+An app page in the admin shell looks like the admin's own with these pieces.
+`form-field` takes `{:help "..." :full? true}`: a hint read with the control,
+and a field across the form's width.
+
+[source,clojure]
+----
+(require '[wagoe.shared.ui.core.page :as page]
+         '[wagoe.shared.ui.core.components :as ui])
+
+[:div.entity-detail-page
+ (page/page-header {:crumbs  [["Orders" "/orders"] [(:number order)]]
+                    :kicker  "Order"
+                    :title   (:number order)
+                    :actions [[:a.button.secondary {:href "/orders/new"} "New order"]]})
+ [:div.entity-grid
+  (page/count-tile {:href "/orders?status=late" :label "Late" :count 3 :tone :warning})]
+ (page/form-section {:title "Delivery" :description "Where the order goes"}
+                    (ui/form-field :street "Street" (ui/text-input :street (:street order)) nil
+                                   {:help "With house number" :full? true}))]
+----
 
 == Tables
 

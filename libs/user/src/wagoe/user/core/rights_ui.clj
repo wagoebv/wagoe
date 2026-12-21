@@ -11,6 +11,7 @@
             [wagoe.shared.ui.core.htmx :as htmx]
             [wagoe.shared.ui.core.icons :as icons]
             [wagoe.shared.ui.core.modal :as modal]
+            [wagoe.shared.ui.core.page :as page]
             [wagoe.shared.ui.core.shell :as shell]
             [wagoe.shared.ui.core.table :as table-ui]
             [wagoe.user.core.group :as group]
@@ -81,12 +82,7 @@
 (defn header
   "Breadcrumbs, `crumbs` [label href] pairs, the page's `actions` and `heading`."
   [crumbs heading & actions]
-  [:div.page-header
-   [:div.page-header-row
-    [:div.page-breadcrumbs
-     (interpose " / " (for [[label href] crumbs] (if href [:a {:href href} label] [:span label])))]
-    (into [:div.page-header-actions {:class "flex flex-wrap items-center gap-2"}] actions)]
-   [:h1.page-title heading]])
+  (page/page-header {:crumbs crumbs :title heading :actions actions}))
 
 (defn notice [{:keys [error]}]
   (when error [:div {:class "alert alert-error" :role "alert"} error]))

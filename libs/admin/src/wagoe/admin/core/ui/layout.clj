@@ -12,6 +12,7 @@
             [wagoe.shared.ui.core.home :as home]
             [wagoe.shared.ui.core.icons :as icons]
             [wagoe.shared.ui.core.layout :as layout]
+            [wagoe.shared.ui.core.page :as page]
             [wagoe.shared.ui.core.table :as table-ui]
             [wagoe.shared.ui.core.shell :as shell]
             [wagoe.user.core.ui :as user-ui]))
@@ -85,23 +86,15 @@
 (defn- dashboard-tile
   "An entity as a tile: its count, \"—\" when counting failed, and its
    `:summary` values when `stats` has them."
-  [{:keys [href icon label description entity] :or {icon :file}} stats {:keys [entity-configs display]}]
-  (let [{:keys [summary] :as stat} (get stats entity)
-        entity-config (get entity-configs entity)]
-    [:div.entity-card
-     [:a {:href href :class "entity-card-link"}
-      [:div.entity-card-head
-       [:span.entity-card-icon (icons/icon icon {:size 18})]
-       [:span.entity-card-title label]]
-      (when stat
-        [:div.entity-card-meta
-         (if-let [n (:count stat)]
-           [:span.entity-card-count [:t :admin/entity-card-count {:count n} n]]
-           [:span.entity-card-count {:title [:t :admin/dashboard-count-failed]} "—"])])
-      (when (seq summary)
-        (list/summary-line entity-config (assoc-in display [:overview :summary] summary)))
-      (when description
-        [:div.entity-card-description description])]]))
+  [{:keys [entity] :as item} stats {:keys [entity-configs display]}]
+  (let [{:keys [summary] n :count :as stat} (get stats entity)]
+    (page/count-tile
+     (merge item
+            (cond n    {:count [:t :admin/entity-card-count {:count n} n]}
+                  stat {:count "—" :count-title [:t :admin/dashboard-count-failed]})
+            {:body (when (seq summary)
+                     (list/summary-line (get entity-configs entity)
+                                        (assoc-in display [:overview :summary] summary)))}))))
 
 (defn- dashboard-link
   "A page that is not an entity: a tile like an entity's, without a count."

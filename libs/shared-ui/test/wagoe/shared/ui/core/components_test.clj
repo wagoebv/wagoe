@@ -220,6 +220,7 @@
                                          ["Invalid"])
           [input] (with-attr result :aria-describedby)]
       (is (= "signup-email-error" (:aria-describedby input)))
+      (is (some #(= {:for "signup-email"} (second %)) (elements result)) "the label names the control")
       (is (some #(= "signup-email-error" (:id (second %))) (elements result)))))
 
   (testing "a control submitted as name[] is matched"
@@ -234,6 +235,21 @@
                                               [:input {:type "checkbox" :name "flag" :id "flag"}])
                                         ["Required"])]
       (is (= ["checkbox"] (map :type (with-attr result :aria-invalid)))))))
+
+(deftest ^:unit form-field-help-and-width-test
+  (testing "the help text is read with the control, before its errors"
+    (let [result  (components/form-field :email "Email" (components/email-input :email "x")
+                                         ["Invalid"] {:help "We never share it"})
+          [input] (with-attr result :aria-describedby)]
+      (is (= "email-help email-error" (:aria-describedby input)))
+      (is (some #(= ["email-help" "We never share it"] [(:id (second %)) (last %)])
+                (filter #(and (vector? %) (= :small.help-text (first %))) (tree-seq vector? seq result))))))
+
+  (testing "full? spans the form's width; without options nothing changes"
+    (let [input (components/email-input :email "x")]
+      (is (= "form-field full-width" (:class (second (components/form-field :email "Email" input nil {:full? true})))))
+      (is (= (components/form-field :email "Email" input nil)
+             (components/form-field :email "Email" input nil {}))))))
 
 (deftest ^:unit validation-errors-announced-test
   (is (= "alert" (:role (second (components/validation-errors ["Name is required"]))))))
