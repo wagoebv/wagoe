@@ -242,7 +242,8 @@ contract; [libs/admin/AGENTS.md](libs/admin/AGENTS.md) says how to build one.
   choice is the contributor's call.
 
 Thijs answers within two working days and adds the `approved` label to a PR
-that meets the contract.
+that meets the contract. Without an answer by then, any other core member may
+add it.
 
 ### 🚀 **Releases**
 
