@@ -706,6 +706,23 @@
                                                                 :sortable false :filterable false)))
                                    % write-only))))))
 
+(def ^:private not-secret-types
+  "A counter, a flag or a date named like a secret is not one (:max-tokens,
+   :has-password): hidden by default, shown when an app's config asks."
+  #{:int :decimal :boolean :instant :date :time})
+
+(defn- forced-hidden
+  "The keys of `fields` no manual config may show: a BOU-562 name, and any
+   other hidden or secret-named field that can hold a secret, a secondary
+   table's or one only the manual config declares included (BOU-1146)."
+  [fields]
+  (set (keep (fn [[k f]]
+               (when (or (contains? common-hidden-fields k)
+                         (and (or (:hidden f) (should-be-hidden? k))
+                              (not (not-secret-types (:type f)))))
+                 k))
+             fields)))
+
 (defn build-entity-config
   "Build complete entity configuration by merging auto-detected with manual.
 
@@ -729,27 +746,30 @@
           ;; manual :hide-fields replaced this set, and a scaffolded
           ;; #{:deleted-at} showed password hashes (BOU-562) and any column
           ;; only `secret-key?` names, such as :mfa-secret (BOU-1146).
-          secrets (set (filter should-be-hidden? (:hide-fields auto-config)))
+          fields  (merge-fields-config (:fields auto-config) (:fields manual-config))
+          secrets (forced-hidden fields)
           hidden  (into secrets (:hide-fields manual-config (:hide-fields auto-config)))
+          ;; A secret the app's own form names stays settable, as a write-only
+          ;; password input, unless it hides it too; a hash or a search vector
+          ;; does not (BOU-981)
+          named   (set (filter (set (:editable-fields manual-config))
+                               (remove (into common-hidden-fields (:hide-fields manual-config)) secrets)))
           ;; A hidden field named in a list, the search or a form is dropped:
           ;; listed or searched, its value shows or can be guessed (BOU-1146)
-          visible #(some->> % (remove hidden) vec)
-          ;; A secret the app's own form names stays settable, as a write-only
-          ;; password input; a hash or a search vector does not (BOU-981)
-          named   (seq (filter (set (:editable-fields manual-config))
-                               (remove common-hidden-fields secrets)))
+          visible #(some->> %2 (remove %1) vec)
           merged (-> auto-config
                      (merge (dissoc manual-config :fields))  ; Merge all except :fields
-                     (assoc :fields (merge-fields-config
-                                     (:fields auto-config)
-                                     (:fields manual-config)))
+                     (assoc :fields fields)
                      (assoc :hide-fields hidden)
-                     (cond-> named (update :write-only-fields #(vec (distinct (concat % named)))))
+                     (cond-> (seq named) (update :write-only-fields #(into (set %) named)))
+                     ;; Detected ones too: a hidden field searched by default
+                     ;; is the same oracle
+                     (update :list-fields #(visible hidden %))
+                     (update :search-fields #(visible hidden %))
+                     (update :detail-fields #(visible hidden %))
                      (cond->
-                      (:list-fields manual-config)   (update :list-fields visible)
-                      (:search-fields manual-config) (update :search-fields visible)
-                      (:detail-fields manual-config) (update :detail-fields visible)
-                      (:editable-fields manual-config) (update :editable-fields visible)))]
+                      ;; A named secret keeps its place on the form
+                      (:editable-fields manual-config) (update :editable-fields #(visible (apply disj hidden named) %))))]
       ;; :editable-fields is derived from :readonly-fields, so it has to be
       ;; recomputed once the manual config has had its say. The merge above
       ;; left it at what parse-table-metadata computed from the auto-detected
