@@ -277,6 +277,12 @@
   [contributions]
   (not-empty (apply merge-with into {} (keep :shell-assets contributions))))
 
+(defn shell-brand
+  "The first contribution's `:shell-brand`, `{:name .. :logo-url ..}`: one
+   app, one brand, not a mix of two modules' (BOU-886)."
+  [contributions]
+  (first (keep :shell-brand contributions)))
+
 (defn module-route-contributions
   "Fold every module's routes into {:static [..] :web [..] :api [..]}.
 
@@ -743,7 +749,8 @@
                         (http-interceptors/wrap-nav
                          final-handler
                          (if (some fn? contributions) collect (constantly (collect)))
-                         (shell-assets (keep tagged-contribution module-routes))))
+                         (shell-assets (keep tagged-contribution module-routes))
+                         (shell-brand (keep tagged-contribution module-routes))))
         ;; Outermost, so everything downstream reads the same client address.
         final-handler (http-interceptors/wrap-client-ip final-handler trusted-proxies)]
 

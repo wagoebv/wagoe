@@ -17,7 +17,9 @@
    `:other`. Other items stay in the group that declared them.
 
    It may also carry `:shell-assets`, `{:css [..] :js [..]}`, which every page
-   in the shell loads after the shell's own.
+   in the shell loads after the shell's own, and `:shell-brand`,
+   `{:name .. :logo-url ..}`, the app's name and logo in the sidebar; the first
+   module's counts.
 
    The platform binds `*nav*` around each request, so a page renders the whole
    sidebar without depending on the modules in it."
@@ -25,7 +27,7 @@
             [wagoe.platform.core.http.access :as access]))
 
 (def ^:dynamic *nav*
-  "`{:groups [..] :uri \"..\" :request .. :assets {:css [..] :js [..]}}` for
+  "`{:groups [..] :uri \"..\" :request .. :assets {:css [..] :js [..]} :brand {..}}` for
    the request being handled: every module's groups, ordered (or a delay of
    them), the path asked for, every module's `:shell-assets`, and once the
    router's middleware ran, the request it hands on: authenticated, its

@@ -8,6 +8,7 @@
             [malli.util :as mu]
             [reitit.ring :as ring]
             [wagoe.admin.ports :as ports]
+            [wagoe.admin.core.ui.layout :as layout]
             [wagoe.admin.schema :as schema]
             [wagoe.admin.shell.http :as admin-http]
             [wagoe.admin.shell.http.support :as support]
@@ -83,7 +84,7 @@
                  other-module-page
                  (ring/ring-handler (ring/router (admin-http/web-routes service provider config nil) {:conflicts nil})))
         h      (interceptors/wrap-nav (cond-> h (not (::raw extra)) interceptors/wrap-nav-request)
-                                      #(vector (:admin ((:nav routes)))) (:shell-assets routes))]
+                                      #(vector (:admin ((:nav routes)))) (:shell-assets routes) (:shell-brand routes))]
     (:body (h (merge {:request-method :get :uri uri :headers {} :query-params {} :user (or user admin)
                       :i18n/catalogue catalogue :i18n/default-locale :en}
                      (dissoc extra ::settings ::raw))))))
@@ -241,3 +242,37 @@
     (is (fn? (badge-of status {:status "open"})) "a field it filters on: a badge")
     (is (nil? (badge-of status {:stauts "open"})) "a typo, which the count would drop and count every row")
     (is (nil? (badge-of {:status {:name :status :type :string :filterable false}} {:status "open"})))))
+
+(deftest ^:integration the-apps-theme-reaches-every-page-in-the-shell
+  ;; BOU-886: the admin wears the app's brand, not Wagoe's
+  (let [theme {::settings {:theme {:name "Acme" :primary-color "#7A3E9D"}}}]
+    (doseq [[what body] [["an admin page" (page "/notes" admin false theme)]
+                         ["another module's page" (page "/web/admin/workflows" admin true theme)]]]
+      (testing what
+        (is (str/includes? body "sidebar-brand-monogram"))
+        (is (str/includes? body ">Acme</span>"))
+        (is (not (str/includes? body ">wagoe</span>")))
+        (is (re-find #"href=\"/web/admin/theme\.css\?v=[0-9a-f]+\"" body))
+        (is (< (str/index-of body "/web/admin/theme.css") (str/index-of body "/css/monitoring.css"))
+            "before the app's own stylesheets, which may override it")))
+    (testing "the stylesheet sets the primary token"
+      (is (= ":root { --color-primary: #7A3E9D; }\n" (page "/theme.css" admin false theme))))
+    (testing "without a theme: Wagoe's mark, and no stylesheet"
+      (let [body (page "/notes")]
+        (is (str/includes? body ">wagoe</span>"))
+        (is (not (str/includes? body "theme.css")))))))
+
+(deftest ^:unit ^:security a-theme-colour-is-only-a-colour
+  ;; It is written into a stylesheet
+  (let [color? #(m/validate (mu/get schema/AdminConfig :theme) {:primary-color %})]
+    (is (color? "#7A3E9D"))
+    (is (color? "light-dark(#7A3E9D, #C9A2E0)"))
+    (is (color? "oklch(55% 0.15 300)"))
+    (is (not (color? "red; } body { display: none")))
+    (is (not (color? "url(https://example.com/x)")) "no url()")
+    (is (not (color? "url(evil.png)")) "not even with a relative path")
+    (is (not (color? "image-set(x)")))
+    (is (nil? (layout/theme-css {:primary-color "url(evil.png)"})) "nor written, whatever the config check")))
+
+(deftest ^:unit a-blank-theme-name-is-none
+  (is (nil? (:shell-brand (admin-http/admin-routes nil nil {:theme {:name " "}} nil)))))

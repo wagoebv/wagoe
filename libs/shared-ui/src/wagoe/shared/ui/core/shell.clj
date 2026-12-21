@@ -15,7 +15,8 @@
             [wagoe.shared.ui.core.icons :as icons]
             [wagoe.shared.ui.core.layout :as layout]
             [wagoe.shared.ui.core.user-menu :as user-menu]
-            [wagoe.platform.core.http.nav :as nav]))
+            [wagoe.platform.core.http.nav :as nav]
+            [wagoe.core.utils.text :as text]))
 
 (defn- nav-text
   "A label that truncates with an ellipsis; the title shows all of it."
@@ -84,6 +85,22 @@
   (when-let [{:keys [groups uri]} nav/*nav*]
     (nav/for-user (force groups) uri user)))
 
+(defn- brand
+  "The sidebar's mark and name: the app's logo, else its name with its first
+   letter as the mark, else Wagoe's (BOU-886). A page's `:logo-url` wins."
+  [opts]
+  (let [{:keys [name logo-url]} (:brand nav/*nav*)
+        logo (user-menu/safe-src (or (:logo-url opts) logo-url))]
+    (if logo
+      ;; The link's only content: its alt is its name
+      [:img.sidebar-brand-logo {:src logo :alt (or name [:t :admin/sidebar-dashboard])}]
+      (list (if name
+              ;; By code point, so a name starting with an emoji keeps it whole
+              [:span.sidebar-brand-monogram {:aria-hidden "true"}
+               (text/upper-case (subs name 0 (Character/charCount (.codePointAt ^String name 0))))]
+              (icons/brand-logo {:size 48 :variant :icon :class "sidebar-brand-mark"}))
+            [:span {:class "nav-text sidebar-wordmark"} (or name "wagoe")]))))
+
 (defn sidebar
   "The sidebar for `nav` (see the ns docstring). `opts` supports :logo-url for
    a custom brand image."
@@ -95,11 +112,7 @@
      ;; One row the height of the topbar: the mark at full height and the
      ;; wordmark. The text is nav-text, so a closed sidebar keeps the mark.
      [:a {:class "sidebar-brand" :href home/*path*}
-      (if-let [logo-url (:logo-url opts)]
-        [:img.sidebar-brand-logo {:src logo-url :alt ""}]
-        (list
-         (icons/brand-logo {:size 48 :variant :icon :class "sidebar-brand-mark"})
-         [:span {:class "nav-text sidebar-wordmark"} "wagoe"]))]]
+      (brand opts)]]
     [:nav.admin-sidebar-nav
      (map nav-group nav)]
     [:div.admin-sidebar-footer

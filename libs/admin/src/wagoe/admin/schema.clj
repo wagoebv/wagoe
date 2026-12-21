@@ -13,6 +13,17 @@
    [malli.core :as m]
    [wagoe.admin.core.display :as display]))
 
+(def ^:private colour-functions
+  #{"rgb" "rgba" "hsl" "hsla" "hwb" "lab" "lch" "oklab" "oklch" "color" "color-mix" "light-dark"})
+
+(defn css-colour?
+  "Whether `s` is only a CSS colour: hex, a name, or the colour functions,
+   nothing that loads or escapes the declaration it is written into."
+  [s]
+  (boolean (and (string? s)
+                (re-matches #"[#a-zA-Z0-9(),.%\s-]+" s)
+                (every? colour-functions (map second (re-seq #"([a-zA-Z-]+)\s*\(" s))))))
+
 ;; =============================================================================
 ;; Admin Configuration Schemas
 ;; =============================================================================
@@ -286,11 +297,13 @@
          :description "Global UI configuration (can be overridden per-entity)"}
     UIConfig]
    [:theme {:optional true
-            :description "UI theme configuration"}
+            :description "The app's brand on every page in the shell"}
     [:map {:closed true}
-     [:name {:optional true} :string]
-     [:primary-color {:optional true} :string]
-     [:logo-url {:optional true} :string]]]
+     [:name {:optional true :description "Shown in the sidebar instead of Wagoe's"} [:string {:min 1}]]
+     ;; A CSS colour only: it is written into a stylesheet
+     [:primary-color {:optional true :description "The primary token, e.g. \"#7A3E9D\" or \"light-dark(#7A3E9D, #C9A2E0)\""}
+      [:fn {:error/message "a CSS colour, such as #7A3E9D or light-dark(#7A3E9D, #C9A2E0)"} css-colour?]]
+     [:logo-url {:optional true :description "The sidebar's logo"} :string]]]
    [:css {:optional true
           :description "Paths of the app's stylesheets, loaded on every page in the shell after the shell's"}
     [:sequential :string]]

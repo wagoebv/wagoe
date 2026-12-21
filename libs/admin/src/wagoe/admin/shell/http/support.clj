@@ -485,7 +485,7 @@
   "The admin page saying why `entity-name` cannot be created, or nil when it
    can. A create form that could never be saved is refused up front (BOU-494).
    A 500: the config is at fault, not the request."
-  [request config schema-provider user entity-name entity-config]
+  [request _config schema-provider user entity-name entity-config]
   (when (seq (:create-config-errors entity-config))
     (let [{entity-configs :configs} (entity-configs schema-provider)]
       (-> (html-response request
@@ -493,8 +493,7 @@
                           (admin-ui/create-config-error entity-name entity-config)
                           {:user           user
                            :current-entity entity-name
-                           :entity-configs entity-configs
-                           :logo-url       (:logo-url config)}))
+                           :entity-configs entity-configs}))
           (ring-response/status 500)))))
 
 (defn create-disabled-response

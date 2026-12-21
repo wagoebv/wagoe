@@ -5,6 +5,7 @@
    the sidebar of the shell in `wagoe.shared.ui.core.shell`, the dashboard
    home, 403/404 error pages and the `build-table-url` helper."
   (:require [wagoe.admin.core.schema-introspection :as introspection]
+            [wagoe.admin.schema :as admin-schema]
             [wagoe.admin.core.ui.base :as base]
             [wagoe.admin.core.ui.list :as list]
             [wagoe.platform.core.http.nav :as nav]
@@ -46,6 +47,15 @@
 (def admin-shell
   "`content` in the shell. `opts`: :user, :page-title, :logo-url."
   shell/admin-shell)
+
+(defn theme-css
+  "The stylesheet an app's `:theme` sets: its :primary-color as the primary
+   token, which the admin's other accent tokens derive from; nil without one,
+   or with one that is not only a colour."
+  [theme]
+  (let [color (:primary-color theme)]
+    (when (admin-schema/css-colour? color)
+      (str ":root { --color-primary: " color "; }\n"))))
 
 (defn admin-layout
   "A complete admin page: `content` in the shell.
