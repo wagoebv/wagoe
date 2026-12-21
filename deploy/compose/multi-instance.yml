@@ -57,7 +57,6 @@ services:
       POSTGRES_USER: wagoe
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
     volumes:
-      # A volume of its own for 19: the old one stays until the restore checks out
       - pgdata19:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U wagoe -d wagoe"]

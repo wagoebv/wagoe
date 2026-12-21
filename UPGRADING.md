@@ -16,29 +16,24 @@ mode you'd see without it, and the fix.
 
 The compose files, the deploy examples and the embedded test binaries move to
 PostgreSQL 19; 15 or newer is supported. A database does not move across a
-major version by itself, and the root compose file now mounts its volume at
-`/var/lib/postgresql`, where the image keeps its data since 18; the old mount
-missed it: the data sat in an unnamed volume of the container, not in
-`wagoe_pgdata`. So dump your dev database before you pull this change, then
-restore it into `wagoe_pgdata`, and remove the unnamed volume only once the
-restored data checks out (with your own `POSTGRES_USER` and `POSTGRES_DB`, if
-you set them):
+major version by itself. The root compose file now mounts `wagoe_pgdata` at
+`/var/lib/postgresql`, where the image keeps its data since 18. The old mount
+missed that directory, so the data sat in an unnamed volume. Dump it before
+you pull and restore it into `wagoe_pgdata` (use your own `POSTGRES_USER` and
+`POSTGRES_DB` if you set them):
 
 ```bash
-# before the pull: the dump, and the name of the volume that holds the data
+# before the pull: the dump, and the volume that holds the data
 docker compose exec -T db pg_dump -U postgres -Fc wagoe_dev > wagoe_dev.dump
 old=$(docker inspect wagoe-db -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}')
-docker compose down && git pull && docker compose up -d --wait db
+docker compose down && git pull && docker compose up -d --wait db  # no -v: it drops the caches and the old data
 docker compose exec -T db pg_restore -U postgres -d wagoe_dev < wagoe_dev.dump
 docker volume rm "$old"  # once the restored data checks out
 ```
 
-`down` without `-v`: that flag also removes the logs, docs and Maven and
-Clojure cache volumes, and the old data with them.
-
-`deploy/compose/multi-instance.yml` moves from 17, and its volume mount too; on
-an old volume PostgreSQL 19 refuses to start. Its database moves to the new
-volume `pgdata19` the same way:
+`deploy/compose/multi-instance.yml` and `deploy/compose/per-service.yml` move
+from 17. On the old volume PostgreSQL 19 refuses to start, so each database
+moves to a new volume, `pgdata19`. Multi-instance kept its data in `pgdata`:
 
 ```bash
 f=deploy/compose/multi-instance.yml
@@ -46,6 +41,18 @@ docker compose -f $f exec -T postgres pg_dump -U wagoe -Fc wagoe > wagoe.dump  #
 docker compose -f $f down && git pull && docker compose -f $f up -d --wait postgres
 docker compose -f $f exec -T postgres pg_restore -U wagoe -d wagoe < wagoe.dump
 docker volume rm wagoe-multi-instance_pgdata  # once the restored data checks out
+```
+
+Per-service had no volume of its own, so its data sat in an unnamed one:
+
+```bash
+f=deploy/compose/per-service.yml
+# before the pull: the dump, and the volume that holds the data
+docker compose -f $f exec -T postgres pg_dump -U wagoe -Fc wagoe > wagoe.dump
+old=$(docker inspect $(docker compose -f $f ps -q postgres) -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Name}}{{end}}{{end}}')
+docker compose -f $f down && git pull && docker compose -f $f up -d --wait postgres
+docker compose -f $f exec -T postgres pg_restore -U wagoe -d wagoe < wagoe.dump
+docker volume rm "$old"  # once the restored data checks out
 ```
 
 ## 1.2.x → 1.3.0
