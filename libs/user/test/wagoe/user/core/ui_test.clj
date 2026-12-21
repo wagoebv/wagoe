@@ -96,7 +96,10 @@
     (is (= [:span.empty-value "—"] (cell [])))))
 
 (deftest ^:unit the-create-form-says-what-administrator-does
-  (is (str/includes? (pr-str (ui/create-user-page)) ":admin.users/role-help")))
+  (let [page (pr-str (ui/create-user-page))]
+    (is (str/includes? page ":admin.users/role-help"))
+    (is (str/includes? page ":aria-describedby \"role-help\"") "read with the Administrator field")
+    (is (str/includes? page "{:id \"role-help\"}"))))
 
 (deftest ^:unit the-sessions-crumb-goes-to-the-one-user-list
   (is (str/includes? (pr-str (ui/user-sessions-page {:id 7 :name "Ada"} [] nil {:user {:role :admin}}))
