@@ -675,6 +675,11 @@
                           (update :editable-fields #(some->> % (remove generated) vec))
                           (update :fields #(reduce (fn [fs k] (assoc-in fs [k :readonly] true)) % generated))))))
 
+(defn- drop-keys
+  "`xs` without the keys in `ks`, as a vector; nil stays nil."
+  [ks xs]
+  (some->> xs (remove ks) vec))
+
 (defn- write-only-applied
   "`config` with its write-only fields on the form as a password input, even
    one detected as a secret and hidden, unless `manual-config` names the form's
@@ -683,7 +688,7 @@
   [config manual-config]
   (let [write-only (set (remove (set/difference common-hidden-fields settable-secrets)
                                 (:write-only-fields config)))
-        without    #(some->> % (remove write-only) vec)
+        without    (partial drop-keys write-only)
         readonly   (set (:readonly-fields config))]
     (if (empty? write-only)
       config
@@ -712,16 +717,14 @@
   #{:int :decimal :boolean :instant :date :time})
 
 (defn- forced-hidden
-  "The keys of `fields` no manual config may show: a BOU-562 name, and any
-   other hidden or secret-named field that can hold a secret, a secondary
-   table's or one only the manual config declares included (BOU-1146)."
+  "Keys of `fields` no manual config may show: BOU-562 names, and any hidden
+   or secret-named field whose type can hold a secret (BOU-1146)."
   [fields]
-  (set (keep (fn [[k f]]
-               (when (or (contains? common-hidden-fields k)
-                         (and (or (:hidden f) (should-be-hidden? k))
-                              (not (not-secret-types (:type f)))))
-                 k))
-             fields)))
+  (set (for [[k f] fields
+             :when (or (contains? common-hidden-fields k)
+                       (and (or (:hidden f) (should-be-hidden? k))
+                            (not (not-secret-types (:type f)))))]
+         k)))
 
 (defn build-entity-config
   "Build complete entity configuration by merging auto-detected with manual.
@@ -742,34 +745,25 @@
        {:label \"System Users\" :list-fields [:email :name :role]})"
   [auto-config manual-config]
   (if manual-config
-    (let [;; Detected secrets stay hidden whatever the manual config says: a
-          ;; manual :hide-fields replaced this set, and a scaffolded
-          ;; #{:deleted-at} showed password hashes (BOU-562) and any column
-          ;; only `secret-key?` names, such as :mfa-secret (BOU-1146).
+    (let [;; Secrets stay hidden whatever the manual config says (BOU-562, BOU-1146)
           fields  (merge-fields-config (:fields auto-config) (:fields manual-config))
           secrets (forced-hidden fields)
           hidden  (into secrets (:hide-fields manual-config (:hide-fields auto-config)))
-          ;; A secret the app's own form names stays settable, as a write-only
-          ;; password input, unless it hides it too; a hash or a search vector
-          ;; does not (BOU-981)
-          named   (set (filter (set (:editable-fields manual-config))
-                               (remove (into common-hidden-fields (:hide-fields manual-config)) secrets)))
-          ;; A hidden field named in a list, the search or a form is dropped:
-          ;; listed or searched, its value shows or can be guessed (BOU-1146)
-          visible #(some->> %2 (remove %1) vec)
+          ;; A secret the form names stays settable, write-only (BOU-981)
+          named   (set/difference (set/intersection secrets (set (:editable-fields manual-config)))
+                                  common-hidden-fields (set (:hide-fields manual-config)))
+          ;; Listed or searched, a hidden field's value shows or can be guessed
+          visible (partial drop-keys hidden)
           merged (-> auto-config
                      (merge (dissoc manual-config :fields))  ; Merge all except :fields
-                     (assoc :fields fields)
-                     (assoc :hide-fields hidden)
-                     (cond-> (seq named) (update :write-only-fields #(into (set %) named)))
-                     ;; Detected ones too: a hidden field searched by default
-                     ;; is the same oracle
-                     (update :list-fields #(visible hidden %))
-                     (update :search-fields #(visible hidden %))
-                     (update :detail-fields #(visible hidden %))
+                     (assoc :fields fields :hide-fields hidden)
+                     (update :list-fields visible)
+                     (update :search-fields visible)
+                     (update :detail-fields visible)
                      (cond->
+                      (seq named) (update :write-only-fields #(into (set %) named))
                       ;; A named secret keeps its place on the form
-                      (:editable-fields manual-config) (update :editable-fields #(visible (apply disj hidden named) %))))]
+                      (:editable-fields manual-config) (update :editable-fields (partial drop-keys (set/difference hidden named)))))]
       ;; :editable-fields is derived from :readonly-fields, so it has to be
       ;; recomputed once the manual config has had its say. The merge above
       ;; left it at what parse-table-metadata computed from the auto-detected

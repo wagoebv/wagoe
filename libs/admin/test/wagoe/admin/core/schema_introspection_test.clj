@@ -280,73 +280,82 @@
 ;; Entity Config Merging Tests
 ;; =============================================================================
 
+(defn- table
+  "`entity`'s detected config: an id key and `cols`, each a column name
+   (VARCHAR) or [name sql-type]."
+  [entity & cols]
+  (introspection/parse-table-metadata
+   entity (into [{:name "id" :type "UUID" :not-null true :primary-key true}]
+                (map (fn [c] (let [[n t] (if (string? c) [c "VARCHAR"] c)] {:name n :type t})))
+                cols)))
+
 (deftest ^:unit ^:security a-manual-config-cannot-un-hide-a-secret
   ;; A manual :hide-fields replaced the detected set, so a scaffolded
   ;; #{:deleted-at} showed and edited password hashes and API keys (BOU-562).
-  (let [col  (fn [n] {:name n :type "VARCHAR" :not-null false :default nil :primary-key false})
-        auto (introspection/parse-table-metadata
-              :accounts [{:name "id" :type "UUID" :not-null true :default nil :primary-key true}
-                         (col "name") (col "api_key") (col "password_hash") (col "deleted_at")])
-        cfg  (introspection/build-entity-config
-              auto {:hide-fields #{:deleted-at}
-                    :list-fields [:name :api-key]
-                    :search-fields [:name :password-hash]})]
+  (let [cfg (introspection/build-entity-config
+             (table :accounts "name" "api_key" "password_hash" "deleted_at")
+             {:hide-fields #{:deleted-at}
+              :list-fields [:name :api-key]
+              :search-fields [:name :password-hash]})]
     (is (= #{:deleted-at :api-key :password-hash} (set (:hide-fields cfg))))
     (doseq [k [:list-fields :search-fields :detail-fields :editable-fields]]
       (is (not-any? #{:api-key :password-hash} (get cfg k)) (str k)))))
 
 (deftest ^:unit ^:security a-secret-the-form-names-is-set-never-shown
   ;; BOU-981: an app that names :smtp-password in its own form keeps setting
-  ;; it, now as a write-only password input, never listed or shown (BOU-1146).
-  (let [col  (fn [n] {:name n :type "VARCHAR" :not-null false :default nil :primary-key false})
-        auto (introspection/parse-table-metadata
-              :settings [{:name "id" :type "UUID" :not-null true :default nil :primary-key true}
-                         (col "host") (col "smtp_password")])
-        cfg  (introspection/build-entity-config auto {:editable-fields [:host :smtp-password]
-                                                      :list-fields [:host :smtp-password]
-                                                      :detail-fields [:host :smtp-password]})]
+  ;; it, as a write-only password input, never listed or shown (BOU-1146).
+  (let [auto  (table :settings "host" "smtp_password")
+        build #(introspection/build-entity-config auto %)]
     (is (introspection/should-be-hidden? :smtp-password))
-    (is (= [:host :smtp-password] (:editable-fields cfg)))
-    (is (= :password-input (get-in cfg [:fields :smtp-password :widget])))
-    (is (= [:host] (:list-fields cfg)))
-    (is (= [:host] (:detail-fields cfg)))))
+    (testing "on the form, off the list and the record"
+      (let [cfg (build {:editable-fields [:host :smtp-password]
+                        :list-fields [:host :smtp-password]
+                        :detail-fields [:host :smtp-password]})]
+        (is (= [:host :smtp-password] (:editable-fields cfg)))
+        (is (= :password-input (get-in cfg [:fields :smtp-password :widget])))
+        (is (= [:host] (:list-fields cfg)))
+        (is (= [:host] (:detail-fields cfg)))))
+    (testing "first on the form, it stays first"
+      (let [cfg (build {:editable-fields [:smtp-password :host] :write-only-fields #{:host}})]
+        (is (= [:smtp-password :host] (:editable-fields cfg)))
+        (is (set? (:write-only-fields cfg)))))
+    (testing "hidden by the config as well, it is not on the form"
+      (let [cfg (build {:hide-fields #{:smtp-password} :editable-fields [:host :smtp-password]})]
+        (is (= [:host] (:editable-fields cfg)))
+        (is (contains? (set (:hide-fields cfg)) :smtp-password))))))
 
 (deftest ^:unit ^:security a-secret-the-shared-rule-names-stays-hidden-under-any-hide-fields
   ;; BOU-1146: with its own :hide-fields an entity showed what only
   ;; secret-key? names, and a hidden field named in a list was listed.
-  (let [col  (fn [n] {:name n :type "VARCHAR" :not-null false :default nil :primary-key false})
-        auto (introspection/parse-table-metadata
-              :accounts [{:name "id" :type "UUID" :not-null true :default nil :primary-key true}
-                         (col "email") (col "api_keys") (col "mfa_secret") (col "nickname") (col "deleted_at")])]
+  (let [build #(introspection/build-entity-config
+                (table :accounts "email" "api_keys" "mfa_secret" "nickname" "deleted_at") %)
+        views [:list-fields :search-fields :detail-fields :editable-fields]]
     (testing "a column only secret-key? names"
-      (let [cfg (introspection/build-entity-config auto {:hide-fields #{:deleted-at}})]
+      (let [cfg (build {:hide-fields #{:deleted-at}})]
         (is (every? (set (:hide-fields cfg)) [:api-keys :mfa-secret]))
-        (doseq [k [:list-fields :search-fields :detail-fields :editable-fields]]
+        (doseq [k views]
           (is (not-any? #{:api-keys :mfa-secret} (get cfg k)) (str k)))))
     (testing "a field the entity hides itself, named in the list and the search"
-      (let [cfg (introspection/build-entity-config auto {:hide-fields #{:nickname}
-                                                         :list-fields [:email :nickname :mfa-secret]
-                                                         :search-fields [:email :nickname]})]
+      (let [cfg (build {:hide-fields #{:nickname}
+                        :list-fields [:email :nickname :mfa-secret]
+                        :search-fields [:email :nickname]})]
         (is (= [:email] (:list-fields cfg)))
         (is (= [:email] (:search-fields cfg)))))
     (testing "a field the entity hides itself, with the detected search fields"
-      (let [cfg (introspection/build-entity-config auto {:hide-fields #{:nickname}})]
-        (doseq [k [:list-fields :search-fields :detail-fields :editable-fields]]
+      (let [cfg (build {:hide-fields #{:nickname}})]
+        (doseq [k views]
           (is (not-any? #{:nickname} (get cfg k)) (str k)))))
     (testing "a secret only the manual config declares"
-      (let [cfg (introspection/build-entity-config auto {:hide-fields #{}
-                                                         :fields {:recovery-token {:name :recovery-token :type :string :widget :text-input}}
-                                                         :detail-fields [:email :recovery-token]})]
+      (let [cfg (build {:hide-fields #{}
+                        :fields {:recovery-token {:name :recovery-token :type :string :widget :text-input}}
+                        :detail-fields [:email :recovery-token]})]
         (is (contains? (set (:hide-fields cfg)) :recovery-token))
         (is (= [:email] (:detail-fields cfg)))))))
 
 (deftest ^:unit a-counter-named-like-a-secret-can-be-shown
   ;; :prompt-tokens and :has-password read as secrets but are a number and a
   ;; flag: hidden by default, listed and edited when the app says so (BOU-1146)
-  (let [col  (fn [n t] {:name n :type t :not-null false :default nil :primary-key false})
-        auto (introspection/parse-table-metadata
-              :usage [{:name "id" :type "UUID" :not-null true :default nil :primary-key true}
-                      (col "model" "VARCHAR") (col "prompt_tokens" "INTEGER") (col "has_password" "BOOLEAN")])
+  (let [auto (table :usage "model" ["prompt_tokens" "INTEGER"] ["has_password" "BOOLEAN"])
         cfg  (introspection/build-entity-config auto {:hide-fields #{}
                                                       :list-fields [:model :prompt-tokens :has-password]
                                                       :editable-fields [:model :prompt-tokens]})]
@@ -354,22 +363,6 @@
     (is (= [:model :prompt-tokens :has-password] (:list-fields cfg)))
     (is (= [:model :prompt-tokens] (:editable-fields cfg)))
     (is (not= :password-input (get-in cfg [:fields :prompt-tokens :widget])))))
-
-(deftest ^:unit ^:security a-named-secret-keeps-its-place-unless-the-config-hides-it
-  (let [col  (fn [n] {:name n :type "VARCHAR" :not-null false :default nil :primary-key false})
-        auto (introspection/parse-table-metadata
-              :settings [{:name "id" :type "UUID" :not-null true :default nil :primary-key true}
-                         (col "host") (col "smtp_password")])]
-    (testing "first on the form, it stays first"
-      (let [cfg (introspection/build-entity-config auto {:editable-fields [:smtp-password :host]
-                                                         :write-only-fields #{:host}})]
-        (is (= [:smtp-password :host] (:editable-fields cfg)))
-        (is (set? (:write-only-fields cfg)))))
-    (testing "hidden by the config as well, it is not on the form"
-      (let [cfg (introspection/build-entity-config auto {:hide-fields #{:smtp-password}
-                                                         :editable-fields [:host :smtp-password]})]
-        (is (= [:host] (:editable-fields cfg)))
-        (is (contains? (set (:hide-fields cfg)) :smtp-password))))))
 
 (deftest ^:unit build-entity-config-test
   (testing "Merge auto-detected config with manual overrides"
