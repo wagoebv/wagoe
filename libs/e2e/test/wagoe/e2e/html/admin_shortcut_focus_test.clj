@@ -188,7 +188,14 @@
       (page/keyboard-press pg "Escape")
       (is (false? (shown? false)) "hidden again once Esc leaves the field")
       (loc/click (page/locator pg "tr.clickable-row input[type=checkbox] >> nth=0"))
+      ;; keyboard.js marks a tick after focus moves: let it run first
+      (page/evaluate pg "new Promise(r => setTimeout(r, 50))")
       (is (false? (shown? false)) "a ticked checkbox leaves the keys on")
       (page/keyboard-press pg "j")
       (page/keyboard-press pg "i")
-      (is (true? (shown? true)) "shown in the inline editor, which owns its keys"))))
+      (is (true? (shown? true)) "shown in the inline editor, which owns its keys")
+      ;; Not full screen, where keyboard.js leaves Esc to the browser; a
+      ;; headless viewport the size of its screen looks like one
+      (page/evaluate pg "Object.defineProperty(window.screen, 'height', {get: () => 100000})")
+      (page/keyboard-press pg "Escape")
+      (is (false? (shown? false)) "one Esc cancels the edit, a row still ticked"))))

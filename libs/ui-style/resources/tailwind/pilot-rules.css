@@ -1226,3 +1226,7 @@ input[type="number"] {
   .main-content { @apply mx-auto max-w-4xl; }
   .error-page { @apply mx-auto my-12 max-w-2xl; }
 }
+
+/* The key hints' "Esc shortcuts" shows only where the admin's CSS reads
+   keyboard.js's mark (BOU-1206) */
+.kbd-hints .kbd-paused { display: none; }
