@@ -530,10 +530,8 @@
   "The many-to-many relations of the form, under their own heading."
   [links errors]
   (when (seq links)
-    [:div {:class "form-section form-links"}
-     [:div.form-section-header [:h3.form-section-title [:t :admin/form-section-links]]]
-     [:div.form-fields {:class "form-fields"}
-      (for [[k lf] links] (link-field k lf (get errors k)))]]))
+    (page/form-section {:title [:t :admin/form-section-links] :attrs {:class "form-links"}}
+                       (for [[k lf] links] (link-field k lf (get errors k))))))
 
 (defn- record-summary
   "The read-only side of a record — its id, timestamps and other read-only
@@ -1082,19 +1080,19 @@
                  (when (and is-edit? (:can-create permissions))
                    [:a.button.secondary
                     {:class "gap-2"
-             ;; `list-url` is the caller context (either return-to from the
-             ;; query string or the plain list URL). Threading it through
-             ;; ensures the delegated create flow lands the user back on
-             ;; their filtered/paginated list on cancel or success.
+                     ;; `list-url` is the caller context (either return-to from the
+                     ;; query string or the plain list URL). Threading it through
+                     ;; ensures the delegated create flow lands the user back on
+                     ;; their filtered/paginated list on cancel or success.
                      :href (base/entity-create-url entity-name entity-config list-url)}
                     (icons/icon :plus {:size 14})
                     [:t :admin/form-create-heading {:label singular}]])
                  (when (and is-edit? (:can-delete permissions))
-           ;; URL-encode return-to because contextual list URLs may already
-           ;; carry their own query string (filters, pagination). Without
-           ;; encoding, any `&` inside return-to would be parsed as additional
-           ;; params on the delete request, so the server would drop the
-           ;; original list state when redirecting back.
+                   ;; URL-encode return-to because contextual list URLs may already
+                   ;; carry their own query string (filters, pagination). Without
+                   ;; encoding, any `&` inside return-to would be parsed as additional
+                   ;; params on the delete request, so the server would drop the
+                   ;; original list state when redirecting back.
                    (let [delete-url (cond-> (str "/web/admin/" (name entity-name) "/" (get record (:primary-key entity-config :id)))
                                       return-to (str "?return_to=" (base/url-encode return-to)))]
                      (modal/confirm-button

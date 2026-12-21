@@ -87,15 +87,14 @@
   "An entity as a tile: its count, \"—\" when counting failed, and its
    `:summary` values when `stats` has them."
   [{:keys [entity] :as item} stats {:keys [entity-configs display]}]
-  (let [{:keys [summary] :as stat} (get stats entity)
-        n (:count stat)]
+  (let [{:keys [summary] n :count :as stat} (get stats entity)]
     (page/count-tile
-     (assoc item
-            :count       (when stat (if n [:t :admin/entity-card-count {:count n} n] "—"))
-            :count-title (when (and stat (nil? n)) [:t :admin/dashboard-count-failed])
-            :body        (when (seq summary)
-                           (list/summary-line (get entity-configs entity)
-                                              (assoc-in display [:overview :summary] summary)))))))
+     (merge item
+            (cond n    {:count [:t :admin/entity-card-count {:count n} n]}
+                  stat {:count "—" :count-title [:t :admin/dashboard-count-failed]})
+            {:body (when (seq summary)
+                     (list/summary-line (get entity-configs entity)
+                                        (assoc-in display [:overview :summary] summary)))}))))
 
 (defn- dashboard-link
   "A page that is not an entity: a tile like an entity's, without a count."

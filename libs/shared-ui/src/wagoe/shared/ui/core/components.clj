@@ -226,8 +226,9 @@
   ([field-key label input-html errors]
    (form-field field-key label input-html errors nil))
   ([field-key label input-html errors {:keys [help full?]}]
-   (let [error-id (field-error-id field-key input-html)
-         help-id  (str (control-base field-key input-html) "-help")]
+   (let [base     (control-base field-key input-html)
+         error-id (str base "-error")
+         help-id  (str base "-help")]
      [:div {:class (if full? "form-field full-width" "form-field")}
       [:label {:for (name field-key)} label]
       (cond-> input-html

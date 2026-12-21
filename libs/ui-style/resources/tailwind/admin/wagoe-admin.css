@@ -4224,7 +4224,7 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
 .admin-home .admin-home-section { padding-top: 0; }
 
 /* At most four tiles a row: a tile is never narrower than a quarter of the row */
-.admin-home .entity-grid {
+.admin-content .entity-grid {
   grid-template-columns: repeat(auto-fill, minmax(max(200px, calc((100% - 3 * var(--space-3)) / 4)), 1fr));
   gap: var(--space-3);
 }
@@ -4364,7 +4364,7 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
   .card-sort .select { width: auto; height: 32px; min-height: 0; padding-block: 0; padding-inline-end: 32px; font-size: 13px; line-height: 30px; }
   .card-sort .select:first-child { flex: 1 1 auto; min-width: 0; }
 
-  .entity-list-page .table-wrapper {
+  :is(.entity-list-page, .entity-detail-page .related-records) .table-wrapper {
     width: auto;
     margin: 0;
     background: none;
@@ -4504,8 +4504,13 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
   .admin-content :is(.entity-list-page, .rights-page) .data-table tbody tr.list-group-row th { display: block; padding: 0; border: 0; background: none; }
   .admin-content .rights-list-page .data-table tbody td.c-title code { font-size: 14px; }
 
-  /* A detail page's tables: a row a card, its actions beside the fields */
-  .admin-content .rights-page .data-table tbody tr {
+  /* A detail page's tables, a record's related records too: a row a card,
+     its actions beside the fields. :nth-child(n) outranks the related
+     table's own :first-child and :last-child */
+  .admin-content .related-table thead { display: none; }
+  .admin-content .related-table,
+  .admin-content .related-table tbody { display: block; width: 100%; }
+  .admin-content :is(.rights-page .data-table, .related-table) tbody tr {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
@@ -4514,13 +4519,19 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
     margin-bottom: 8px;
     box-shadow: none;
   }
-  .admin-content .rights-page .data-table tbody td {
+  .admin-content .related-table tbody tr {
+    border: 1px solid var(--color-base-300);
+    border-radius: var(--radius-box);
+    background: var(--color-base-100);
+  }
+  .admin-content :is(.rights-page .data-table, .related-table) tbody td:nth-child(n) {
     grid-column: 1;
     width: auto;
     padding: 0;
     border: 0;
   }
-  .admin-content .rights-page .data-table tbody td:not(.actions-cell)::before {
+  .admin-content .related-table tbody td:nth-child(n) { white-space: normal; overflow-wrap: anywhere; text-align: left; }
+  .admin-content :is(.rights-page .data-table, .related-table) tbody td:not(.actions-cell)::before {
     display: inline;
     margin-right: 4px;
     font-size: 12px;
@@ -4528,7 +4539,8 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
     text-transform: none;
     letter-spacing: 0;
   }
-  .admin-content .rights-page .data-table tbody td.actions-cell {
+  .admin-content .related-table tbody td:not(.actions-cell, .c-title)::before { content: attr(data-label); color: var(--text-muted); }
+  .admin-content :is(.rights-page .data-table, .related-table) tbody td.actions-cell:nth-child(n) {
     grid-column: 2;
     grid-row: 1 / span 4;
     width: auto;
@@ -4536,40 +4548,6 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
     padding: 0;
     border: 0;
   }
-
-  /* A record's related records: the same cards, Edit beside the fields */
-  .entity-detail-page .related-records .table-wrapper { width: auto; margin: 0; background: none; border: 0; overflow: visible; }
-  .admin-content .related-table thead { display: none; }
-  .admin-content .related-table,
-  .admin-content .related-table tbody { display: block; width: 100%; }
-  .admin-content .related-table tbody tr {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 2px 12px;
-    padding: 10px 14px;
-    margin-bottom: 8px;
-    border: 1px solid var(--color-base-300);
-    border-radius: var(--radius-box);
-    background: var(--color-base-100);
-  }
-  /* :nth-child(n) outranks the table's own :first-child and :last-child */
-  .admin-content .related-table tbody td:nth-child(n) {
-    grid-column: 1;
-    width: auto;
-    padding: 0;
-    border: 0;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    text-align: left;
-  }
-  .admin-content .related-table tbody td:not(.actions-cell, .c-title)::before {
-    content: attr(data-label);
-    margin-right: 4px;
-    font-size: 12px;
-    color: var(--text-muted);
-  }
-  .admin-content .related-table tbody td.actions-cell:nth-child(n) { grid-column: 2; grid-row: 1 / span 4; }
 
   /* The pager: one line, sticky under the cards */
   .admin-content .entity-list-page .table-pagination {

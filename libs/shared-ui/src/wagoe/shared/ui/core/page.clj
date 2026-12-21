@@ -52,7 +52,7 @@
   "A section of a form, in the admin's markup: the `fields` under :title, with
    an optional :description. :attrs go on the section, such as an id."
   [{:keys [title description attrs]} & fields]
-  [:div (merge-with #(str %1 " " %2) {:class "form-section"} attrs)
+  [:div (assoc attrs :class (str "form-section" (some->> (:class attrs) (str " "))))
    [:div.form-section-header
     [:h3.form-section-title title]
     (when description [:p.form-section-description description])]
