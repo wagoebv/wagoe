@@ -214,4 +214,8 @@
             body  (page usvc gsvc admin {})]
         (is (= #{"admin@example.com" "gone@example.com"}
                (listed body ["admin@example.com" "gone@example.com"])))
-        (is (str/includes? body "tone-warning user-status-badge\">badge-inactive<"))))))
+        (is (re-find #"gone@example.com</a>.*?tone-warning user-status-badge\">badge-inactive<" body)
+            "the Inactive badge is on their row")
+        (testing "the status filter picks one or the other"
+          (is (= #{"gone@example.com"} (listed (page usvc gsvc admin {"status" "inactive"}) ["admin@example.com" "gone@example.com"])))
+          (is (= #{"admin@example.com"} (listed (page usvc gsvc admin {"status" "active"}) ["admin@example.com" "gone@example.com"]))))))))

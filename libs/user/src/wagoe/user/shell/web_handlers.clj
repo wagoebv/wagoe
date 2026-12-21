@@ -274,7 +274,10 @@
       (assoc :filter-email-contains (:q filters))
 
       (:role filters)
-      (assoc :filter-role (keyword (:role filters))))))
+      (assoc :filter-role (keyword (:role filters)))
+
+      (#{"active" "inactive"} (:status filters))
+      (assoc :filter-active (= "active" (:status filters))))))
 
 ;; =============================================================================
 ;; Page Handlers (Full HTML)
