@@ -177,11 +177,18 @@
   ;; BOU-1206: typing turns the keys off, and the hints line says so
   (spel/with-testing-page [pg]
     (open-users! pg)
-    (let [shown? #(page/evaluate pg "getComputedStyle(document.querySelector('.kbd-hints .kbd-paused')).display !== 'none'")]
-      (is (false? (shown?)) "hidden while the keys work")
+    (let [shown? (fn [want]
+                   ;; keyboard.js marks <html> just after the focus event
+                   (fx/wait-for-js pg (str "document.documentElement.hasAttribute('data-keys-paused') === " want)
+                                   {:timeout 3000.0 :polling 50.0})
+                   (loc/is-visible? (page/locator pg ".kbd-hints .kbd-paused")))]
+      (is (false? (shown? false)) "hidden while the keys work")
       (loc/focus (page/locator pg "input.search-input"))
-      (is (true? (shown?)) "shown while the search field has focus")
+      (is (true? (shown? true)) "shown while the search field has focus")
       (page/keyboard-press pg "Escape")
-      (is (false? (shown?)) "hidden again once Esc leaves the field")
+      (is (false? (shown? false)) "hidden again once Esc leaves the field")
       (loc/click (page/locator pg "tr.clickable-row input[type=checkbox] >> nth=0"))
-      (is (false? (shown?)) "a ticked checkbox leaves the keys on"))))
+      (is (false? (shown? false)) "a ticked checkbox leaves the keys on")
+      (page/keyboard-press pg "j")
+      (page/keyboard-press pg "i")
+      (is (true? (shown? true)) "shown in the inline editor, which owns its keys"))))

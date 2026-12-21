@@ -3605,10 +3605,10 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
 }
 @media (pointer: coarse) { .kbd-hints { display: none; } }
 
-/* Typing in a field turns the keys off (keyboard.js): say so, and that Esc
-   turns them back on (BOU-1206) */
+/* Typing in a field turns the keys off: keyboard.js marks <html>. Say so,
+   and that Esc turns them back on (BOU-1206) */
 .kbd-hints .kbd-paused { display: none; }
-body:has(:is(input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=reset], [type=hidden], [type=range], [type=color], [type=file]), textarea, select, [contenteditable]):focus) .kbd-hints {
+[data-keys-paused] .kbd-hints {
   & > span:not(.kbd-paused) { opacity: 0.45; }
   & .kbd-paused { display: inline; }
 }

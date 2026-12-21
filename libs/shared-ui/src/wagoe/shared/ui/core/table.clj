@@ -599,8 +599,8 @@
   "The list's keys, shown once below it: `ks` from :search :move :page
    :select :filter :view :open :edit :inline :saved-filter :close, in the
    order given, unknown ones left out; by default those of a list without
-   selection, filters or editing. While a text field has focus the keys are
-   off, and the line says Esc brings them back (CSS, BOU-1206)."
+   selection, filters or editing. While typing has the keys off, which
+   keyboard.js marks on <html>, the line says Esc brings them back (BOU-1206)."
   ([] (keyboard-hints [:search :move :page :open]))
   ([ks]
    [:p {:class "kbd-hints" :aria-hidden "true"}

@@ -436,6 +436,17 @@
    */
   function init() {
     document.addEventListener('keydown', handleKeydown);
+    // Whether typing has the keys off, on <html>, for the key hints' CSS
+    // (BOU-1206). After the event: focusout runs before focus has moved on,
+    // and a swap can remove a focused field without one.
+    const markPaused = function () {
+      setTimeout(function () {
+        document.documentElement.toggleAttribute('data-keys-paused', isInputFocused());
+      }, 0);
+    };
+    ['focusin', 'focusout', 'htmx:afterSwap'].forEach(function (type) {
+      document.addEventListener(type, markPaused);
+    });
     document.addEventListener('pointerdown', function (event) {
       clickedControl = event.target.closest ? event.target.closest('a, button, summary') : null;
     }, true);
