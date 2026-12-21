@@ -411,7 +411,9 @@
   [adapter entity-config qc options]
   (let [field-aliases (:field-aliases qc)
         col           (column-of qc)
-        search-fields (mapv #(get field-aliases % %) (:search-fields entity-config))
+        ;; Never a field the entity does not show: its value could be guessed
+        search-fields (mapv #(get field-aliases % %)
+                            (remove (display/unshown-fields entity-config) (:search-fields entity-config)))
         ;; A filter the entity does not offer is dropped, not run
         allowed       (into {} (filter #(filters/queryable-field? entity-config :filterable (key %)))
                             (:filters options))
