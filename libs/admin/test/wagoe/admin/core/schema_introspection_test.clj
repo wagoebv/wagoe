@@ -352,6 +352,12 @@
         (is (contains? (set (:hide-fields cfg)) :recovery-token))
         (is (= [:email] (:detail-fields cfg)))))))
 
+(deftest ^:unit ^:security a-hidden-column-is-never-a-search-field
+  ;; Detected hidden columns stayed searchable without a manual config: the
+  ;; picker label, the search box and the API named them (BOU-1146)
+  (let [auto (table :documents "title" ["doc_index" "tsvector"] "refresh_token")]
+    (is (= [:title] (:search-fields auto)))))
+
 (deftest ^:unit a-counter-named-like-a-secret-can-be-shown
   ;; :prompt-tokens and :has-password read as secrets but are a number and a
   ;; flag: hidden by default, listed and edited when the app says so (BOU-1146)

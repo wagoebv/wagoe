@@ -532,8 +532,11 @@
         editable-fields (->> visible-fields
                              (remove readonly-field-names)
                              vec)
+        ;; Never a hidden column, such as a tsvector: searched, its value
+        ;; could be guessed, and it would name the box (BOU-1146)
         search-fields (->> fields
                            (filter :searchable)
+                           (remove :hidden)
                            (mapv :name))
         list-fields (->> visible-fields
                          (filter (fn [field-name]
@@ -664,6 +667,11 @@
          (remove hidden)
          vec)))
 
+(defn- drop-keys
+  "`xs` without the keys in `ks`, as a vector; nil stays nil."
+  [ks xs]
+  (some->> xs (remove ks) vec))
+
 (defn- generated-always-readonly
   "`config` with every column the database refuses a value for (computed, or
    an identity GENERATED ALWAYS) read-only, whatever the manual config says:
@@ -672,13 +680,8 @@
   (let [generated (into #{} (keep (fn [[k f]] (when (:generated-always f) k))) (:fields config))]
     (cond-> config
       (seq generated) (-> (update :readonly-fields #(into (set %) generated))
-                          (update :editable-fields #(some->> % (remove generated) vec))
+                          (update :editable-fields (partial drop-keys generated))
                           (update :fields #(reduce (fn [fs k] (assoc-in fs [k :readonly] true)) % generated))))))
-
-(defn- drop-keys
-  "`xs` without the keys in `ks`, as a vector; nil stays nil."
-  [ks xs]
-  (some->> xs (remove ks) vec))
 
 (defn- write-only-applied
   "`config` with its write-only fields on the form as a password input, even

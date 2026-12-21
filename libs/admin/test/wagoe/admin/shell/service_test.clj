@@ -20,6 +20,7 @@
             [wagoe.platform.database :as db]
             [wagoe.observability.logging.shell.adapters.no-op :as logging-no-op]
             [wagoe.observability.errors.shell.adapters.no-op :as error-reporting-no-op]
+            [wagoe.platform.shell.adapters.database.h2.core :as h2]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]])
   (:import [java.util UUID]
@@ -752,3 +753,14 @@
                                    :fields          {:verified {:type :boolean :readonly true}
                                                      :name     {:type :string}}}
                                   {:id 1 :name "n" :verified false :created-at "t"}))))
+
+(deftest ^:integration ^:security the-search-never-runs-on-a-field-the-entity-does-not-show
+  ;; A config changed after the build can name a hidden or write-only field
+  ;; in :search-fields; searched, its value could be guessed (BOU-1146)
+  (let [cfg   {:search-fields [:email :mfa-secret :signing-key]
+               :hide-fields #{:mfa-secret}
+               :write-only-fields #{:signing-key}
+               :fields {:email {:type :string} :mfa-secret {:type :string} :signing-key {:type :string}}}
+        where (str (#'service/list-where (h2/new-adapter) cfg {:field-aliases {}} {:search "x"}))]
+    (is (str/includes? where "email"))
+    (is (not (re-find #"mfa|signing" where)))))
