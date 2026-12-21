@@ -18,25 +18,34 @@ The compose files, the deploy examples and the embedded test binaries move to
 PostgreSQL 19; 15 or newer is supported. A database does not move across a
 major version by itself, and the root compose file now mounts its volume at
 `/var/lib/postgresql`, where the image keeps its data since 18; the old mount
-missed it. So dump your dev database before you pull this change, then
-restore (with your own `POSTGRES_USER` and `POSTGRES_DB`, if you set them):
+missed it: the data sat in an unnamed volume of the container, not in
+`wagoe_pgdata`. So dump your dev database before you pull this change, then
+restore it into `wagoe_pgdata`, and remove the unnamed volume only once the
+restored data checks out (with your own `POSTGRES_USER` and `POSTGRES_DB`, if
+you set them):
 
 ```bash
-docker compose exec -T db pg_dump -U postgres -Fc wagoe_dev > wagoe_dev.dump  # before the pull
-docker compose down -v && git pull && docker compose up -d --wait db
+# before the pull: the dump, and the name of the volume that holds the data
+docker compose exec -T db pg_dump -U postgres -Fc wagoe_dev > wagoe_dev.dump
+old=$(docker inspect wagoe-db -f '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql"}}{{.Name}}{{end}}{{end}}')
+docker compose down && git pull && docker compose up -d --wait db
 docker compose exec -T db pg_restore -U postgres -d wagoe_dev < wagoe_dev.dump
+docker volume rm "$old"  # once the restored data checks out
 ```
 
+`down` without `-v`: that flag also removes the logs, docs and Maven and
+Clojure cache volumes, and the old data with them.
+
 `deploy/compose/multi-instance.yml` moves from 17, and its volume mount too; on
-an old volume PostgreSQL 19 refuses to start. Dump and restore it the same way,
-removing only its database volume:
+an old volume PostgreSQL 19 refuses to start. Its database moves to the new
+volume `pgdata19` the same way:
 
 ```bash
 f=deploy/compose/multi-instance.yml
 docker compose -f $f exec -T postgres pg_dump -U wagoe -Fc wagoe > wagoe.dump  # before the pull
-docker compose -f $f down && docker volume rm wagoe-multi-instance_pgdata
-git pull && docker compose -f $f up -d --wait postgres
+docker compose -f $f down && git pull && docker compose -f $f up -d --wait postgres
 docker compose -f $f exec -T postgres pg_restore -U wagoe -d wagoe < wagoe.dump
+docker volume rm wagoe-multi-instance_pgdata  # once the restored data checks out
 ```
 
 ## 1.2.x → 1.3.0
