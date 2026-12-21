@@ -3,8 +3,8 @@
 
 Each minor release makes one claim on wagoe.org true that was not quite true
 yet. 1.0 made the stability promise, 1.1 authorization, 1.2 adopting one
-library and 1.4 the screens. What comes next is below, in order, and what every
-release does besides is at the bottom.
+library and 1.3 showing who may do what. What comes next is below, in order,
+and what every release does besides is at the bottom.
 
 There are no dates. With one maintainer they would be fiction; the order is the
 promise.
@@ -23,19 +23,18 @@ authorization].
 == 1.2 — Adopt one library
 
 Released. The database part of `wagoe-platform` is its own library,
-`wagoe-platform-sql`, with no HTTP stack, and the data libraries depend on it
-instead. Every library declares exactly the Wagoe libraries its source
-requires, and SQL stays out of `core/` and out of port signatures, so a module
-of your own can keep its data in any store. `bb check:deps` and
-`bb check:fcis` hold both.
+`wagoe-platform-sql`, without the HTTP stack, and the data libraries use only
+that. Every library declares exactly the Wagoe libraries its source requires,
+and SQL stays out of `core/` and out of port signatures, so a module of your
+own can keep its data in any store; see
+xref:architecture:other-stores.adoc[Other stores].
 
 == 1.3 — Who may do what, shown
 
-Released. The screens planned for 1.3 moved to 1.4; 1.3 finished what 1.1
-started instead. A user's Rights tab shows what they can and cannot do and why,
-an administrator can view the app as that user, read-only, and a wizard takes a
-permission away with the least else lost. It also closed a long list of
-security issues, and `bb release` tags only a commit CI passed.
+Released, finishing what 1.1 started. A user's Rights tab shows what they can
+and cannot do and why, an administrator can view the app as that user,
+read-only, and a wizard removes a permission while losing as few other rights
+as possible. Start with xref:guides:access-tasks.adoc[Access tasks].
 
 == 1.4 — Declare an entity. Get the screens.
 
@@ -51,17 +50,12 @@ that no single page explains.
 *What 1.4 does.* Modules contribute to the admin through a port instead of
 importing it, so no domain library depends on the admin. Everything the admin UI
 can do, its ports can do: a different admin, or an API with none, is built on
-the same contract. The admin wears your app's `:theme`: its name, logo and
-primary colour, with the tokens behind them documented for overriding. Entity
-configuration gets a reference generated from its own schema, and is derived
-from your module's Malli schema, so it describes your domain rather than the
-admin. And the last mile: saved and shared filters, inline edits and an
-overview line on lists; child records edited from the parent; cards on a
-phone; shortcuts that work wherever focus is; and the admin's page pieces for
-an app's own pages. Still no build step and no `node_modules`.
-
-What 1.4 leaves for 1.5: dashboard widgets from modules (the dashboard shows
-counts and recent activity), and a lint and contrast check on the theme tokens.
+the same contract. The admin wears your app's `:theme`: name, logo and primary
+colour, with documented tokens to override. Entity configuration gets a
+reference generated from its own schema, and takes options, bounds and
+patterns from your module's Malli schema. And the last mile on lists, record
+pages, phones and the keyboard, with the admin's page pieces usable on an app's
+own pages. Still no build step and no `node_modules`.
 
 *How you see it is done.* `bb check:deps` fails any domain library that depends
 on the admin, and the screenshots on the homepage are of 1.4.
@@ -80,8 +74,11 @@ list gets shorter. Since 1.0 it has not: `payments`, `config`, `ai`, `geo`,
 with the reason and what would promote it, or folded into or split out of
 another library. None stays incubating by default. A library that is ready
 earlier graduates earlier; 1.5 is the deadline for the verdict, not the only
-chance. `audience` and `workflow` could only graduate once their ports lost
-their SQL (1.2) and `workflow` no longer depended on the admin (1.4).
+chance. Their ports lost their SQL in 1.2, and `workflow` no longer depends on
+the admin from 1.4.
+
+1.5 also brings the admin's dashboard widgets from modules and a contrast check
+on the theme tokens, both left over from 1.4.
 
 *How you see it is done.* The xref:stability.adoc[stability page] gives every
 incubating library a verdict and a reason, and a new gate, `bb check:tier`,
@@ -132,6 +129,7 @@ minor release and 90 days. Nothing else is planned for it, and it has no date.
 
 == What has shipped
 
+1.1, 1.2 and 1.3 are released; their sections above say what each made true.
 The detail of every release is in
 https://github.com/wagoebv/wagoe/blob/main/CHANGELOG.md[CHANGELOG.md]. What 1.0
 promises, and which libraries it does not cover yet, is on the
