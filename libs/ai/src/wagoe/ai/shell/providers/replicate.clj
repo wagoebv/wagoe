@@ -26,8 +26,9 @@
 (def ^:private default-base-url "https://api.replicate.com")
 
 (def default-model
-  "The model used when config names none."
-  "anthropic/claude-opus-4.6")
+  "The model used when config names none. Replicate stopped running
+   Anthropic models (HTTP 410), so not claude-opus-4.6 any more (BOU-1224)."
+  "openai/gpt-5.2")
 
 (def default-max-tokens
   "Output budget when the caller sets none. Each model has its own default,
@@ -292,7 +293,7 @@
 
    Config:
      :api-key  - Replicate API token (required)
-     :model    - owner/name, e.g. anthropic/claude-opus-4.6
+     :model    - owner/name, e.g. openai/gpt-5.2
      :base-url - override, for a proxy or a test double"
   [{:keys [base-url api-key model timeout]}]
   (->ReplicateProvider (or base-url default-base-url)

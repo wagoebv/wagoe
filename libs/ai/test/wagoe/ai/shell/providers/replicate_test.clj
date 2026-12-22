@@ -264,7 +264,7 @@
 (deftest ^:unit a-default-model-is-chosen
   ;; Without one, a config that omits :model would send a nil model in the URL
   ;; path and 404.
-  (is (= "anthropic/claude-opus-4.6" sut/default-model))
+  (is (= "openai/gpt-5.2" sut/default-model))
   (is (str/includes? sut/default-model "/")
       "a Replicate model is owner/name")
   (is (= sut/default-model (:model (sut/create-replicate-provider {:api-key "t"})))))
