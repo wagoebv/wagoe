@@ -98,7 +98,10 @@
 
 (def ^:private model-limits
   {"anthropic/claude-4.5-haiku" {:max 8192}
-   "anthropic/claude-opus-4.6"  {:max 128000}})
+   "anthropic/claude-opus-4.6"  {:max 128000}
+   ;; Reasoning shares this budget, and Replicate reports no token count for
+   ;; it, so a cut-off answer would go unnoticed (BOU-1224).
+   "openai/gpt-5.2"             {:min 16384}})
 
 (defn- model-spec [model]
   (merge {:max-key :max_tokens}

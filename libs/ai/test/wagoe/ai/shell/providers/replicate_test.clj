@@ -247,13 +247,13 @@
     (testing "without a limit the provider sets one, so output is never cut at a model's small default"
       (is (= sut/default-max-tokens
              (:max_tokens (sut/model-input "anthropic/claude-opus-4.6" msgs {}))))
-      (is (= sut/default-max-tokens
-             (:max_completion_tokens (sut/model-input "openai/gpt-5.2" msgs {})))))))
+      (is (= 16384 (:max_completion_tokens (sut/model-input "openai/gpt-5.2" msgs {})))
+          "gpt-5.2 reasons within the same budget"))))
 
 (deftest ^:unit output-that-used-the-whole-budget-is-truncated
   ;; Replicate reports no stop reason. metrics.token_output_count equal to the
   ;; limit sent is the same fact.
-  (let [p (sut/create-replicate-provider {:api-key "t" :model "openai/gpt-5.2"})
+  (let [p (sut/create-replicate-provider {:api-key "t" :model "openai/gpt-4.1"})
         run (fn [n] (with-redefs [http/post (stub-post {:status "succeeded" :output ["{:a"]
                                                         :metrics {:token_output_count n}})]
                       (ports/complete p [{:role :user :content "x"}] {:max-tokens 2048})))]
