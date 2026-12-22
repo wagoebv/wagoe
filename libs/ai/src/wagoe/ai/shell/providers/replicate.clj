@@ -25,9 +25,9 @@
 
 (def ^:private default-base-url "https://api.replicate.com")
 
+;; Not an Anthropic model: Replicate answers those with HTTP 410 (BOU-1224).
 (def default-model
-  "The model used when config names none. Replicate stopped running
-   Anthropic models (HTTP 410), so not claude-opus-4.6 any more (BOU-1224)."
+  "The model used when config names none."
   "openai/gpt-5.2")
 
 (def default-max-tokens
