@@ -888,7 +888,7 @@
                                 (update :tenant-id type-conversion/uuid->string)
                                 (update :role role->db)
                                 ;; Unset stays NULL on every engine: an app may read that as
-                                ;; on (BOU-1221), and an int column read nil as 0
+                                ;; on (BOU-1221), and boolean->db wrote nil as 0 on SQLite/MySQL
                                 (update :notifications-email #(some->> % (protocols/boolean->db adapter)))
                                 (update :notifications-push #(some->> % (protocols/boolean->db adapter)))
                                 (update :notifications-sms #(some->> % (protocols/boolean->db adapter)))

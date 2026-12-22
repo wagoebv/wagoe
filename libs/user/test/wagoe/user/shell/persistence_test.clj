@@ -114,8 +114,8 @@
   ;; A table from before a field was added to the schema: CREATE TABLE IF NOT
   ;; EXISTS leaves it alone, so the builder adds the column (BOU-622).
   (doseq [[engine open] [[:sqlite #(let [f (java.io.File/createTempFile "user-cols-" ".db")]
-                                     (.deleteOnExit f)
-                                     (factory/db-context (factory/sqlite-config (str f))))]
+                                    (.deleteOnExit f)
+                                    (factory/db-context (factory/sqlite-config (str f))))]
                          [:h2 #(factory/db-context
                                 (factory/h2-config (str "mem:user_cols_" (System/nanoTime) ";DB_CLOSE_DELAY=-1")))]]]
     (testing (name engine)
@@ -160,8 +160,8 @@
   ;; SQLite refused it unqualified as ambiguous; H2 and PostgreSQL read it as
   ;; the select list's column.
   (doseq [[engine open] [[:sqlite #(let [f (java.io.File/createTempFile "user-sort-" ".db")]
-                                     (.deleteOnExit f)
-                                     (factory/db-context (factory/sqlite-config (str f))))]
+                                    (.deleteOnExit f)
+                                    (factory/db-context (factory/sqlite-config (str f))))]
                          [:h2 #(factory/db-context
                                 (factory/h2-config (str "mem:user_sort_" (System/nanoTime) ";DB_CLOSE_DELAY=-1")))]]]
     (testing (name engine)
@@ -187,8 +187,8 @@
 
 (defn- with-user-db [f]
   (doseq [[engine open] [[:sqlite #(let [db (java.io.File/createTempFile "user-db-" ".db")]
-                                     (.deleteOnExit db)
-                                     (factory/db-context (factory/sqlite-config (str db))))]
+                                    (.deleteOnExit db)
+                                    (factory/db-context (factory/sqlite-config (str db))))]
                          [:h2 #(factory/db-context
                                 (factory/h2-config (str "mem:user_db_" (System/nanoTime) ";DB_CLOSE_DELAY=-1")))]]]
     (testing (name engine)
@@ -324,6 +324,7 @@
             u     (ports/create-user repo {:email "n@example.com" :name "N" :role :user :active true :password-hash "x"})
             v     (ports/create-user repo {:email "v@example.com" :name "V" :role :user :active true :password-hash "x"
                                            :notifications-email true :notifications-push false})]
-        (is (every? nil? (vals (flags u))) "unset is NULL")
-        (is (= {:notifications-email true :notifications-push false} (dissoc (flags v) :notifications-sms))
+        (is (= {:notifications-email nil :notifications-push nil :notifications-sms nil} (flags u))
+            "unset is NULL")
+        (is (= {:notifications-email true :notifications-push false :notifications-sms nil} (flags v))
             "what was given is stored")))))

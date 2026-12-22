@@ -1,5 +1,4 @@
-;; A no-op: unset notification flags stay NULL (BOU-1221). The id stays,
-;; as main may have run it.
+;; A no-op since BOU-1221; see notifications-off-up.
 {:ns      wagoe.user.shell.user-tables
  :up-fn   "notifications-off-up"
  :down-fn nil}
