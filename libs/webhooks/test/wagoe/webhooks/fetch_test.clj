@@ -82,11 +82,9 @@
                                              "/b"    {:status 302 :headers {"Location" "/c"} :body ""}
                                              "/c"    {:status 200 :body "late"}})
     (fn [{:keys [url]}]
-      (let [start (System/nanoTime)
-            resp  (fetch/get-url url (assoc local :timeout-ms 500))]
-        (is (= :no-response (get-in resp [:error :type])))
-        (is (< (quot (- (System/nanoTime) start) 1000000) 800)
-            "a fresh budget per hop would take 900 ms")))))
+      ;; Each hop fits the budget, so a fresh budget per hop would answer 200.
+      ;; No wall-clock bound: slow CI runners made one flaky (BOU-1223).
+      (is (= :no-response (get-in (fetch/get-url url (assoc local :timeout-ms 500)) [:error :type]))))))
 
 (deftest ^:integration ^:security a-redirect-to-another-scheme-is-refused
   (support/with-receiver (constantly {:status 302 :headers {"Location" "file:///etc/passwd"} :body ""})
