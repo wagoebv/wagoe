@@ -29,6 +29,16 @@ for what is public API, what is internal, and how deprecations are announced.
 
 ## [Unreleased]
 
+## [1.4.1] — 2026-12-22
+
+### Security
+
+- None.
+
+### Fixed
+
+- The Replicate AI provider defaults to `openai/gpt-5.2`: Replicate no longer runs Anthropic models, so `bb scaffold ai` failed with HTTP 410. If your config names `anthropic/claude-opus-4.6`, change `AI_MODEL` or `:model`.
+
 ## [1.4.0] — 2026-12-22
 
 ### Breaking

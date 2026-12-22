@@ -11,12 +11,12 @@ Foundation library providing validation, utilities, and interceptor framework fo
 
 **deps.edn** (recommended):
 ```clojure
-{:deps {com.wagoe/wagoe-core {:mvn/version "1.4.0"}}}
+{:deps {com.wagoe/wagoe-core {:mvn/version "1.4.1"}}}
 ```
 
 **Leiningen**:
 ```clojure
-[com.wagoe/wagoe-core "1.4.0"]
+[com.wagoe/wagoe-core "1.4.1"]
 ```
 
 ## Features

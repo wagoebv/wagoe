@@ -11,12 +11,12 @@ Report generation library for the Wagoe Framework — produce PDF, Excel, Word (
 
 **deps.edn** (recommended):
 ```clojure
-{:deps {com.wagoe/wagoe-reports {:mvn/version "1.4.0"}}}
+{:deps {com.wagoe/wagoe-reports {:mvn/version "1.4.1"}}}
 ```
 
 **Leiningen**:
 ```clojure
-[com.wagoe/wagoe-reports "1.4.0"]
+[com.wagoe/wagoe-reports "1.4.1"]
 ```
 
 ## Features

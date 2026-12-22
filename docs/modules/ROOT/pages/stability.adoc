@@ -13,7 +13,7 @@ promises.
 | |
 
 | Current version
-| `1.4.0`
+| `1.4.1`
 
 | Stability
 | Stable. Semantic Versioning applies to the public surface — see
