@@ -122,7 +122,7 @@
     (let [config {:wagoe/db       {:host "localhost"}
                   :wagoe/service  {:db (ig/ref :wagoe/db)}
                   :wagoe/handler  {:db  (ig/ref :wagoe/db)
-                                      :svc (ig/ref :wagoe/service)}
+                                   :svc (ig/ref :wagoe/service)}
                   :wagoe/unrelated {:foo "bar"}}
           deps   (repl/find-dependents config :wagoe/db)]
       (is (= 2 (count deps)))
@@ -135,3 +135,42 @@
     (let [config {:wagoe/db   {:host "localhost"}
                   :wagoe/cache {:ttl 300}}]
       (is (empty? (repl/find-dependents config :wagoe/db))))))
+
+;; =============================================================================
+;; lint-roots
+;; =============================================================================
+
+(defn- temp-tree
+  "A temp directory holding the given relative directories."
+  [dirs]
+  (let [root (.toFile (java.nio.file.Files/createTempDirectory
+                       "lint-roots" (make-array java.nio.file.attribute.FileAttribute 0)))]
+    (doseq [d dirs] (.mkdirs (java.io.File. root ^String d)))
+    root))
+
+(defn- delete-tree [^java.io.File f]
+  (doseq [c (reverse (file-seq f))] (.delete ^java.io.File c)))
+
+(deftest ^:unit lint-roots-in-a-generated-app
+  ;; An app has no libs/; the old libs/*/src glob reached clj-kondo unexpanded.
+  (let [root (temp-tree ["src" "test" "dev" "resources"])]
+    (try
+      (is (= ["src" "test" "dev"] (repl/lint-roots root)))
+      (finally (delete-tree root)))))
+
+(deftest ^:unit lint-roots-in-the-framework-repo
+  (let [root (temp-tree ["src" "test" "dev" "scripts"
+                         "libs/core/src" "libs/core/test" "libs/user/src"])]
+    (try
+      (is (= ["src" "test" "dev" "scripts"
+              "libs/core/src" "libs/core/test" "libs/user/src"]
+             (repl/lint-roots root)))
+      (finally (delete-tree root)))))
+
+(deftest ^:unit run-lint-with-nothing-to-lint-fails-without-running-kondo
+  (let [root (temp-tree [])]
+    (try
+      (let [{:keys [exit output]} (repl/run-lint (str root))]
+        (is (= 1 exit))
+        (is (clojure.string/includes? output "Nothing to lint")))
+      (finally (delete-tree root)))))

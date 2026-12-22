@@ -53,3 +53,15 @@
       (is (clojure.string/includes? result "3 modules"))
       (is (clojure.string/includes? result "pending migration"))
       (is (clojure.string/includes? result "All tests passing")))))
+
+(deftest ^:unit analyze-lint-test
+  (testing "clean lint has no fix"
+    (is (= :lint-clean (:type (analyzer/analyze-lint 0)))))
+
+  (testing "the fix names the directories that were linted"
+    (is (= "  clojure -M:clj-kondo --lint src test dev"
+           (:fix (analyzer/analyze-lint 2 ["src" "test" "dev"])))))
+
+  (testing "without roots the fix names only paths every project has"
+    (is (= "  clojure -M:clj-kondo --lint src test"
+           (:fix (analyzer/analyze-lint 1))))))

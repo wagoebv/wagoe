@@ -4,8 +4,10 @@
    access the running system. Wiring happens in dev/repl/user.clj."
   (:require [wagoe.core.utils.text :as text]
             [wagoe.devtools.core.documentation :as docs]
+            [wagoe.devtools.core.state-analyzer :as state]
             [wagoe.platform.database :as db]
             [cheshire.core :as json]
+            [clojure.java.io :as io]
             [clojure.java.shell :as shell]
             [clojure.string :as str]
             [clojure.walk]
@@ -214,15 +216,32 @@
     {:exit   (:exit result)
      :output (str (:out result) (:err result))}))
 
+(def ^:private top-level-lint-roots
+  ["src" "test" "dev" "scripts"])
+
+(defn lint-roots
+  "The source directories under `dir` to lint: the top-level roots and each
+   library's src and test, kept only when they exist. A generated app has no
+   libs/; the framework repo has both."
+  [dir]
+  (let [libs (sort (.list (io/file dir "libs")))]
+    (filterv #(.isDirectory (io/file dir %))
+             (concat top-level-lint-roots
+                     (for [lib libs, sub ["src" "test"]]
+                       (str "libs/" lib "/" sub))))))
+
 (defn run-lint
-  "Run clj-kondo linting across src, test, and all library sources.
-   Uses a shell wrapper so glob patterns are expanded correctly.
-   Returns {:exit <int> :output <string>}."
-  []
-  (let [result (shell/sh "bash" "-c"
-                         "clojure -M:clj-kondo --lint src test libs/*/src libs/*/test")]
-    {:exit   (:exit result)
-     :output (str (:out result) (:err result))}))
+  "Run clj-kondo over the source directories that exist under `dir` (default:
+   the working directory). Returns {:exit <int> :output <string>}."
+  ([] (run-lint (System/getProperty "user.dir")))
+  ([dir]
+   (let [roots (lint-roots dir)]
+     (if (empty? roots)
+       ;; clj-kondo with no paths would wait on stdin.
+       {:exit 1 :output (str "Nothing to lint: no src, test or dev directory in " dir)}
+       (let [result (apply shell/sh (concat (state/lint-command roots) [:dir dir]))]
+         {:exit   (:exit result)
+          :output (str (:out result) (:err result))})))))
 
 (defn run-checks
   "Run all quality checks via 'bb check'.
