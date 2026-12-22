@@ -4,7 +4,6 @@
    access the running system. Wiring happens in dev/repl/user.clj."
   (:require [wagoe.core.utils.text :as text]
             [wagoe.devtools.core.documentation :as docs]
-            [wagoe.devtools.core.state-analyzer :as state]
             [wagoe.platform.database :as db]
             [cheshire.core :as json]
             [clojure.java.io :as io]
@@ -216,19 +215,10 @@
     {:exit   (:exit result)
      :output (str (:out result) (:err result))}))
 
-(def ^:private top-level-lint-roots
-  ["src" "test" "dev" "scripts"])
-
 (defn lint-roots
-  "The source directories under `dir` to lint: the top-level roots and each
-   library's src and test, kept only when they exist. A generated app has no
-   libs/; the framework repo has both."
+  "The app source directories under `dir` that exist."
   [dir]
-  (let [libs (sort (.list (io/file dir "libs")))]
-    (filterv #(.isDirectory (io/file dir %))
-             (concat top-level-lint-roots
-                     (for [lib libs, sub ["src" "test"]]
-                       (str "libs/" lib "/" sub))))))
+  (filterv #(.isDirectory (io/file dir %)) ["src" "test" "dev" "scripts"]))
 
 (defn run-lint
   "Run clj-kondo over the source directories that exist under `dir` (default:
@@ -239,7 +229,8 @@
      (if (empty? roots)
        ;; clj-kondo with no paths would wait on stdin.
        {:exit 1 :output (str "Nothing to lint: no src, test or dev directory in " dir)}
-       (let [result (apply shell/sh (concat (state/lint-command roots) [:dir dir]))]
+       (let [result (apply shell/sh "clojure" "-M:clj-kondo" "--lint"
+                           (concat roots [:dir dir]))]
          {:exit   (:exit result)
           :output (str (:out result) (:err result))})))))
 

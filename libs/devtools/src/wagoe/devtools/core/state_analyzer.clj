@@ -71,23 +71,16 @@
                  " (" total " total)")
      :fix   "  clojure -M:test"}))
 
-(defn lint-command
-  "The clj-kondo command over `roots`, the source directories the shell found."
-  [roots]
-  (into ["clojure" "-M:clj-kondo" "--lint"] roots))
-
 (defn analyze-lint
   "Analyze lint state.
-   `lint-errors` - number of lint errors
-   `roots` - the directories linted, so the fix names the same command"
-  ([lint-errors] (analyze-lint lint-errors ["src" "test"]))
-  ([lint-errors roots]
-   (if (zero? lint-errors)
-     {:type :lint-clean :level :pass :msg "No linting errors" :fix nil}
-     {:type  :lint-errors
-      :level :warn
-      :msg   (str lint-errors " linting error" (when (> lint-errors 1) "s"))
-      :fix   (str "  " (str/join " " (lint-command roots)))})))
+   `lint-errors` - number of lint errors"
+  [lint-errors]
+  (if (zero? lint-errors)
+    {:type :lint-clean :level :pass :msg "No linting errors" :fix nil}
+    {:type  :lint-errors
+     :level :warn
+     :msg   (str lint-errors " linting error" (when (> lint-errors 1) "s"))
+     :fix   "  clojure -M:clj-kondo --lint src test"}))
 
 ;; =============================================================================
 ;; Formatting

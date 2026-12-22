@@ -58,10 +58,7 @@
   (testing "clean lint has no fix"
     (is (= :lint-clean (:type (analyzer/analyze-lint 0)))))
 
-  (testing "the fix names the directories that were linted"
-    (is (= "  clojure -M:clj-kondo --lint src test dev"
-           (:fix (analyzer/analyze-lint 2 ["src" "test" "dev"])))))
-
-  (testing "without roots the fix names only paths every project has"
+  (testing "the fix names only paths every project has"
+    ;; libs/*/src reached clj-kondo unexpanded in an app (BOU-1228).
     (is (= "  clojure -M:clj-kondo --lint src test"
            (:fix (analyzer/analyze-lint 1))))))
