@@ -75,6 +75,25 @@ docker compose -f $f exec -T postgres pg_restore -U wagoe -d wagoe < per-service
 docker volume rm "$old"  # once the restored data checks out
 ```
 
+### 2. Remove jobs deleted before this release (BOU-1112)
+
+Under `:provider :db`, each job deleted before this release left a pending `job_store` row no queue holds and no
+retention removes. Delete them once, with the workers stopped so no retry is half-written:
+
+```sql
+DELETE FROM job_store
+ WHERE status NOT IN ('running', 'completed', 'failed', 'cancelled') AND dead_letter = FALSE
+   AND NOT EXISTS (SELECT 1 FROM job_queue q WHERE q.id = job_store.id);
+```
+
+### 3. Name the tenant in every call on a tenant-scoped search index (BOU-1114)
+
+An index whose `:filters` include `:tenant-id`, and that is not `:global? true`, now throws a `:validation-error`
+for a call without a tenant. Give `search` and `suggest` `:filters {:tenant-id t}` (one tenant or a set), or
+`:all-tenants? true` where a platform admin reads every tenant. Give `index-document!` `:filter-values
+{:tenant-id t}`, and `reindex!` triples `[entity-id field-values {:filter-values {:tenant-id t}}]`. A custom
+search store needs `ISearchStoreTenantDeletion` for `remove-tenant-document!`.
+
 ## 1.2.x → 1.3.0
 
 ### 1. `/metrics` moved off the app port (BOU-1094)

@@ -29,6 +29,13 @@ for what is public API, what is internal, and how deprecations are announced.
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-22
+
+### Breaking
+
+- **`search`, `suggest`, `index-document!` and `reindex!` on a tenant-scoped search index refuse a call naming no tenant**
+  (BOU-1114): a forgotten filter read every organisation. Pass `:tenant-id`, or `:all-tenants? true` to read all.
+
 ### Security
 
 - **`bootstrap-open?` said yes for a tenant whose admins were older than its newest 250 members** (BOU-1090). It
@@ -45,6 +52,13 @@ for what is public API, what is internal, and how deprecations are announced.
   sender: `(register-email-job-handler! registry sender)`; change the SMTP password and delete old `send-email` jobs.
 - **The `:logging` email sender wrote whole emails, invite and reset links included, to the log** (BOU-1092). Outside
   dev, test and local it logs only the recipients, keeps no list, and warns at boot that mail is not delivered.
+- With `:secure-cookies?` on (the default) the session cookie is `__Host-session-token`, which a sibling subdomain cannot set; `session-token` over plain HTTP. **Every signed-in user is signed out once** by the upgrade. Read the cookie with `wagoe.platform.core.http.session-cookie/token`, not by name.
+- CSRF no longer accepts the token from the query string (`?__anti-forgery-token=`), which leaks through Referer, history and logs. An app that sends it in a URL must post it as a form field or the `X-CSRF-Token` header.
+- The `_method` form override is removed: it never re-routed (the POST handler ran), and `_method=get` let a POST skip the CSRF check. A POST handler that read the relabelled `:request-method` now sees `:post`; send the real verb (HTMX does).
+- The admin keeps every column `secret-key?` names hidden, whatever an entity's `:hide-fields` says, and drops hidden fields from `:list-fields` and `:search-fields`. To keep setting such a column, name it in `:editable-fields` or `:write-only-fields`: it becomes a write-only password input.
+- The admin's list search skips any field the entity does not show, whatever its `:search-fields` say.
+- **The admin no longer writes `:hide-fields`** (BOU-1151): a crafted form post or a JSON API call could set a hidden column such as a password hash; create, update and inline edit now leave hidden fields out. A hidden `NOT NULL` column needs a default, or creating the entity is refused as a config error, in the form and the API alike.
+- **A refused user write no longer carries the password** (BOU-1158): the validation error's `:original-data` masks `:password` and `:password-hash`, so a logged refusal no longer writes them in plain text. Nothing to do.
 
 ### Added
 
@@ -66,6 +80,53 @@ for what is public API, what is internal, and how deprecations are announced.
   `:filter-name-contains` (accents ignored on PostgreSQL via `unaccent`), `:exclude-ids`, `:skip-total?`; ties sort by id.
 - **`:prometheus` scrapes carry the JVM: heap and pools, GC, threads, process CPU and file descriptors** (BOU-1097),
   under Prometheus' client_java 1.x names. `:enable-default-metrics false` turns them off.
+- `wagoe.webhooks.fetch/get-url` GETs a URL a user gave: it refuses private addresses on every redirect hop, connects only to the checked addresses, and caps the time and the body.
+- Search on PostgreSQL matches a stored, GIN-indexed `tsv` column; `:highlight-marks` in an index's `:options` sets the snippet marks, default `<b>` `</b>`.
+- Its migration fills `tsv` for every row and locks `search_documents` meanwhile: on a large table, run it when a pause in search is acceptable.
+- **`ISearchTenantRemoval/remove-tenant-document!` removes a search document only within its tenant** (BOU-1114).
+  `reindex!` takes `[entity-id field-values opts]` triples, so a tenant-scoped index keeps its filter values.
+- **Push reaches browsers and installed PWAs: a Web Push adapter** (BOU-1125), VAPID-signed with RFC 8291 encryption.
+  Set `:web-push-credentials` in `:wagoe/push`; a subscription registers as a `:web` device, endpoint as token.
+- **`DELETE /api/v1/push/devices?token=` unregisters a device whose token a path cannot carry**, such as a Web Push endpoint (BOU-1129).
+  Call it on logout beside `PushSubscription.unsubscribe()`, so a shared browser stops getting the previous user's pushes.
+- **`:wagoe/tenant {:subdomains? false}` keeps the host out of tenant resolution** (BOU-1132): an app on `acc.example.com`
+  no longer looks up the tenant `acc`, and logs no "Tenant not found", on every public request. Default stays on.
+- **`wagoe.tenant.shell.purge/purge-tenant!` deletes a soft-deleted tenant for good** (BOU-1135): its schema, then its invites, memberships and row with an audit entry naming who did it. Other libraries' rows keyed by the tenant, user accounts among them, stay: the tenant page lists them.
+- **Storage lists stored files** (BOU-1149): `IFileListing/list-files` pages through a prefix on the local, S3 and GCS adapters, so an app can sweep a cloud store for orphaned files. Nothing to do.
+- **A permission's label follows the UI language** (BOU-1155): declare `:label-key` (and `:label-params`) beside `:label`, which stays English for what reads no catalogue; the key must be in yours. The framework's permissions now read Dutch in a Dutch admin. Nothing to do; give your own permissions a key to translate them.
+- A nav item's `:badge` may be a live count `{:count :id :label}`: hidden at zero but kept for a script to update, with a screen-reader label (BOU-1160). Nothing to do.
+- `wagoe.shared.ui.core.format` shows a stored moment, date, amount, number or code (`net30` as `Net 30`) as the admin does, nil as an em dash; an admin enum without a label now reads as such words.
+- An unknown icon key is tapped with its closest known keys, which devtools logs as a warning, and `icons/unknown-icons` checks an app's keys in a test (BOU-1164). Nothing to do.
+- `wagoe.core.http.error-status/type-status` and `expected?` read the error-type table, with an app's own types; `:unavailable`, `:not-supported`, `:unprocessable` and `:method-not-allowed` now answer 503, 501, 422 and 405 with their own type, not a 500.
+- An admin field on a JSON column can declare `:object` or `:records` keys: the form shows an input per key, or rows with add and remove.
+- An app names its own admin entity writer components under `:wagoe/admin :writers`, and a writer that is also an `IEntityCreator` (new protocol) handles creates, with children too; before, create always did a raw INSERT.
+- The admin checks free-text fields of a write, inline edits too, against the entity's malli schema from `:malli-schemas`, one message per field, and a field's configured `:default-value` starts the create form.
+- A nav item may carry a `:badge`: a count, a `[:t ..]` label, or a function of the user asked per page; `shell-page` takes `:css` and `:js` for a page's own stylesheets and scripts.
+- `table/list-toolbar` renders a list toolbar (count, search, filters, actions); `toolbar-search` takes `:clear-url`, `list-body` takes `:pagination` (BOU-1176).
+- An admin list's density and columns are kept in the user's preferences, so they follow them to another device; `v` opens the view menu. User gains `IUserPreferences` and a `users.preferences` column, added by migration (BOU-1177). Run the migrations, and add `:preferences` to `:hide-fields` in `admin/users.edn`.
+- An admin list's current filters, search and sort can be saved under a name per user; they show as tabs above the table and 1–9 open them (BOU-1178). Nothing to do.
+- `i` on an admin list's row edits its first editable cell in place; in the editor Tab saves and edits the next, Enter saves from a select or checkbox too (BOU-1179). Nothing to do.
+- `modal/confirm-button` renders a button whose htmx request waits for a confirm modal, given its id or its opts (BOU-1182).
+- A saved admin list filter can be shared with everyone of the tenant by a user who may write that entity; its owner or an admin can unshare or delete it (BOU-1184). Nothing to do: the user module's migration adds the `user_shared_preferences` table.
+- A soft-deleted admin record opens read-only with a banner and a Restore button instead of a 404; `POST /api/v1/admin/:entity/:id/restore` and the `ISoftDeleted` port do the same (BOU-1187). Nothing to do; an entity with a `:writer` (users) is not restored by the admin.
+- Admin record: an editable has-many's children are added, saved and removed in place on the parent's page, and linked or unlinked where their foreign key may be empty (new port `IChildLinks`, also as `POST /api/v1/admin/:entity/:id/related/:relationship/link` and `/unlink`). Nothing to do.
+- shared-ui: `list-body` takes `:keep-params`, `:before` and `:attrs`, `list-row` takes `:actions` the row click skips, and `tab-bar` is a counted htmx tab bar.
+- An admin entity takes `:permissions {:edit false}` and `{:delete false}` beside `{:create false}`; all three make it read-only, and the bulk bar shows only to who may delete (BOU-1194).
+- `:write-only-fields` on an admin entity: a secret the form sets but no list, record page or API shows; left blank on edit it keeps its value (BOU-1195).
+- The admin shows an array column (PostgreSQL, H2) and a JSON array as its items in lists, and edits an array column as a JSON list (BOU-1196).
+- An admin entity can name a document event, `:refresh-on`, that reloads its open list (BOU-1197).
+- Admin config `:css` and `:js` load an app's own stylesheets and scripts on the admin's pages; an entity's `:nav-badge` shows a count of its rows in the sidebar.
+- `bb check:admin` fails on a `:nav-badge :where` field the list cannot filter on, which shows no badge (ADM-013).
+- The admin's `:css`, `:js` and nav badges show on every page in the shell, other modules' too; a module route contribution may carry `:shell-assets`.
+- shared-ui: `table/keyboard-hints` and `table/new-button` for app lists.
+- shared-ui: `wagoe.shared.ui.core.page` gives app pages the admin's `page-header`, `count-tile` and `form-section`; `form-field` takes `:help` and `:full?`.
+- The list's key hints show "Esc shortcuts" while a text field has focus: typing turns the single-key shortcuts off, and Esc turns them back on.
+- **`bb check:ports` rule 4** (BOU-885): an HTTP handler (`*.shell.http.handlers.*`) may require only ports, core, schema, its own module's `shell.http` glue and non-SQL libraries; list more in `.wagoe/check-ports.edn` `:allow-handler-require`, each with a `:why`.
+- **Admin JSON API under `/api/v1/admin`** (BOU-885): the admin on the UI's own ports and permissions, a contract this time rather than ad hoc (BOU-841); endpoints and limits are in the admin README.
+- The admin's `:theme` takes effect: its name and logo in the sidebar of every shell page, its `:primary-color` as the primary token. "Theming the admin" on the admin page says how to override more.
+- **Admin config reference** (BOU-903): a generated page lists every key an entity accepts; `bb admin:reference` rewrites it after a schema change.
+- **`bb admin:explain <entity>`** (BOU-903): shows an admin entity's effective config, and whether each field's type, label and options come from the config, the schema or the table. New projects get the task; an existing one copies the `admin:explain` entry into its bb.edn.
+- **`bb check:admin`** (BOU-905): lints the admin entity configs, in `bb check`: a secret column not hidden, an admin file nothing includes, a field that is no column, and more (`bb guide admin`); it warns about config BOU-904 will make redundant. Fix what it finds, or skip a rule per entity with a reason; a generated project adds the `check:admin` task to its bb.edn.
 
 ### Changed
 
@@ -75,11 +136,35 @@ for what is public API, what is internal, and how deprecations are announced.
   member labels it `approved`; if `bb release` stops waiting, run it again.
 - **Dev compose, CI, the deploy examples and the embedded test binaries run PostgreSQL 19** (BOU-1053); 15+ is
   supported. An existing dev database needs a dump and restore: see UPGRADING.
+- Webhook delivery refuses a response header line over 8192 bytes or more than 100 headers: the attempt fails as no response.
+- **A change adds `changes/<TICKET>.md` instead of a line in CHANGELOG.md** (BOU-1118), so parallel pull requests
+  no longer conflict there. `bb release` merges them into CHANGELOG.md and UPGRADING.md; see CONTRIBUTING.md.
+- **The pre-session CSRF cookie is `__Host-csrf-session` under `:secure-cookies?`**, so a sibling subdomain cannot set it; `csrf-session` is then ignored, and stays the name only with `:secure-cookies? false` (BOU-1127).
+  A login, register or MFA form left open across the upgrade answers 403 once; reloading the page fixes it.
+- **New apps' admin users config** (BOU-1150): `wagoe new` and `bb setup` write translated `[:t]` labels, and `wagoe new` writes `.wagoe/check-admin.edn` naming the users schema, so `check:admin` and `admin:explain` read it. An existing app can copy both.
+- A nav badge of `0` shows none instead of "0" (BOU-1160). Nothing to do.
+- Error reporting, in the HTTP stack and the service pipeline, sends only a defect, an untyped or unmapped error: a mapped 5xx such as `:unavailable` is logged, not reported.
+- A `CLOB` column is now a `:text` field, not `:json`; set `:type :json` on one that holds JSON.
+- An admin table sizes to its content unless it is an entity list (select column) or the audit list; drop any `table-layout: auto` opt-out your app added (BOU-1175).
+- An htmx request answered with a redirect and a `:flash` now gets `HX-Redirect`, so the flash shows on the page it lands on (BOU-1181). Drop per-handler workarounds such as `redirect-with-toast` if you like.
+- Admin record: empty folded field groups next to each other share one line; opening one shows its fields.
+- The admin topbar title is a `p`, not an h1, on a page with its own h1, so every page has one h1; a page that turned its heading into an h2 can make it an h1 again (BOU-1191).
+- Restore, in the HTML and the API, needs edit as well as delete, as the record page's Restore did (BOU-1194).
+- shared-ui: `parse-table-params` gives a sort without a direction `:dir :asc`, `list-row` without `:href` opens nowhere, and `list-toolbar` takes `:id` for `state-include`; admin keeps an entity's default direction when it refuses a sort.
+- The list's key labels moved from `:admin/kbd-*` to `:common/kbd-*`: rename any you override or translate. On a phone a card's title is its first cell after the checkbox, and row buttons get a row of their own.
+- On a phone a record's related records show as cards.
+- The admin's keys work after a click: Enter on a clicked button opens the row, and a ticked checkbox leaves `j`/`k` on. ↓ moves from the search field onto the rows.
+- An admin edit page puts focus in a field only when one has an error, so `u`, `[` and `]` work at once.
+- `resources/conf/dev/docker-compose.yml` and `deploy/compose/multi-instance.yml` keep PostgreSQL 19 in a new volume, `pgdata19`; `deploy/compose/per-service.yml` gets a `pgdata` volume, where it had none. Move the data over as UPGRADING.md says.
+- On SQLite and MySQL a new user's unset notification flags are stored as NULL, not false, as PostgreSQL and H2 already did.
+- **`:wagoe/workflow-admin` implements only `wagoe.platform.ports.admin/IEntityWorkflows`** (BOU-880): code that calls the admin's port on it calls the core one; `wagoe upgrade` rewrites the calls.
+- **Admin record pages and the permissions list are quieter** (BOU-902): a folded optional field group is one line counting its empty fields, and the permissions list badges no row "Nobody holds it"; its filter tab still does. Nothing to do.
 
 ### Deprecated
 
 - **`wagoe.storage.shell.service/IStorageService`** (BOU-1107): use `wagoe.storage.ports/IStorageService`, the same
   methods, which the storage service implements too. The shell protocol stays until 2.0.
+- **`wagoe.admin.ports/IEntityWorkflows`**, with `entity-workflows` and `remove-entity-workflows!` (BOU-880): implement `wagoe.platform.ports.admin/IEntityWorkflows` in wagoe-core instead; workflow no longer depends on the admin. The admin takes both until 2.0.
 
 ### Fixed
 
@@ -103,6 +188,52 @@ for what is public API, what is internal, and how deprecations are announced.
 - **The logging schema refused `:slf4j` and `:no-op`, the providers apps use** (BOU-1098). It accepts both. Nothing to do.
 - **`bb doctor` passed a `:file` logging provider and refused `:otlp` metrics** (BOU-1096). It now knows what the
   app boots, tracing included. If it now flags logging `:file`, use `:slf4j`: `:file` never existed.
+- **An email was case-sensitive, so `Bob@x.com` and `bob@x.com` were two accounts** (BOU-1064). The user library now stores emails trimmed and lower-cased and looks them up so; a migration lower-cases existing ones.
+- An account the migration leaves because another of its tenant would share the address is not found by email until you merge or purge them: the boot log names them.
+- **SSE streams at the HTTP thread cap hung every other request** (BOU-1069). Boot now refuses a `:max-streams` leaving fewer than 16 listener threads (WGE-109): lower it, or raise `:max-virtual-threads`.
+- **A closed SSE stream held its `:max-streams` slot for 15–30 s** (BOU-1070), so tabs reconnecting after a blip were refused near the cap. On Jetty the slot now frees within a second.
+- Error logs on the HTTP error path and in storage's local adapter and service record the exception class, not a message that can name a server path; an ex-info with a `:type` keeps its message, and `:original-exception` now holds the class.
+- **On `:db`, `delete-job!` left the job pending in `job_store` for good** (BOU-1112); no retention removed it. It
+  now deletes a waiting job's store row too, as `:memory` and `:redis` do. See Upgrading for rows left before.
+- **Indexing a search document no longer moves another tenant's document to the caller's tenant** (BOU-1121): it
+  throws a `:conflict` (409). A custom `ISearchStore` must refuse it too.
+- **To move an entity to another tenant, call `remove-tenant-document!` first** (BOU-1121). A blank or collection
+  `:tenant-id` filter value is now a `:validation-error`.
+- **On MySQL, search matched tenant ids ignoring case and accents, so `acme` and `ACME` shared documents** (BOU-1124).
+  A migration gives `search_documents.filters` a binary collation; every filter value now compares exactly, as on the other engines.
+- **A search document indexed with no tenant replaced a tenant's document of the same entity id and cleared its tenant**
+  (BOU-1124). It now throws a `:conflict`, as indexing over another tenant's document does.
+- **A link to the app from another site or app showed the login page to a signed-in user, and its form answered 403 CSRF** (BOU-1126).
+  The session cookie is now `SameSite=Lax`, and a login form's pre-session token is accepted beside the session cookie.
+- **APNs refused every push: the provider token was signed in DER, not ES256's raw R‖S** (BOU-1128).
+  It is now signed in the format Apple accepts; nothing to change.
+- **APNs signed a new provider token for every push, which Apple refuses with 429** (BOU-1131).
+  Build the provider with `make-apns-provider` (it reuses the token for 45 minutes), and send APNs device tokens as plain hex: other tokens get 400 at registration and are marked invalid at send.
+- **A provider's rejection deactivated the token on every platform and in every tenant** (BOU-1136). Push now deactivates it only on that platform in the device's tenant, through the new optional `IScopedTokenInvalidation`; a device store of your own keeps the old behaviour until it implements it.
+- **No event reached Sentry** (BOU-1142): the Sentry adapter gave sentry-clj its event id as a string, and every capture failed with a ClassCastException, logged as "Failed to capture event to Sentry". The id is a UUID now. Nothing to do but upgrade.
+- **An error with breadcrumbs or a user did not reach Sentry** (BOU-1143): breadcrumb timestamps went to sentry-clj as `java.time.Instant`, which its Breadcrumb casts to `java.util.Date`, so the capture failed ("Failed to capture event to Sentry"). They go as Dates now, and the user id as the string `User.setId` takes. Nothing to do but upgrade.
+- **The admin record summary keeps read-only fields `:field-order` leaves out** (BOU-1148): they follow the named ones, as in the form and the drawer. Nothing to do.
+- **The admin refuses an enum value outside the field's `:options`** (BOU-1152): the form and the JSON API answer 422 on that field instead of storing it. Nothing to do.
+- A namespaced workflow id, entity type or state is stored, shown and filtered whole, so a transition on a stored instance finds its definition; an instance stored before under a bare workflow id or entity type still resolves.
+- **A partial `:field-order` orders the admin list columns and the drawer** (BOU-1157): fields it leaves out now follow the ones it names instead of disappearing. Nothing to do.
+- `:wagoe/i18n` without a catalogue path, as `wagoe add i18n` writes it, loads the framework catalogue instead of none; a path that loads nothing, a marker rendered without a catalogue, and (in `bb doctor`) an app path missing from resources/ now each say so.
+- The HTTP 5xx error log leaves `:error`, `:cause`, `:original-error`, `:body` and any throwable out of the ex-data it writes: they often carry a cause's message, which can name a server path.
+- The admin's schema-fetch error has a constant message, the driver's exception as its cause, so a driver message no longer reaches the HTTP error log; a missing table throws `:table-not-found`, as the port says.
+- An admin JSON field is written as JSON on every engine, refuses text that is not JSON, and reads back as data rather than a PGobject.
+- **A component named in config.edn takes its key** (BOU-1173): `:wagoe/realtime :jwt-verifier` and a `:wagoe.external/*` `:cache` turn a keyword into a ref, since config.edn cannot hold `#ig/ref`. Replace `#ig/ref :x` there with `:x`.
+- A table URL with a sort but no direction (`?sort=name`) sorts ascending instead of answering 500 (BOU-1174). Nothing to do.
+- An admin list opened with `?search=` shows that search in its search box again (BOU-1178). Nothing to do.
+- An admin update (inline edit, or `update-entity`/`update-entity-field` called directly) of a soft-deleted record answers 404 and changes nothing (BOU-1190). Nothing to do.
+- An admin delete or bulk delete of a soft-deleted or missing record changes nothing: the web delete answers 404 (it answered 500 for a missing id) and a bulk delete does not count it (BOU-1192). Nothing to do.
+- admin: a bulk delete keeps the list's search, filters, sort and page, back to the last page when it emptied this one.
+- With the admin sidebar collapsed, a module's flyout no longer closes while the mouse moves from its icon to its items.
+- The create-user form shows the Administrator hint under that field, and a screen reader reads it with the field.
+- A deactivated user is listed on `/web/users` again, with the status Inactive, and a status filter finds them.
+- On a phone or tablet, the admin's record and filter drawers fill the screen, and a tap on a card's title opens its record. The active status tab has readable contrast.
+- **A tenant admin's child rows** (BOU-885): creating a record with its has-many rows no longer sets the children's `:platform-fields`, in the admin form as in the API.
+- **MySQL primary keys** (BOU-885): a column in another table's primary key no longer reads as part of this table's, which made a foreign key read-only in the admin and dropped its value.
+- **Entity labels as `[:t key]` markers** (BOU-903): a marker in an entity's `:label` is now translated in toasts too, and the refused-delete messages are translated; the shipped users and tenants configs use markers.
+- **An allowlisted admin entity whose table is missing made every admin page a 500** (BOU-927), with nothing logged. The admin now leaves that entity out and logs, once, which entity and why; its own page still reports the error.
 
 ## [1.3.0] — 2026-11-23
 
