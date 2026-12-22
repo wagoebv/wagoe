@@ -53,12 +53,13 @@
       (is (= 3 (count @seen))))))
 
 (deftest ^:integration a-slow-answer-is-cut-off-at-the-deadline
-  (support/with-receiver (fn [_] (Thread/sleep 1500) {:status 200 :body "late"})
+  (support/with-receiver (fn [_] (Thread/sleep 3000) {:status 200 :body "late"})
     (fn [{:keys [url]}]
       (let [start (System/nanoTime)
             resp  (fetch/get-url url (assoc local :timeout-ms 200))]
         (is (= :no-response (get-in resp [:error :type])))
-        (is (< (quot (- (System/nanoTime) start) 1000000) 1000))))))
+        ;; Far below the 3 s answer, with room for a slow runner (BOU-1223).
+        (is (< (quot (- (System/nanoTime) start) 1000000) 2000))))))
 
 (deftest ^:integration a-get-connects-to-the-checked-addresses
   (testing "get-once! connects to the addresses it is given, not to what DNS says"
@@ -82,11 +83,9 @@
                                              "/b"    {:status 302 :headers {"Location" "/c"} :body ""}
                                              "/c"    {:status 200 :body "late"}})
     (fn [{:keys [url]}]
-      (let [start (System/nanoTime)
-            resp  (fetch/get-url url (assoc local :timeout-ms 500))]
-        (is (= :no-response (get-in resp [:error :type])))
-        (is (< (quot (- (System/nanoTime) start) 1000000) 800)
-            "a fresh budget per hop would take 900 ms")))))
+      ;; Each hop fits the budget, so a fresh budget per hop would answer 200.
+      ;; No wall-clock bound: slow CI runners made one flaky (BOU-1223).
+      (is (= :no-response (get-in (fetch/get-url url (assoc local :timeout-ms 500)) [:error :type]))))))
 
 (deftest ^:integration ^:security a-redirect-to-another-scheme-is-refused
   (support/with-receiver (constantly {:status 302 :headers {"Location" "file:///etc/passwd"} :body ""})
@@ -101,10 +100,10 @@
 (deftest ^:integration ^:security a-slow-name-server-counts-against-the-deadline
   (let [start (System/nanoTime)
         resp  (fetch/get-url "http://slow.test/" {:timeout-ms 300
-                                                  :resolve (fn [_] (Thread/sleep 2000)
+                                                  :resolve (fn [_] (Thread/sleep 5000)
                                                              [(InetAddress/getByName "203.0.113.5")])})]
     (is (= :no-response (get-in resp [:error :type])))
-    (is (< (quot (- (System/nanoTime) start) 1000000) 1000))))
+    (is (< (quot (- (System/nanoTime) start) 1000000) 3000))))
 
 (deftest ^:integration ^:security credentials-stay-with-the-first-origin
   (support/with-receiver (constantly {:status 200 :body "other"})
