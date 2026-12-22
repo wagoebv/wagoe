@@ -158,7 +158,7 @@
   :manual "Call wagoe.user.ports/get-user-by-tenant-and-email with the tenant the code acts in (nil for none). A rewrite cannot tell which tenant that is."}
 
  {:ticket    "BOU-1107"
-  :since     "Unreleased"
+  :since     "1.4.0"
   :note      "wagoe.storage.shell.service/IStorageService: the same methods are on wagoe.storage.ports/IStorageService. A reify or extend of the shell protocol changes by hand."
   :fn-rename {wagoe.storage.shell.service/upload-file   wagoe.storage.ports/upload-file
               wagoe.storage.shell.service/upload-image  wagoe.storage.ports/upload-image
@@ -167,7 +167,7 @@
               wagoe.storage.shell.service/get-file-url  wagoe.storage.ports/get-file-url}}
 
  {:ticket    "BOU-880"
-  :since     "Unreleased"
+  :since     "1.4.0"
   :note      "wagoe.admin.ports/IEntityWorkflows: the same methods are on wagoe.platform.ports.admin/IEntityWorkflows, in wagoe-core. A reify or extend of the admin protocol changes by hand."
   :fn-rename {wagoe.admin.ports/entity-workflows         wagoe.platform.ports.admin/entity-workflows
               wagoe.admin.ports/remove-entity-workflows! wagoe.platform.ports.admin/remove-entity-workflows!}}]

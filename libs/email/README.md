@@ -41,7 +41,7 @@ Simple, robust email delivery with:
 
 ```clojure
 ;; deps.edn
-{:deps {com.wagoe/wagoe-email {:mvn/version "1.3.0"}}}
+{:deps {com.wagoe/wagoe-email {:mvn/version "1.4.0"}}}
 ```
 
 ### 2. Create SMTP Sender
@@ -474,8 +474,8 @@ For high-volume email sending with automatic retries and monitoring, integrate w
 
 ```clojure
 ;; deps.edn
-{:deps {com.wagoe/wagoe-email {:mvn/version "1.3.0"}
-        com.wagoe/wagoe-jobs {:mvn/version "1.3.0"}}}   ; brings Jedis
+{:deps {com.wagoe/wagoe-email {:mvn/version "1.4.0"}
+        com.wagoe/wagoe-jobs {:mvn/version "1.4.0"}}}   ; brings Jedis
 ```
 
 ### 2. Setup Job Queue
