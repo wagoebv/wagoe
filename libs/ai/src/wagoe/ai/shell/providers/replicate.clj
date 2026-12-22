@@ -25,9 +25,10 @@
 
 (def ^:private default-base-url "https://api.replicate.com")
 
+;; Not an Anthropic model: Replicate answers those with HTTP 410 (BOU-1224).
 (def default-model
   "The model used when config names none."
-  "anthropic/claude-opus-4.6")
+  "openai/gpt-5.2")
 
 (def default-max-tokens
   "Output budget when the caller sets none. Each model has its own default,
@@ -97,7 +98,10 @@
 
 (def ^:private model-limits
   {"anthropic/claude-4.5-haiku" {:max 8192}
-   "anthropic/claude-opus-4.6"  {:max 128000}})
+   "anthropic/claude-opus-4.6"  {:max 128000}
+   ;; Reasoning shares this budget, and Replicate reports no token count for
+   ;; it, so a cut-off answer would go unnoticed (BOU-1224).
+   "openai/gpt-5.2"             {:min 16384}})
 
 (defn- model-spec [model]
   (merge {:max-key :max_tokens}
@@ -292,7 +296,7 @@
 
    Config:
      :api-key  - Replicate API token (required)
-     :model    - owner/name, e.g. anthropic/claude-opus-4.6
+     :model    - owner/name, e.g. openai/gpt-5.2
      :base-url - override, for a proxy or a test double"
   [{:keys [base-url api-key model timeout]}]
   (->ReplicateProvider (or base-url default-base-url)
