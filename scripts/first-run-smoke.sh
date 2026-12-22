@@ -451,7 +451,8 @@ set -e
 grep -qE "Summary: .*0 failed" /tmp/check.log \
   || { grep -E "Summary" /tmp/check.log | head -3
        fail "bb check exited 0 but its summary does not say 0 failed"; }
-# Up to 1.3.0 it says "framework-only check(s)", which the released-tag jobs see
+# 1.3.0 and earlier print "framework-only check(s)", which the released-tag
+# jobs see; drop the alternative once 1.4.0 is the released tag
 grep -qE "Skipped [0-9]+ (framework-only )?check\(s\):" /tmp/check.log \
   || fail "bb check did not report the framework-only checks it skipped (BOU-264)"
 ok "gates pass, and the skipped framework-only checks are named"
