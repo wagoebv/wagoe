@@ -61,8 +61,11 @@
 
 (def ^:private differs-per-run
   "What two seeds or runs give different values: the admin signs in a
-   different number of times on each path."
-  [:id :tenantId :createdAt :updatedAt :lastLogin :loginCount])
+   different number of times on each path. The notification flags start
+   NULL, which the form's unticked checkboxes save as false and a PATCH
+   leaves."
+  [:id :tenantId :createdAt :updatedAt :lastLogin :loginCount
+   :notificationsEmail :notificationsPush :notificationsSms])
 
 (defn- record
   "Every field of one record, read through the API, less `differs-per-run`."

@@ -21,9 +21,11 @@
   (persistence/lower-case-emails! (db/context-of (db/migration-connectable config))))
 
 (defn notifications-off-up
-  "Migratus entry point for NULL notification flags (BOU-1153)."
-  [config]
-  (persistence/notifications-off-not-null! (db/context-of (db/migration-connectable config))))
+  "Nothing. It turned NULL notification flags into false, which silently
+   switched them off for an app that reads unset as on (BOU-1221); the id
+   stays, as main may have run it."
+  [_config]
+  nil)
 
 (defn down
   "Nothing. The tables may predate this migration, created at boot and holding

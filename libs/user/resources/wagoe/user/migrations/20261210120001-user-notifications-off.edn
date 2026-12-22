@@ -1,5 +1,5 @@
-;; NULL notification flags become false, as a new user's are (BOU-1153).
-;; Nothing to undo: false and NULL both mean off.
+;; A no-op: unset notification flags stay NULL (BOU-1221). The id stays,
+;; as main may have run it.
 {:ns      wagoe.user.shell.user-tables
  :up-fn   "notifications-off-up"
  :down-fn nil}

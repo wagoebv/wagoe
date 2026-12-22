@@ -114,8 +114,8 @@
   ;; A table from before a field was added to the schema: CREATE TABLE IF NOT
   ;; EXISTS leaves it alone, so the builder adds the column (BOU-622).
   (doseq [[engine open] [[:sqlite #(let [f (java.io.File/createTempFile "user-cols-" ".db")]
-                                    (.deleteOnExit f)
-                                    (factory/db-context (factory/sqlite-config (str f))))]
+                                     (.deleteOnExit f)
+                                     (factory/db-context (factory/sqlite-config (str f))))]
                          [:h2 #(factory/db-context
                                 (factory/h2-config (str "mem:user_cols_" (System/nanoTime) ";DB_CLOSE_DELAY=-1")))]]]
     (testing (name engine)
@@ -160,8 +160,8 @@
   ;; SQLite refused it unqualified as ambiguous; H2 and PostgreSQL read it as
   ;; the select list's column.
   (doseq [[engine open] [[:sqlite #(let [f (java.io.File/createTempFile "user-sort-" ".db")]
-                                    (.deleteOnExit f)
-                                    (factory/db-context (factory/sqlite-config (str f))))]
+                                     (.deleteOnExit f)
+                                     (factory/db-context (factory/sqlite-config (str f))))]
                          [:h2 #(factory/db-context
                                 (factory/h2-config (str "mem:user_sort_" (System/nanoTime) ";DB_CLOSE_DELAY=-1")))]]]
     (testing (name engine)
@@ -187,8 +187,8 @@
 
 (defn- with-user-db [f]
   (doseq [[engine open] [[:sqlite #(let [db (java.io.File/createTempFile "user-db-" ".db")]
-                                    (.deleteOnExit db)
-                                    (factory/db-context (factory/sqlite-config (str db))))]
+                                     (.deleteOnExit db)
+                                     (factory/db-context (factory/sqlite-config (str db))))]
                          [:h2 #(factory/db-context
                                 (factory/h2-config (str "mem:user_db_" (System/nanoTime) ";DB_CLOSE_DELAY=-1")))]]]
     (testing (name engine)
@@ -314,29 +314,16 @@
         (when (= :pg test-db/engine)
           (is (= ["José Núñez"] (names "jose nun"))))))))
 
-(deftest ^:integration notification-flags-are-off-not-null
-  ;; BOU-1153: a NULL flag the admin form saved as false and a PATCH left NULL
+(deftest ^:integration an-unset-notification-flag-stays-null
+  ;; BOU-1221: an app may read unset as on, so it is not stored as false
   (with-user-db
     (fn [ctx]
       (let [repo  (sut/create-user-repository ctx)
-            u     (ports/create-user repo {:email "n@example.com" :name "N" :role :user :active true :password-hash "x"})
-            flags #(select-keys (ports/find-user-by-id repo (:id u))
+            flags #(select-keys (ports/find-user-by-id repo (:id %))
                                 [:notifications-email :notifications-push :notifications-sms])
-            off   {:notifications-email false :notifications-push false :notifications-sms false}]
-        (is (= off (flags)) "a new user's are false")
-        (db-core/execute-update! ctx {:update :users :where [:= :id (str (:id u))]
-                                      :set {:notifications_email nil :notifications_push nil
-                                            :notifications_sms nil}})
-        (sut/notifications-off-not-null! ctx)
-        (is (= off (flags)) "the migration turns an old NULL into false")
-        (let [v (ports/create-user repo {:email "v@example.com" :name "V" :role :user :active true
-                                         :password-hash "x" :notifications-email true :notifications-sms nil})]
-          (is (= [true false] ((juxt :notifications-email :notifications-sms) (ports/find-user-by-id repo (:id v))))
-              "an explicit nil is stored false, before any backfill")
-          (db-core/execute-update! ctx {:update :users :where [:= :id (str (:id v))]
-                                        :set {:notifications_push nil}})
-          (sut/notifications-off-not-null! ctx)
-          (is (= {:notifications-email true :notifications-push false :notifications-sms false}
-                 (select-keys (ports/find-user-by-id repo (:id v))
-                              [:notifications-email :notifications-push :notifications-sms]))
-              "the backfill keeps a true flag"))))))
+            u     (ports/create-user repo {:email "n@example.com" :name "N" :role :user :active true :password-hash "x"})
+            v     (ports/create-user repo {:email "v@example.com" :name "V" :role :user :active true :password-hash "x"
+                                           :notifications-email true :notifications-push false})]
+        (is (every? nil? (vals (flags u))) "unset is NULL")
+        (is (= {:notifications-email true :notifications-push false} (dissoc (flags v) :notifications-sms))
+            "what was given is stored")))))
