@@ -230,7 +230,7 @@ bb doctor --env prod --ci
 JWT_SECRET="your-secret" clojure -M:test:test/all
 
 # 3. Linting
-clojure -M:clj-kondo --lint src test libs/*/src libs/*/test
+bb check:lint
 
 # 4. Security verification (GitHub settings)
 ./scripts/verify-security.sh
