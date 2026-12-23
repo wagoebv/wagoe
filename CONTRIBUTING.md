@@ -150,9 +150,9 @@ to In Progress, the PR to In Review, the merge to Done.
 1. Fork the repository, branch, and open a pull request against `main`.
 2. CI runs the fast layer on it: the quality gates and lint, the CSS build, the
    tools tests, the app and security suites, and the suites of the libraries
-   your change reaches. A docs-only change skips the code jobs. e2e, the MySQL
-   suites, the smokes, the isolation matrix and the uberjar run in the merge
-   queue.
+   your change reaches. A docs-only change skips the code jobs. The MySQL suites
+   run when you touch SQL. e2e, the smokes, the isolation matrix and the uberjar
+   run in the merge queue.
 3. A core team member reviews and approves; the merge queue merges. Name the
    Linear ticket if there is one; otherwise describe the problem and the fix.
 

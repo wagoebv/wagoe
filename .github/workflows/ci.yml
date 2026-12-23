@@ -68,6 +68,8 @@ jobs:
       # A push to main or a merge-queue group; jobs gated on it are skipped on
       # a pull request (BOU-1026, BOU-1117).
       full: ${{ steps.classify.outputs.full }}
+      # `full`, or a pull request that touches SQL (BOU-1232).
+      mysql: ${{ steps.classify.outputs.mysql }}
       skip-jobs: ${{ steps.classify.outputs.skip-jobs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -98,7 +100,7 @@ jobs:
           fi
           if [ "$tested" -gt 0 ]; then
             echo "The merge queue passed $SHA; skipping its tests."
-            printf 'code=false\nlibs=\nfull=false\nskip-jobs=\n' >> "$GITHUB_OUTPUT"
+            printf 'code=false\nlibs=\nfull=false\nmysql=false\nskip-jobs=\n' >> "$GITHUB_OUTPUT"
           else
             bb ci:changes "$BASE_REF"
           fi
@@ -986,12 +988,13 @@ jobs:
 
   # The same suites on MySQL: support.test-db picks the engine from
   # WAGOE_TEST_DB, and without a run here the MySQL support they prove is
-  # claimed and never checked (BOU-652).
+  # claimed and never checked (BOU-652). A pull request that touches SQL runs
+  # them too (BOU-1232).
   test-mysql-suites:
     name: Test admin, user, workflow, search, push, webhooks, events outbox, jobs DB queue on MySQL (+ outbox, jobs, webhooks, search on PG)
     runs-on: ubuntu-latest
     needs: [warm-deps, changes]
-    if: needs.changes.outputs.full == 'true'
+    if: needs.changes.outputs.mysql == 'true'
     services:
       mysql:
         image: mysql:8
