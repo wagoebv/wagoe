@@ -23,6 +23,14 @@
        (filter #(str/includes? (or (:name %) "") "Prefetch"))
        first))
 
+(deftest ^:unit every-clojure-call-after-the-action-resolves-serially
+  ;; Maven's model validator is not thread-safe (BOU-1231).
+  (let [steps (get-in (yaml/parse-string (slurp (action-file))) [:runs :steps])
+        index (fn [s] (first (keep-indexed #(when (str/includes? (str (:run %2)) s) %1) steps)))
+        serial (index "CLJ_JVM_OPTS=-XX:ActiveProcessorCount=1\" >> \"$GITHUB_ENV\"")]
+    (is (some? serial))
+    (is (< serial (index "$RESOLVE_SCRIPT")))))
+
 (deftest ^:unit the-prefetch-step-retries-through-the-script
   (testing "the retry is the tested script, not an untested copy in the YAML"
     (let [step (prefetch-step)]
