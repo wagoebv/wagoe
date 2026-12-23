@@ -76,12 +76,13 @@ Write short (AGENTS.md "Write short"); add no attribution footer or `Co-Authored
    - `code-quality-reviewer`, always.
    - `test-coverage-reviewer`, when source files change: no CI job checks that changed behaviour has a test.
    - `security-reviewer`, when the diff touches authentication, sessions or cookies, tenancy, authorisation, crypto or secrets, an outbound request to a host from input, SQL built from input, dependencies or build files (`deps.edn`, `bb.edn`), or CI workflows (`.github/`).
+   - `ui-reviewer`, when the diff changes what a user sees: Hiccup, CSS, client-side JavaScript or UI translations. It starts the app itself.
 
    A large change across several libraries may use the `review-pr local` skill instead. A trivial PR (a typo, one docs line) skips the review and says so in its description.
 2. Watch PR CI meanwhile: `gh pr checks <n>`. A red check is fixed like a finding.
 3. When the PR changes what a user sees (Hiccup, CSS, JS, a web handler), open the changed screen in the running app, on a phone width too, and walk each "Done when". Start it as `verify-pr` step 3.4 says, and stop it afterwards. A wrong screen is a blocking finding. Don't run `verify-pr` itself: it needs the developer.
 4. Fix the blocking findings (CRITICAL, IMPORTANT, a red check). Fix each non-blocking one, file a Linear ticket for it, or reject it with a reason. Push the fixes.
-5. Ask the reviewer that found it (`code-quality-reviewer` for a wrong screen, and look again) to re-review the fix only, through SendMessage with the diff since its review; if it cannot be resumed, launch a fresh reviewer of the same type on that diff. Do not review the whole PR again.
+5. Ask the reviewer that found it (`ui-reviewer` for a wrong screen, and look again) to re-review the fix only, through SendMessage with the diff since its review; if it cannot be resumed, launch a fresh reviewer of the same type on that diff. Do not review the whole PR again.
 6. Post the findings and what became of them, and what you saw in the app, as a PR comment, with `gh pr comment --body-file`, so the approver reads them beside the diff.
 7. Ask the developer for the `approved` label unless the PR is docs and tests only. A push after the label voids it, so ask once the fixes are in. Enable auto-merge with `gh pr merge --auto --merge` only when `approval-gate` on the current head is green (`gh pr checks <n>`), never straight after a push (BOU-1134). If auto-merge is refused, report the PR and leave the merge to the developer.
 

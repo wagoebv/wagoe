@@ -4,46 +4,17 @@
    sort header is a column header with a button the keyboard sorts with; focus
    returns to the row after the drawer closes and stays on the control after a
    sort or page swap."
-  (:require [clojure.java.io :as io]
-            [clojure.string :as str]
+  (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [com.blockether.spel.core :as spel]
             [com.blockether.spel.page :as page]
             [com.blockether.spel.locator :as loc]
             [wagoe.e2e.fixtures :as fx]
-            [wagoe.e2e.helpers.admin :as admin])
+            [wagoe.e2e.helpers.admin :as admin]
+            [wagoe.e2e.helpers.look :refer [goto! overflow serious-violations]])
   (:import (com.microsoft.playwright.options AriaRole)))
 
 (use-fixtures :each fx/with-fresh-seed)
-
-(def ^:private axe-pom "META-INF/maven/org.webjars.npm/axe-core/pom.properties")
-
-(defn- resource!
-  [path]
-  (or (io/resource path)
-      (throw (ex-info "axe-core is not on the classpath" {:type :wagoe.e2e/missing-axe :path path}))))
-
-(def ^:private axe-source
-  ;; The webjar path carries its version; read it so a deps upgrade cannot strand it.
-  (delay (let [version (with-open [r (io/reader (resource! axe-pom))]
-                         (.getProperty (doto (java.util.Properties.) (.load r)) "version"))]
-           (slurp (resource! (str "META-INF/resources/webjars/axe-core/" version "/axe.min.js"))))))
-
-(defn- serious-violations
-  "axe's serious and critical violations on the page, with the first few
-   offending nodes of each. After the load transitions: mid-fade, axe measures
-   colours nobody reads."
-  [pg]
-  ;; Timed ones only: a scroll-driven one, daisyUI's page-has-scroll while a
-  ;; modal is open, never finishes
-  (page/evaluate pg "Promise.all(document.getAnimations()
-                       .filter(a => a.timeline === document.timeline && a.effect.getComputedTiming().endTime !== Infinity)
-                       .map(a => a.finished.catch(() => null)))")
-  (when (page/evaluate pg "typeof axe === 'undefined'")
-    (page/evaluate pg @axe-source))
-  (page/evaluate pg "axe.run(document, {resultTypes: ['violations']}).then(r => r.violations
-                       .filter(v => v.impact === 'serious' || v.impact === 'critical')
-                       .map(v => v.id + ': ' + v.nodes.slice(0, 3).map(n => n.target.join(' ') + ' (' + n.failureSummary + ')').join(', ')))"))
 
 (defn- wait-for! [pg expr what]
   (let [r (fx/wait-for-js pg expr {:timeout 10000.0 :polling 50.0})]
@@ -155,18 +126,6 @@
         (loc/click (page/locator pg "#record-drawer .drawer-close"))
         (wait-for! pg closed? "drawer closed")
         (is (= href (focused)))))))
-
-(defn- goto! [pg url]
-  (page/navigate pg url)
-  (page/wait-for-load-state pg))
-
-(defn- overflow
-  "How far the page, or the content area that scrolls on its own on a phone,
-   is wider than the screen; at most 0 when nothing scrolls sideways."
-  [pg]
-  (page/evaluate pg "(() => { const c = document.querySelector('.admin-content');
-                      return Math.max(document.documentElement.scrollWidth - window.innerWidth,
-                                      c ? c.scrollWidth - c.clientWidth : 0); })()"))
 
 (defn- box [pg selector]
   (mapv #(Math/round (double %)) ((juxt :x :y :width :height) (loc/bounding-box (page/locator pg selector)))))

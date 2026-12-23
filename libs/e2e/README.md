@@ -19,7 +19,7 @@ monorepo tooling that assumes the standard library layout doesn't choke):
 libs/e2e/test/wagoe/e2e/
 ├── fixtures.clj          # Shared setup (server handle, browser, auth helpers)
 ├── smoke_test.clj        # Minimal up-and-running check
-├── helpers/              # Admin, users, cookies, TOTP, POST /test/reset
+├── helpers/              # Admin, users, cookies, TOTP, look, POST /test/reset
 ├── html/                 # Browser (Playwright) flows: web_*_test.clj, admin_*_test.clj
 └── api/                  # HTTP-API flows: auth_*_test.clj, error_shape_test.clj
 ```
@@ -41,6 +41,10 @@ bb run-e2e-server         # starts the app on :test profile, port 3100
 # then, in another shell:
 clojure -M:test:e2e --config-file tests.e2e.edn :e2e
 ```
+
+To look at pages instead of testing them, on a phone and a desktop, light and
+dark, use `wagoe.e2e.helpers.look`; its docstring has the command. Set
+`WAGOE_E2E_URL` to run it, or the suite, against a server on another port.
 
 Playwright downloads its browser binaries on first run.
 
