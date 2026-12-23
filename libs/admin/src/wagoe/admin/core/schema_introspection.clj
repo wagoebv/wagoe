@@ -729,6 +729,18 @@
                             (not (not-secret-types (:type f)))))]
          k)))
 
+(defn owned-config
+  "What the app's `config` makes of its module's `owner` config: the app's
+   keys win, map by map, but a set (:hide-fields, :readonly-fields) only
+   grows, so an app cannot show by accident what the module hides."
+  [owner config]
+  (merge-with (fn [o c]
+                (cond
+                  (and (map? o) (map? c))                    (owned-config o c)
+                  (and (set? o) (or (nil? c) (coll? c)))     (into o c)
+                  :else                                      c))
+              owner config))
+
 (defn build-entity-config
   "Build complete entity configuration by merging auto-detected with manual.
 
@@ -950,60 +962,120 @@
         (update :detail-fields #(apply-field-order % field-order)))
     entity-config))
 
+(defn with-grouped-order
+  "`entity-config` with its `:field-groups` leading `:field-order`, so the
+   drawer and the summary follow the form. A config that names its
+   `:detail-fields` has ordered the drawer itself."
+  [entity-config manual-config]
+  (let [grouped (mapcat :fields (:field-groups entity-config))]
+    (cond-> entity-config
+      (and (seq grouped) (not (contains? manual-config :detail-fields)))
+      (assoc :field-order (vec (distinct (concat grouped (:field-order entity-config))))))))
+
 ;; =============================================================================
-;; Malli Schema Enum Extraction
+;; Fields From the Malli Schema
 ;; =============================================================================
+
+(defn- unwrap
+  "A Malli form without the :maybe and :and around it."
+  [form]
+  (if (and (vector? form) (#{:maybe :and} (first form)))
+    (recur (first (remove map? (rest form))))
+    form))
+
+(defn schema-entries
+  "{field form} of a [:map ...] form, each field's schema without its :maybe
+   or :and; nil for any other form."
+  [form]
+  (when (and (vector? form) (= :map (first form)))
+    (into {} (for [entry (rest form) :when (vector? entry)]
+               [(first entry) (unwrap (last entry))]))))
+
+(defn- enum-options
+  "[[value label] ...] of an [:enum ...] form, or nil when a value is no
+   string or keyword: a select posts text."
+  [form]
+  (when (and (vector? form) (= :enum (first form)))
+    (let [values (remove #(or (map? %) (nil? %)) (rest form))]
+      (when (every? #(or (string? %) (ident? %)) values)
+        (mapv (fn [v] [v (text/capitalize (str/replace (name v) #"[-_]" " "))]) values)))))
 
 (defn extract-enum-fields-from-malli-schema
-  "Extract enum field configurations from a raw Malli :map schema.
-
-   Walks the map children and returns a partial field config for every field
-   whose schema is [:enum v1 v2 ...].  Works on raw Malli schema data (no
-   compilation / malli.core dependency needed).
-
-   Args:
-     schema: Raw Malli schema data, expected to be a :map vector such as
-             [:map {} [:role [:enum :admin :user]] [:theme {:optional true}
-                                                    [:enum :light :dark]]]
-
-   Returns:
-     Map of field-name keyword → {:type :enum :widget :select :options [...]}
-     Options are [value label] pairs where label is a humanised string.
-     Returns {} when schema is nil or not a :map schema.
+  "Enum field configs of a Malli :map form: {field {:type :enum :widget
+   :select :options [[value label] ...]}}, a label being the value humanised.
+   nil when `schema` is not a :map form.
 
    Example:
      (extract-enum-fields-from-malli-schema
-       [:map {} [:role [:enum :admin :user :viewer]]])
+       [:map {} [:role [:enum :admin :user]]])
      ;=> {:role {:type :enum :widget :select
-     ;           :options [[:admin \"Admin\"] [:user \"User\"] [:viewer \"Viewer\"]]}}"
+     ;           :options [[:admin \"Admin\"] [:user \"User\"]]}}"
   [schema]
-  (when (and (vector? schema) (= :map (first schema)))
-    (let [;; Skip the optional properties map that may follow :map
-          tail (rest schema)
-          children (if (and (seq tail) (map? (first tail)))
-                     (rest tail)
-                     tail)]
-      (into {}
-            (for [entry children
-                  :when (vector? entry)
-                  :let [field-key (first entry)
-                        ;; Entry is either [key schema] or [key props schema]
-                        rest-entry (rest entry)
-                        field-schema (if (and (>= (count rest-entry) 2)
-                                              (map? (first rest-entry)))
-                                       (second rest-entry)
-                                       (first rest-entry))]
-                  :when (and (vector? field-schema)
-                             (= :enum (first field-schema)))]
-              (let [enum-values (rest field-schema)
-                    options (mapv (fn [v]
-                                    [v (-> (name v)
-                                           (str/replace #"[-_]" " ")
-                                           text/capitalize)])
-                                  enum-values)]
-                [field-key {:type :enum
-                            :widget :select
-                            :options options}]))))))
+  (when-let [entries (schema-entries schema)]
+    (into {} (for [[field form] entries
+                   :let [options (enum-options form)]
+                   :when options]
+               [field {:type :enum :widget :select :options options}]))))
+
+(defn schema-type
+  "The admin field type a Malli form says, or nil. A string without a :max
+   says nothing: it may be one line or a long text."
+  [form]
+  (let [form  (unwrap form)
+        props (when (and (vector? form) (map? (second form))) (second form))]
+    (case (if (vector? form) (first form) form)
+      (:string string?)          (when (<= (:max props 256) 255) :string)
+      :re                        :string
+      (:boolean boolean?)        :boolean
+      (:int int? integer? pos-int? nat-int? neg-int?) :int
+      (:double :float double? float? decimal? number?) :decimal
+      (:uuid uuid?)              :uuid
+      (inst? :inst :time/instant) :instant
+      :time/local-date           :date
+      :enum                      (when (enum-options form) :enum)
+      nil)))
+
+(defn types-from-malli-schema
+  "{field {:type t}} for every field of a Malli :map form whose type it says."
+  [schema]
+  (into {} (for [[field form] (schema-entries schema)
+                 :let [t (schema-type form)]
+                 :when t]
+             [field {:type t}])))
+
+(def ^:private schema-refines
+  "Column type -> the schema types it may stand for: a database without the
+   type itself stores it so. Any other column keeps its own type, since a
+   write must fit the column."
+  {:string #{:uuid}
+   :text   #{:string :uuid :instant :date}})
+
+(defn refined-type
+  "The type of a field whose column reads as `column-type` (nil: unknown) and
+   whose schema says `schema-type`. An integer column holds a boolean only when
+   the database stores booleans as numbers (`int-booleans?`): PostgreSQL and H2
+   refuse one there."
+  [column-type schema-type int-booleans?]
+  (if (and schema-type
+           (or (nil? column-type)
+               (= :enum schema-type)
+               (and int-booleans? (= [:int :boolean] [column-type schema-type]))
+               (contains? (schema-refines column-type) schema-type)))
+    schema-type
+    column-type))
+
+(defn applicable-schema-config
+  "What `schema-config` ({field config}) says that holds for `fields`, the
+   table's: nothing for a field the table lacks, and no :type the column does
+   not hold. A hidden field keeps its column's type, which decides whether a
+   config may show it (`forced-hidden`)."
+  [fields schema-config int-booleans?]
+  (into {} (for [[field {:keys [type] :as config}] schema-config
+                 :let [column (get fields field)]
+                 :when column]
+             [field (cond-> config
+                      (not= type (if (:hidden column) (:type column) (refined-type (:type column) type int-booleans?)))
+                      (dissoc :type))])))
 
 (defn constraints-from-input-attrs
   "Partial field configs from the HTML attributes a Malli schema implies

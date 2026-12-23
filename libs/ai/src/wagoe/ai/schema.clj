@@ -173,6 +173,7 @@
    [:soft-delete     {:optional true} :boolean]
    [:create-redirect-url {:optional true} :any]
    [:list-url {:optional true :description "A module's own list page; the admin's list sends administrators there"} :string]
+   [:owner           {:optional true} :qualified-symbol]
    [:writer          {:optional true} :keyword]
    [:detail-tabs     {:optional true} [:or :symbol [:vector [:map {:closed true}
                                                             [:key {:optional true} :keyword]

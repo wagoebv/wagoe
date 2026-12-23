@@ -7,7 +7,10 @@
    - Entity discovery (allowlist mode)
    - Multi-database support via adapter protocols"
   (:require [wagoe.admin.ports :as ports]
+            [wagoe.admin.core.ui.drawer :as drawer]
             [wagoe.admin.shell.schema-repository :as schema-repo]
+            [malli.core :as m]
+            [support.test-db :as test-db]
             [wagoe.platform.shell.adapters.database.factory :as db-factory]
             [wagoe.platform.database :as db]
             [wagoe.platform.core.http.errors :as errors]
@@ -601,8 +604,151 @@
 
 (deftest ^:unit schema-field-config-reads-bounds-and-enums
   ;; What the admin takes from a module's Malli schema, as bb admin:explain shows it (BOU-903)
-  (is (= {:name  {:min 1 :max 10}
+  (is (= {:name  {:type :string :min 1 :max 10}
           :theme {:type :enum :widget :select :options [[:light "Light"] [:dark "Dark"]]}}
          (schema-repo/schema-field-config :x [:map [:name [:string {:min 1 :max 10}]]
                                               [:theme [:enum :light :dark]]])))
+  (is (= {:seen {:type :instant}} (schema-repo/schema-field-config :x (m/schema [:map [:seen inst?]])))
+      "a compiled schema, with a predicate for a type")
+  (testing "a select posts text, so an enum of other values is no select, and nil no option"
+    (is (nil? (:options (:n (schema-repo/schema-field-config :x [:map [:n [:enum 1 2]]])))))
+    (is (= [[:a "A"]] (:options (:n (schema-repo/schema-field-config :x [:map [:n [:enum nil :a]]]))))))
   (is (empty? (schema-repo/schema-field-config :x nil))))
+
+(def ^:private loose-schema
+  "What the columns of loose_table cannot say."
+  [:map
+   [:id :uuid]
+   [:owner-ref {:optional true} [:maybe :uuid]]
+   [:nickname [:string {:max 40}]]
+   [:story :string]
+   [:opened [:maybe inst?]]
+   [:enabled :boolean]
+   [:mood {:optional true} [:maybe [:enum :happy :sad]]]
+   [:amount [:string {:max 9}]]
+   [:password-hash [:string {:min 60 :max 60}]]
+   [:api-key inst?]
+   [:gateway-secret inst?]
+   [:code :string]
+   [:not-a-column :boolean]])
+
+(defn- loose-config
+  "loose_table's entity config on SQLite, as `entity` and `schema` make it."
+  [entity schema]
+  (let [file (doto (java.io.File/createTempFile "admin-loose-" ".db") .deleteOnExit)
+        ctx  (db-factory/db-context (db-factory/sqlite-config (str file)))]
+    (try
+      (db/execute-update! ctx {:raw "CREATE TABLE loose_table (
+     id VARCHAR(36) PRIMARY KEY, owner_ref TEXT, nickname TEXT, story TEXT, opened TEXT, enabled INTEGER,
+     mood VARCHAR(20), amount INTEGER, password_hash VARCHAR(60), api_key TEXT, gateway_secret TEXT, code VARCHAR(10))"})
+      (ports/get-entity-config
+       (schema-repo/create-schema-repository
+        ctx
+        {:entity-discovery {:mode :allowlist :allowlist #{:loose-table}} :entities {:loose-table entity}}
+        {:loose-table schema})
+       :loose-table)
+      (finally (db-factory/close-db-context! ctx)))))
+
+(deftest ^:integration an-entity-with-a-schema-needs-no-type-or-options
+  (let [fields (:fields (loose-config {:label "Loose"} loose-schema))
+        looks  (fn [k] ((juxt :type :widget) (get fields k)))]
+    (is (= [:uuid :text-input] (looks :id)))
+    (is (= [:uuid :text-input] (looks :owner-ref)))
+    (is (= [:string :text-input] (looks :nickname)))
+    (is (= [:instant :datetime-input] (looks :opened)))
+    (is (= [:boolean :checkbox] (looks :enabled)))
+    (is (= [:enum :select] (looks :mood)))
+    (is (= [[:happy "Happy"] [:sad "Sad"]] (get-in fields [:mood :options])))
+    (testing "a string without a maximum stays a long text"
+      (is (= [:text :textarea] (looks :story))))
+    (testing "a column with a type of its own keeps it: a write must fit"
+      (is (= [:int :number-input] (looks :amount))))
+    (testing "the table says which fields there are"
+      (is (not (contains? fields :not-a-column)))))
+  (testing "the config wins"
+    (let [fields (:fields (loose-config {:fields {:opened {:type :string}
+                                                  :mood   {:options [[:happy [:t :mood/happy]]]}}}
+                                        loose-schema))]
+      (is (= [:string :text-input] ((juxt :type :widget) (:opened fields))))
+      (is (= [[:happy [:t :mood/happy]]] (get-in fields [:mood :options])))))
+  (testing "without a schema the table decides, as before"
+    (is (= {:id :string :opened :text :enabled :int :mood :string}
+           (update-vals (select-keys (:fields (loose-config {} nil)) [:id :opened :enabled :mood]) :type)))))
+
+(deftest ^:integration a-boolean-in-an-integer-is-one-only-where-booleans-are-numbers
+  ;; PostgreSQL and H2 refuse a boolean in an INTEGER, on a write and in a filter
+  (doseq [engine [:h2 :pg]]
+    (binding [test-db/engine engine]
+      (test-db/with-db "admin_int_flag"
+        (fn [ctx]
+          (db/execute-update! ctx {:raw "CREATE TABLE int_flag (id VARCHAR(36) PRIMARY KEY, flag INTEGER)"})
+          (is (= :int (-> (schema-repo/create-schema-repository
+                           ctx
+                           {:entity-discovery {:mode :allowlist :allowlist #{:int-flag}}}
+                           {:int-flag [:map [:id :uuid] [:flag :boolean]]})
+                          (ports/get-entity-config :int-flag)
+                          (get-in [:fields :flag :type])))
+              (name engine)))))))
+
+(defn- shown
+  "Every field a list, search, drawer or form of `config` names."
+  [config]
+  (set (mapcat config [:list-fields :search-fields :detail-fields :editable-fields])))
+
+(deftest ^:integration ^:security a-schema-shows-no-field-the-admin-hides
+  ;; A config may show a secret-named timestamp. The schema calling a TEXT column
+  ;; one must not make it that: the column can hold the secret
+  (doseq [entity [{:label "Loose"}
+                  {:list-fields [:nickname :password-hash :api-key :gateway-secret]
+                   :fields      {:password-hash {:label "Hash"} :api-key {:label "Key"}}
+                   :hide-fields #{}}]
+          :let [config (loose-config entity loose-schema)]]
+    (is (every? (:hide-fields config) [:password-hash :api-key :gateway-secret]))
+    (is (not-any? (shown config) [:password-hash :api-key :gateway-secret]) (pr-str entity)))
+  (testing "nor makes a hidden or read-only one editable"
+    (let [config (loose-config {:hide-fields #{:mood} :readonly-fields #{:enabled}} loose-schema)]
+      (is (not (contains? (shown config) :mood)))
+      (is (not-any? #{:enabled :id} (:editable-fields config))))))
+
+(deftest ^:integration the-drawer-follows-the-field-groups
+  (let [groups  [{:id :a :label "A" :fields [:story :nickname]} {:id :b :label "B" :fields [:mood]}]
+        details (fn [entity] (:detail-fields (loose-config (assoc entity :field-groups groups) loose-schema)))
+        drawer  (fn [entity] (drawer/fields (loose-config (assoc entity :field-groups groups) loose-schema)))]
+    (is (= [:story :nickname :mood] (take 3 (details {}))))
+    (is (= [:story :nickname :mood] (take 3 (drawer {}))))
+    (is (= [:story :nickname :mood :code] (take 4 (details {:field-order [:mood :code]})))
+        ":field-order orders what no group names")
+    (is (= [:mood :story] (details {:detail-fields [:mood :story]})) "fields named for the drawer keep their order")))
+
+(def misspelled {:hide-field #{:code}})
+
+(def owned-entity
+  "A module's half of an entity config, as an :owner names it."
+  {:table-name      :loose-table
+   :hide-fields     #{:code}
+   :readonly-fields #{:enabled}
+   :permissions     {:create false :delete :platform-admin}
+   :fields          {:nickname {:label "Nick" :help-text "Short"}}})
+
+(deftest ^:integration ^:security a-module-owns-an-entity
+  (let [config (loose-config {:owner       `owned-entity
+                              :label       "Mine"
+                              :hide-fields #{:story}
+                              :permissions {:create true}
+                              :fields      {:nickname {:label "Called"}}}
+                             loose-schema)]
+    (is (= "Mine" (:label config)))
+    (is (= {:label "Called" :help-text "Short"} (select-keys (get-in config [:fields :nickname]) [:label :help-text])))
+    (is (= {:create true :delete :platform-admin} (:permissions config)) "the app's keys win, the others stay")
+    (testing "what the module hides or locks stays so"
+      (is (every? (:hide-fields config) [:code :story :password-hash]))
+      (is (not-any? (shown config) [:code :story]))
+      (is (not-any? #{:enabled} (:editable-fields config)))))
+  (testing "nor does an app that empties the sets undo them"
+    (doseq [none [nil [] #{}]
+            :let [config (loose-config {:owner `owned-entity :hide-fields none :readonly-fields none} loose-schema)]]
+      (is (not (contains? (shown config) :code)) (pr-str none))
+      (is (not-any? #{:enabled} (:editable-fields config)) (pr-str none))))
+  (testing "a module's config is checked like the app's, and must be there"
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"resolves to nothing" (loose-config {:owner 'no.such/entity} nil)))
+    (is (thrown-with-msg? clojure.lang.ExceptionInfo #"unknown key" (loose-config {:owner `misspelled} nil)))))

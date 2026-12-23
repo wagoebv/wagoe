@@ -12,6 +12,7 @@
             [clojure.string :as str]
             [malli.core :as m]
             [wagoe.admin.core.lint :as lint]
+            [wagoe.admin.shell.schema-repository :as schema-repo]
             [wagoe.config :as config]
             [wagoe.config.secrets :as secrets]
             [wagoe.core.utils.text :as text]
@@ -85,17 +86,32 @@
                                                      (not (:generated c)) (not (:primary-key c))))}]))]))
       (finally (factory/close-db-context! ctx)))))
 
-(defn- resolving-tabs [entities]
-  (set (for [{tabs :detail-tabs} (vals entities)
-             :when (and (symbol? tabs)
-                        (try (requiring-resolve tabs) (catch Exception _ nil)))]
-         tabs)))
+(defn- resolving-symbols [entities]
+  (set (for [config (vals entities)
+             sym    ((juxt :detail-tabs :owner) config)
+             :when (and (symbol? sym)
+                        (try (requiring-resolve sym) (catch Exception _ nil)))]
+         sym)))
+
+(defn- owned
+  "`entities` over their owners' configs. One whose :owner does not resolve
+   stays as written, and ADM-008 says so."
+  [entities]
+  (update-vals entities #(try (schema-repo/with-owner %) (catch Exception _ %))))
+
+(def ^:private framework-catalogue "wagoe/i18n/translations")
 
 (defn- translations
-  "{locale #{key}} of the app's i18n catalogues, or nil without i18n."
+  "{locale #{key}} of the app's i18n catalogues, or nil without i18n. Only the
+   locales the app has a catalogue of its own for: the framework's Dutch does
+   not make an English app owe Dutch."
   [{:keys [catalogue-path catalogue-paths]}]
-  (when-let [paths (or catalogue-paths (some-> catalogue-path vector))]
-    (update-vals (catalogue/load-catalogue paths) (comp set keys))))
+  (when-let [paths (if (string? catalogue-paths)
+                     [catalogue-paths]
+                     (or (seq catalogue-paths) (some-> catalogue-path vector)))]
+    (let [all (catalogue/load-catalogue (vec paths))
+          own (keys (catalogue/load-catalogue (vec (remove #{framework-catalogue} paths))))]
+      (update-vals (if own (select-keys all own) all) (comp set keys)))))
 
 (defn file-facts
   "What the admin/ files beside config.edn say: each file's entities, which
@@ -141,7 +157,7 @@
   [profile]
   (let [{:keys [resource active]} (read-profile profile)
         admin    (:wagoe/admin active)
-        from     (file-facts (.getParentFile (io/file resource)) (slurp resource) (:entities admin))
+        from     (file-facts (.getParentFile (io/file resource)) (slurp resource) (owned (:entities admin)))
         opts     (settings)
         ;; Only the enabled modules' tables, as at boot
         info     (migrated-columns (table-keys (:entities from)) (registry/enabled-libraries active))]
@@ -150,7 +166,7 @@
                               (set (get-in admin [:entity-discovery :allowlist])))
            :columns         (update-vals info (comp set keys))
            :column-info     info
-           :resolves?       (resolving-tabs (:entities from))
+           :resolves?       (resolving-symbols (:entities from))
            :schemas         (schemas (:schemas opts))
            :translations    (translations (:wagoe/i18n active))
            :secret-patterns (map re-pattern (:secret-patterns opts)))))

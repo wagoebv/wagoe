@@ -5,7 +5,7 @@
 
 (def entity-keys
   "The entity-level keys shown, in order."
-  [:label :label-singular :table-name :primary-key :list-fields :search-fields
+  [:label :label-singular :owner :table-name :primary-key :list-fields :search-fields
    :detail-fields :editable-fields :readonly-fields :hide-fields :write-only-fields :field-order
    :default-sort :default-sort-dir :soft-delete])
 

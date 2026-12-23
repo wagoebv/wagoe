@@ -338,7 +338,6 @@ Writes `resources/conf/<profile>/admin/<entity>.edn` into every profile that has
                 :filterable true}
    :price      {:type :decimal :label "Price"}
    :created-at {:type :instant :label "Created" :filterable true}}
-  :field-order [:name :price :status :created-at :updated-at]
   :field-groups
   [{:id :identity :label "Identity" :fields [:name]}
    {:id :details  :label "Details"  :fields [:price :status]}]}}

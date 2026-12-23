@@ -52,8 +52,9 @@ importing it, so no domain library depends on the admin. Everything the admin UI
 can do, its ports can do: a different admin, or an API with none, is built on
 the same contract. The admin wears your app's `:theme`: name, logo and primary
 colour, with documented tokens to override. Entity configuration gets a
-reference generated from its own schema, and takes options, bounds and
-patterns from your module's Malli schema. And the last mile on lists, record
+reference generated from its own schema, and is derived from your module's
+Malli schema: types, options, bounds and patterns, so it says only what the
+schema cannot. And the last mile on lists, record
 pages, phones and the keyboard, with the admin's page pieces usable on an app's
 own pages. Still no build step and no `node_modules`.
 

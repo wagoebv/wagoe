@@ -30,7 +30,6 @@
    :schema-name {:label [:t :admin.tenants/field-schema-name]}
    :settings    {:label [:t :admin.tenants/field-settings]}
    :created-at  {:type :instant :label [:t :admin.tenants/field-created] :filterable true}}
-  :field-order [:slug :name :status :schema-name :settings :created-at :updated-at]
   :field-groups
   [{:id :identity :label [:t :admin.tenants/group-identity] :fields [:slug :name]}
    {:id :state    :label [:t :admin.tenants/group-state]    :fields [:status :schema-name]}

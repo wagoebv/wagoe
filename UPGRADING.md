@@ -10,6 +10,23 @@ mode you'd see without it, and the fix.
 > says where it went. Before deploying, `bb doctor --env prod` also catches
 > rate limiting with no active cache (BOU-456).
 
+## 1.4.x → 1.5.0
+
+### 1. `bb check:admin` fails where it warned (BOU-1217)
+
+Your admin config keeps booting; the check is stricter. In `admin/users.edn`,
+as `wagoe new` or `bb setup` wrote it, set
+`:owner wagoe.user.shell.admin-entity/users` and drop what the user module now
+says: `:query-overrides`, `:split-table-update`, `:writer`, `:table-name`,
+`:soft-delete`, `:hide-fields`, `:readonly-fields`, `:create-redirect-url` and
+`:detail-tabs`. Or copy
+[the shipped one](libs/tools/resources/wagoe/tools/admin/users.edn). In every
+entity, drop each `:type` and `:options` the check names, which the Malli
+schema says, and the grouped fields from `:field-order`: the drawer now follows
+`:field-groups`. A `[:t key]` label must exist in every locale your app has a
+catalogue for, and string labels beside translated ones become keys. Not now? Skip a rule for one entity with a reason, as
+`bb guide admin` shows.
+
 ## 1.3.x → 1.4.0
 
 ### 1. Dev and CI run PostgreSQL 19 (BOU-1053)

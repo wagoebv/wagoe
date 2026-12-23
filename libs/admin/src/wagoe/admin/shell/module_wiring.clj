@@ -222,7 +222,7 @@
                         (log/warn (str "DEPRECATED :require-role in the admin config — under :wagoe/authorization"
                                        " :mode " mode " the admin reads admin.<entity>/read|write instead."
                                        " Drop it; removed in 2.0.")))
-        settings      (resolve-scope-fns (with-defaults settings))
+        settings      (resolve-scope-fns (schema-repo/with-owners (with-defaults settings)))
         ;; Optional: the workflow port is built only when both are on (BOU-563).
         ;; Neither library declares the other; workflow names the admin in its
         ;; test alias only (BOU-880).

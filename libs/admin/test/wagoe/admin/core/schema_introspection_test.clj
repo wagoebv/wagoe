@@ -1060,3 +1060,38 @@
   (is (= :string (introspection/infer-field-type "text[]")) "only what an engine reports")
   (is (true? (:native-array (introspection/parse-column-metadata {:name "events" :type "ARRAY"}))))
   (is (false? (:native-array (introspection/parse-column-metadata {:name "topics" :type "JSON"})))))
+
+;; =============================================================================
+;; Types From the Malli Schema
+;; =============================================================================
+
+(deftest ^:unit schema-type-of-each-form
+  (doseq [[form t] {[:string {:max 255}]                    :string
+                    [:string {:max 256}]                    nil
+                    :string                                 nil
+                    [:and [:string {:max 80}] [:fn some?]]  :string
+                    [:maybe [:and {:title "t"} :uuid]]      :uuid
+                    [:re #"a+"]                             :string
+                    :int                                    :int
+                    [:int {:min 1}]                         :int
+                    :double                                 :decimal
+                    'decimal?                               :decimal
+                    'inst?                                  :instant
+                    :time/local-date                        :date
+                    [:enum :a :b]                           :enum
+                    [:enum 1 2]                             nil
+                    [:or :int :string]                      nil}]
+    (is (= t (introspection/schema-type form)) (pr-str form))))
+
+(deftest ^:unit a-column-takes-a-schema-type-only-where-it-is-vague
+  ;; A write has to fit the column
+  (let [types [:string :text :int :decimal :boolean :instant :date :uuid]
+        vague #{[:string :uuid] [:text :string] [:text :uuid] [:text :instant] [:text :date]}]
+    (doseq [column types, schema types, ints? [true false]]
+      (is (= (if (or (vague [column schema]) (and ints? (= [:int :boolean] [column schema]))) schema column)
+             (introspection/refined-type column schema ints?))
+          (pr-str column schema ints?)))
+    (doseq [column types]
+      (is (= :enum (introspection/refined-type column :enum false)))
+      (is (= column (introspection/refined-type column nil true))))
+    (is (= :uuid (introspection/refined-type nil :uuid false)) "a column nothing is known of")))

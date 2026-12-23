@@ -143,11 +143,11 @@ This is the full schema for a single entity config file. All keys are optional u
                                                    ; NOT NULL column needs a default
   :readonly-fields #{:id :created-at :updated-at}  ; Show but never allow editing
 
-  ;; Order of fields in the create/edit form.
-  ;; Fields not listed appear after these in their original DB order.
-  :field-order     [:name :status :active :created-at :updated-at]
+  ;; Order of the fields no group below names; the rest follow in DB order.
+  :field-order     [:external-ref :notes]
 
-  ;; Group form fields under collapsible section headings.
+  ;; Group form fields under collapsible section headings. The drawer
+  ;; follows the groups too, unless :detail-fields is set.
   ;; Empty groups are automatically excluded.
   :field-groups
   [{:id :identity :label "Identity" :fields [:name :email]}
@@ -160,6 +160,8 @@ This is the full schema for a single entity config file. All keys are optional u
 
   :soft-delete     true               ; true = set deleted_at on delete; default false = hard delete
   :primary-key     :id                ; Primary key field (default: :id)
+  :owner           my.module.shell.admin/entity ; a var in the module that owns the
+                                      ; entity, holding its config; see Entity Owners
   :writer          :user              ; update and delete through a module's
                                       ; IEntityWriter, not SQL (see Entity Writers)
   :permissions     {:create false}    ; No "New" button, create refused: another
@@ -172,7 +174,10 @@ This is the full schema for a single entity config file. All keys are optional u
   ;; ─────────────────────────────────────────────────────────────────────
 
   :fields
-  {;; Simple type override + label
+  {;; :type and :options come from the entity's Malli schema when it has one
+   ;; (see Malli Schema Integration); written here, they win.
+
+   ;; Simple type override + label
    :name        {:type :string  :label "Full name" :required true}
 
    ;; Enum field: renders as a <select> dropdown
@@ -351,7 +356,7 @@ The admin's `[:ui :currency]` is the default for money fields. In the REPL, `(ex
 
 ## Malli Schema Integration
 
-If you register your Malli schemas with the admin schema provider, enum types and their options are **auto-detected** — you don't need to list `:options` manually in the `.edn` file.
+Register an entity's Malli schema with the admin schema provider, and each field's type, options, bounds and pattern come from it: the `.edn` file needs no `:type` or `:options`.
 
 ```clojure
 ;; Merged into the generated :wagoe/admin-schema-provider entry
@@ -361,7 +366,22 @@ If you register your Malli schemas with the admin schema provider, enum types an
                  :products myapp.product.schema/Product}}
 ```
 
-When a Malli schema is provided, the introspection layer reads `:enum` types and their values from the schema and enriches the field config automatically.
+- The table still says which fields there are. A schema key without a column adds none, and a hidden or secret field stays hidden.
+- The schema decides where the column is vague: a boolean in an `INTEGER` on SQLite and MySQL, which store booleans as numbers, a UUID, timestamp or short string (`:max` up to 255, or a regex) in a `TEXT`, an enum in any column. Elsewhere the column's own type stays, as a write must fit it. H2 reports `TEXT` as a short string, so there a timestamp or date in one needs a `:type`. A `:string` without `:max` in a `TEXT` stays a long text.
+- Enum labels are the values humanised, in English. Write `:options` for your own or translated labels.
+- The config wins over the schema. `bb check:admin` fails on a `:type` or `:options` that only repeats it (ADM-009).
+
+---
+
+## Entity Owners
+
+`:owner` names a var in the module that owns the entity, holding an entity config: its tables, writer, hidden and read-only fields. The app's file then says only what the screen looks like. The app's keys win, map by map, but a set such as `:hide-fields` only grows.
+
+```clojure
+{:users {:owner       wagoe.user.shell.admin-entity/users
+         :label       [:t :admin.users/title]
+         :list-fields [:email :name :role]}}
+```
 
 ---
 

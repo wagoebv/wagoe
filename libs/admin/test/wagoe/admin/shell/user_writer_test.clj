@@ -18,6 +18,7 @@
             [wagoe.test.logging :refer [with-silent-logging]]
             [wagoe.user.ports :as user-ports]
             [wagoe.user.schema :as user-schema]
+            [wagoe.user.shell.admin-entity :as admin-entity]
             [wagoe.user.shell.persistence :as persistence]
             [wagoe.user.shell.service :as user-service])
   (:import [java.time Instant]
@@ -137,7 +138,7 @@
 (deftest ^:integration fields-the-user-module-writes-are-read-only
   (let [{:keys [admin repo] :as sys} (system)
         u (user! sys "u@example.com" :user)]
-    (is (every? (:readonly-fields (:users shipped)) [:tenant-id :login-count :last-login]))
+    (is (every? (:readonly-fields admin-entity/users) [:tenant-id :login-count :last-login]))
     (ports/update-entity admin :users (:id u) {:name "Renamed" :login-count 99})
     (let [stored (.find-user-by-id repo (:id u))]
       (is (= "Renamed" (:name stored)))
@@ -147,6 +148,19 @@
   (->> (:records (ports/list-entities admin :users {:limit 50}))
        (filter #(= (str (:id user)) (str (:id %))))
        first))
+
+(deftest ^:integration ^:security the-user-module-protects-its-entity
+  ;; Pinned here: an app's users.edn no longer says any of it
+  (let [{:keys [schema] :as sys} (system)
+        {:keys [hide-fields editable-fields] :as config} (ports/get-entity-config schema :users)]
+    (is (every? hide-fields [:password-hash :mfa-secret :mfa-backup-codes :mfa-backup-codes-used
+                             :preferences :deleted-at]))
+    (is (not-any? #{:id :mfa-enabled :tenant-id :login-count :last-login :created-at :updated-at} editable-fields))
+    (is (= "/web/users/new" (:create-redirect-url config))
+        "the generic create writes one table and hashes no password")
+    (let [u (user! sys "mfa@example.com" :user)]
+      (.update-user (:repo sys) {:id (:id u) :mfa-enabled true})
+      (is (true? (:mfa-enabled (listed sys u))) "read, though not editable"))))
 
 (deftest ^:integration a-deactivated-user-stays-listed-and-can-be-reactivated
   ;; Deactivation sets active only, so the user stays in the list (BOU-681).

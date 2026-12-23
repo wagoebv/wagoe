@@ -82,6 +82,30 @@ resources/conf/dev/
  :pagination {:default-page-size 25}}
 ----
 
+=== What the schema says
+
+Hand the admin an entity's malli map schema, under
+`:wagoe/admin-schema-provider :malli-schemas`, and the config needs no `:type`
+or `:options`: types, enum options, bounds and patterns come from the schema,
+fields from the table. The config wins where it says something else, such as
+`:options` with translated labels. Where the column has a type of its own, a
+number or a timestamp, that type stays: a write must fit the column. A hidden
+or secret field stays hidden whatever the schema says.
+
+=== Owned by a module
+
+`:owner` names a var in the module that owns the entity. It holds an entity
+config: the tables, the writer, the hidden and read-only fields. Your file adds
+what the screen looks like, and its keys win; a set such as `:hide-fields`
+only grows.
+
+[source,clojure]
+----
+{:users {:owner wagoe.user.shell.admin-entity/users
+         :label [:t :admin.users/title]
+         :list-fields [:email :name :role :active :created-at]}}
+----
+
 === Validation and defaults
 
 A write, inline edits included, is checked against the entity's malli map

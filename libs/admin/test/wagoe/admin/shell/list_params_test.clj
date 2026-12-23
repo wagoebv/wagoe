@@ -14,6 +14,7 @@
             [wagoe.observability.logging.shell.adapters.no-op :as logging-no-op]
             [wagoe.platform.shell.adapters.database.factory :as factory]
             [wagoe.user.ports :as user-ports]
+            [wagoe.user.schema :as user-schema]
             [wagoe.user.shell.persistence :as user-persistence]))
 
 (def ^:private users-entity
@@ -42,7 +43,7 @@
                          :entities entities}
                  repo   (user-persistence/create-user-repository ctx)
                  admin  (service/create-admin-service
-                         ctx (schema-repo/create-schema-repository ctx config)
+                         ctx (schema-repo/create-schema-repository ctx config {:users user-schema/User})
                          (logging-no-op/create-logging-component {})
                          (error-reporting-no-op/create-error-reporting-component {})
                          config)]

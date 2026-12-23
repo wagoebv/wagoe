@@ -20,6 +20,10 @@ config per entity, rendered as Hiccup with HTMX. It is a stable 1.x library
 | One entity's effective config, and where each field's type, label and options come from | `bb admin:explain <entity> [profile]` |
 | Lint every entity config against the migrated columns (`ADM-` rules, in `bb check`) | `bb check:admin [profile]`; `bb guide admin` lists the rules |
 
+The entity's Malli schema gives each field its type, options and bounds, and
+`:owner` names a var with the config of the module that owns the entity
+(`wagoe.user.shell.admin-entity/users`); an app's file repeats neither.
+
 An entity config lives in `resources/conf/<profile>/admin/<entity>.edn`, is
 included in `config.edn` under `:wagoe/admin :entities #merge [...]`, and its
 keyword goes in `:entity-discovery :allowlist`. Missing from the allowlist, it
