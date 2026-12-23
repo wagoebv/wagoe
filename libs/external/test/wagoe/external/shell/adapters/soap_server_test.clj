@@ -61,7 +61,7 @@
    (merge {:endpoint       (str "http://localhost:" *port* "/api/v2/List.svc")
            :contract       "IList"
            :data-namespace "http://schemas.datacontract.org/2004/07/iBabsWebService.Objects"
-           :username       "wba"
+           :username       "acme"
            :password       password
            :timeout-ms     2000
            :max-attempts   3
@@ -96,7 +96,7 @@
                               :GetLists {:Sitename "town"})))
   (let [{:keys [authorization body]} (first @requests)]
     (is (nil? authorization))
-    (is (str/includes? body (str "<t:username>wba</t:username><t:password>" password "</t:password><t:Sitename>town")))))
+    (is (str/includes? body (str "<t:username>acme</t:username><t:password>" password "</t:password><t:Sitename>town")))))
 
 (deftest ^:integration fault-test
   (reset! responder (constantly {:status 500

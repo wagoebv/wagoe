@@ -14,20 +14,20 @@
 
 (def ^:private seen (atom nil))
 
-(defn rijks-layout
+(defn acme-layout
   "An app layout: its own header and footer, a hero and an extra button."
   [title body opts]
   (reset! seen opts)
   [:html
-   [:head [:title title] [:link {:rel "stylesheet" :href "/css/rijkshuisstijl.css"}]]
+   [:head [:title title] [:link {:rel "stylesheet" :href "/css/acme.css"}]]
    [:body
-    [:header "Ministerie van BZK"]
+    [:header "Acme Header"]
     [:img.hero {:src "/img/hero.jpg"}]
     body
-    [:a.button {:href "/werkbezoek"} "Werkbezoek aanvragen"]
-    [:footer "Rijksoverheid"]]])
+    [:a.button {:href "/visit"} "Book a visit"]
+    [:footer "Acme Footer"]]])
 
-(def ^:private config {:active {:wagoe/user {:login-layout rijks-layout}}})
+(def ^:private config {:active {:wagoe/user {:login-layout acme-layout}}})
 
 (defn- body-of [response] (str (:body response)))
 
@@ -58,7 +58,7 @@
     (let [body (body-of (with-token #((web-handlers/login-page-handler {}) {})))]
       (is (str/includes? body "login-subtitle"))
       (is (str/includes? body "csrf-token-123"))
-      (is (not (str/includes? body "Ministerie"))))))
+      (is (not (str/includes? body "Acme Header"))))))
 
 (deftest ^:unit the-sign-in-pages-wear-the-apps-brand
   ;; BOU-1212: the brand the platform binds per request, as in the shell
@@ -93,7 +93,7 @@
       (is (= "/img/acme.svg" (:logo-url @seen)))
       (render #((web-handlers/login-page-handler config) {}) {:logo-url "javascript:alert(1)"})
       (is (nil? (:logo-url @seen)) "but no unsafe one")
-      (render #(user-ui/login-page {} {} {:login-layout rijks-layout :logo-url "/img/own.svg"}) {:logo-url "/img/acme.svg"})
+      (render #(user-ui/login-page {} {} {:login-layout acme-layout :logo-url "/img/own.svg"}) {:logo-url "/img/acme.svg"})
       (is (= "/img/own.svg" (:logo-url @seen)) "and the page's own first"))))
 
 (deftest ^:unit ^:security the-brand-cannot-inject-into-the-sign-in-page
@@ -106,9 +106,9 @@
 (deftest ^:unit the-app-layout-wraps-the-login-form
   (let [body (body-of (with-token #((web-handlers/login-page-handler config)
                                     {:query-params {"return-to" "/web/y"}})))]
-    (is (str/includes? body "Ministerie van BZK"))
-    (is (str/includes? body "Werkbezoek aanvragen"))
-    (is (str/includes? body "rijkshuisstijl.css"))
+    (is (str/includes? body "Acme Header"))
+    (is (str/includes? body "Book a visit"))
+    (is (str/includes? body "acme.css"))
     (is (str/includes? body "action=\"/web/login\""))
     (is (str/includes? body "csrf-token-123") "the CSRF field stays in the form")
     (is (str/includes? body "value=\"/web/y\"") "return-to is kept")
@@ -125,14 +125,14 @@
         response (submit svc config {"email" "a@b.nl" "password" "wrong-password"})]
     (is (= 401 (:status response)))
     (is (str/includes? (body-of response) "Invalid email or password"))
-    (is (str/includes? (body-of response) "Ministerie van BZK"))
+    (is (str/includes? (body-of response) "Acme Header"))
     (is (str/includes? (body-of response) "csrf-token-123"))
     (is (= {"email" "a@b.nl"} (get-in @seen [:request :form-params]))
         "the layout never sees the password"))
   (testing "a request the schema refuses"
     (let [response (submit nil config {"email" "not-an-email" "password" ""})]
       (is (= 400 (:status response)))
-      (is (str/includes? (body-of response) "Ministerie van BZK"))
+      (is (str/includes? (body-of response) "Acme Header"))
       (is (str/includes? (body-of response) "field-errors")))))
 
 (deftest ^:unit the-mfa-step-uses-the-app-layout
@@ -145,18 +145,18 @@
         asked    (submit svc config {"email" "a@b.nl" "password" "password123"})]
     (is (= 200 (:status asked)))
     (is (str/includes? (body-of asked) "name=\"mfa-code\""))
-    (is (str/includes? (body-of asked) "Ministerie van BZK"))
+    (is (str/includes? (body-of asked) "Acme Header"))
     (is (str/includes? (body-of asked) "csrf-token-123"))
     (is (= :mfa (:page @seen)))
     (let [refused (submit svc config {"email" "a@b.nl" "password" "password123" "mfa-code" "000000"})]
       (is (= 401 (:status refused)))
       (is (str/includes? (body-of refused) "Invalid MFA code"))
-      (is (str/includes? (body-of refused) "Ministerie van BZK"))))
+      (is (str/includes? (body-of refused) "Acme Header"))))
   (testing "after a provider sign-in"
     (let [page (with-token #(user-ui/oidc-mfa-page {:mfa-code ["bad code"]}
-                                                   {:login-layout rijks-layout}))]
+                                                   {:login-layout acme-layout}))]
       (is (= :oidc-mfa (:page @seen)))
-      (is (str/includes? (pr-str page) "Ministerie van BZK"))
+      (is (str/includes? (pr-str page) "Acme Header"))
       (is (str/includes? (pr-str page) "bad code"))
       (is (str/includes? (pr-str page) "csrf-token-123")))))
 
@@ -164,7 +164,7 @@
   (let [body (body-of (with-token #((web-handlers/register-page-handler config) {})))]
     (is (str/includes? body "action=\"/web/register\""))
     (is (str/includes? body "href=\"/web/login\"") "the way back to login stays")
-    (is (str/includes? body "Ministerie van BZK"))
+    (is (str/includes? body "Acme Header"))
     (is (= :register (:page @seen)))))
 
 (deftest ^:unit the-hook-takes-a-fn-a-symbol-or-a-component
@@ -172,27 +172,27 @@
                     (login-page [_ title _body opts] [:p title (:page opts)]))]
     (is (= [:p "T" :login]
            ((:login-layout (hooks/prepare {} {:login-layout component})) "T" nil {:page :login}))))
-  (is (= rijks-layout
-         (get-in (landing/prepare {:active {:wagoe/user {:login-layout `rijks-layout}}})
+  (is (= acme-layout
+         (get-in (landing/prepare {:active {:wagoe/user {:login-layout `acme-layout}}})
                  [:active :wagoe/user :login-layout])))
   (testing "a module's layout reaches the handlers' config"
-    (is (= rijks-layout
-           (get-in (landing/with-hooks {} (hooks/prepare {} {:login-layout rijks-layout}))
+    (is (= acme-layout
+           (get-in (landing/with-hooks {} (hooks/prepare {} {:login-layout acme-layout}))
                    [:active :wagoe/user :login-layout]))))
   (testing "a bad value fails boot"
-    (doseq [bad [{:active {:wagoe/user {:login-layout "rijks"}}}
+    (doseq [bad [{:active {:wagoe/user {:login-layout "acme"}}}
                  {:active {:wagoe/user {:login-layout 'not-qualified}}}]]
       (is (= :configuration-error
              (:type (ex-data (try (landing/prepare bad) nil
                                   (catch clojure.lang.ExceptionInfo e e)))))))
     (is (= :configuration-error
-           (:type (ex-data (try (hooks/prepare {:login-layout rijks-layout}
-                                               {:login-layout rijks-layout})
+           (:type (ex-data (try (hooks/prepare {:login-layout acme-layout}
+                                               {:login-layout acme-layout})
                                 nil
                                 (catch clojure.lang.ExceptionInfo e e))))))))
 
 (deftest ^:unit registration-off-hides-the-link-inside-the-app-layout
   (let [cfg  (assoc-in config [:active :wagoe/user :registration] false)
         body (body-of (with-token #((web-handlers/login-page-handler cfg) {})))]
-    (is (str/includes? body "Ministerie van BZK"))
+    (is (str/includes? body "Acme Header"))
     (is (not (str/includes? body "/web/register")))))
