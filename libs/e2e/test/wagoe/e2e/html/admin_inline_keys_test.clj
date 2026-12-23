@@ -3,7 +3,6 @@
    its first editable cell, Tab saves and moves on, Enter saves, an error stays
    in the cell with what was typed (BOU-1179)."
   (:require [clojure.test :refer [deftest is testing use-fixtures]]
-            [com.blockether.anomaly.core :as anomaly]
             [com.blockether.spel.core :as spel]
             [com.blockether.spel.page :as page]
             [com.blockether.spel.locator :as loc]
@@ -28,7 +27,7 @@
    when given. One check in the page: the refresh after a save swaps the rows,
    and for a moment none has the cursor (BOU-1238)."
   [pg field & [text]]
-  (not (anomaly/anomaly?
+  (not (spel/anomaly?
         (fx/wait-for-js pg (str "((cell) => cell && !cell.querySelector('form.inline-edit-form')"
                                 (when text (str " && cell.textContent.trim() === '" text "'"))
                                 ")(document.querySelector('tr.row-cursor td.field-" field "'))")
@@ -93,7 +92,9 @@
       (wait-editing! pg "email")
       (loc/fill (page/locator pg "tr.row-cursor td.field-email input[name=email]") "not-an-email")
       (page/keyboard-press pg "Tab")
-      (fx/wait-for-js pg "!!document.querySelector('tr.row-cursor td.field-email .inline-edit-error')" {:timeout 10000.0})
+      (is (not (spel/anomaly?
+                (fx/wait-for-js pg "!!document.querySelector('tr.row-cursor td.field-email .inline-edit-error')" {:timeout 10000.0})))
+          "the error shows")
       (idle! pg)
       (is (= "not-an-email" (page/evaluate pg (str (editing "email") ".querySelector('input[name=email]').value"))))
       (is (nil? (page/evaluate pg (editing "name"))) "the next cell is not opened"))))
