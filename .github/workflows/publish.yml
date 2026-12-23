@@ -54,8 +54,9 @@ jobs:
     environment: release
     runs-on: ubuntu-latest
     env:
-      # Serial resolution, as .github/actions/clojure-deps sets it (BOU-1231).
+      # Serial resolution, see .github/actions/clojure-deps (BOU-1231).
       CLJ_JVM_OPTS: -XX:ActiveProcessorCount=1
+      JAVA_OPTS: -XX:ActiveProcessorCount=1
     permissions:
       contents: read
       actions: read

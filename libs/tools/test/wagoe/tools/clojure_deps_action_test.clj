@@ -18,6 +18,13 @@
                         (io/file cwd ".." ".." ".github" "actions" "clojure-deps" "action.yml")]))
         (throw (ex-info "clojure-deps action not found" {:cwd cwd})))))
 
+(defn- ci-file []
+  (let [cwd (System/getProperty "user.dir")]
+    (or (first (filter #(.exists ^java.io.File %)
+                       [(io/file cwd ".github" "workflows" "ci.yml")
+                        (io/file cwd ".." ".." ".github" "workflows" "ci.yml")]))
+        (throw (ex-info "ci.yml not found" {:cwd cwd})))))
+
 (defn- prefetch-step []
   (->> (get-in (yaml/parse-string (slurp (action-file))) [:runs :steps])
        (filter #(str/includes? (or (:name %) "") "Prefetch"))
@@ -28,8 +35,16 @@
   (let [steps (get-in (yaml/parse-string (slurp (action-file))) [:runs :steps])
         index (fn [s] (first (keep-indexed #(when (str/includes? (str (:run %2)) s) %1) steps)))
         serial (index "CLJ_JVM_OPTS=-XX:ActiveProcessorCount=1\" >> \"$GITHUB_ENV\"")]
-    (is (some? serial))
-    (is (< serial (index "$RESOLVE_SCRIPT")))))
+    (is (and serial (< serial (index "$RESOLVE_SCRIPT"))))))
+
+(deftest ^:unit jobs-that-build-jars-resolve-serially-too
+  ;; `clojure -T:build` resolves again in a JVM that reads JAVA_OPTS only, and
+  ;; publish.yml does not use the action (BOU-1231).
+  (let [env    (fn [workflow job]
+                 (get-in (yaml/parse-string (slurp (io/file (.getParentFile (ci-file)) workflow))) [:jobs job :env]))
+        serial "-XX:ActiveProcessorCount=1"]
+    (is (= serial (:JAVA_OPTS (env "ci.yml" :build-uberjar))))
+    (is (= [serial serial] ((juxt :CLJ_JVM_OPTS :JAVA_OPTS) (env "publish.yml" :publish))))))
 
 (deftest ^:unit the-prefetch-step-retries-through-the-script
   (testing "the retry is the tested script, not an untested copy in the YAML"
@@ -40,13 +55,6 @@
 (deftest ^:unit ^:security the-prefetch-script-reads-its-inputs-from-the-environment
   ;; ${{ inputs.x }} in a run: script is pasted in as shell (BOU-1046).
   (is (not (str/includes? (str (:run (prefetch-step))) "${{"))))
-
-(defn- ci-file []
-  (let [cwd (System/getProperty "user.dir")]
-    (or (first (filter #(.exists ^java.io.File %)
-                       [(io/file cwd ".github" "workflows" "ci.yml")
-                        (io/file cwd ".." ".." ".github" "workflows" "ci.yml")]))
-        (throw (ex-info "ci.yml not found" {:cwd cwd})))))
 
 (defn- repo-root []
   ;; .github/workflows/ci.yml -> workflows -> .github -> the repository.

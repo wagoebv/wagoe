@@ -116,9 +116,9 @@ runs:
     # tools.deps reads POMs in parallel, one thread per processor, and Maven's
     # DefaultModelValidator is not thread-safe: now and then a classpath build
     # dies with "HashMap$Node cannot be cast to HashMap$TreeNode", on a warm
-    # ~/.m2 too. The clojure script passes CLJ_JVM_OPTS to the JVM that resolves,
-    # and only to that one, so this makes every later `clojure` in the job
-    # serial, child processes included (BOU-1231). bb's own resolver ignores it.
+    # ~/.m2 too. The clojure script passes CLJ_JVM_OPTS only to the JVM that
+    # builds the classpath, for every later `clojure` in the job (BOU-1231).
+    # `clojure -T:build` resolves again in its own JVM: those jobs set JAVA_OPTS.
     - name: Resolve classpaths serially
       shell: bash
       run: echo "CLJ_JVM_OPTS=-XX:ActiveProcessorCount=1" >> "$GITHUB_ENV"
