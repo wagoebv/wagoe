@@ -38,3 +38,24 @@
   (testing "without a tenant, the global role"
     (is (access/tenant-admin? {:user {:role :admin}}))
     (is (not (access/tenant-admin? {:user {:role :user}})))))
+
+(deftest ^:unit ^:security login-redirect-by-who-asks
+  (let [fragment (fn [headers] (access/login-redirect {:uri "/web/profile/preferences/edit"
+                                                       :headers (merge {"hx-request" "true"} headers)}))
+        target   #(get-in % [:headers "HX-Redirect"])]
+    (testing "a browser's page: a redirect that returns to it"
+      (is (= {:status 302 :headers {"Location" "/web/login?return-to=%2Fweb%2Fprofile"} :body ""}
+             (access/login-redirect {:uri "/web/profile"}))))
+    (testing "an htmx request: the browser itself goes, and returns to the page, not the fragment"
+      (is (= {:status  401
+              :headers {"HX-Redirect"   "/web/login?return-to=%2Fweb%2Fadmin%2Fusers%3Fpage%3D2%26q%3Da"
+                        "Cache-Control" "no-store"}
+              :body    ""}
+             (fragment {"hx-current-url" "https://app.test/web/admin/users?page=2&q=a#top"}))))
+    (testing "a current URL that would lead off this site, or none, is left out"
+      (doseq [url [nil "" "https://app.test" "//evil.test/x" "https://app.test//evil.test/x" "https://app.test/\\evil.test"
+                   "javascript:alert(1)"]]
+        (is (= "/web/login" (target (fragment (when url {"hx-current-url" url})))) (pr-str url))))
+    (testing "what replaces the whole body takes the plain redirect"
+      (doseq [header ["hx-boosted" "hx-history-restore-request"]]
+        (is (= 302 (:status (fragment {header "true"}))) header)))))

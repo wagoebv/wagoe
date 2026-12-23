@@ -28,6 +28,7 @@
 }
 .profile-page .card-header {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;

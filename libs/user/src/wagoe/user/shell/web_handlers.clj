@@ -552,7 +552,8 @@
                           {:user-id (:id user)
                            :remember? remember?
                            :cookie-max-age cookie-max-age
-                           :return-to return-to
+                           ;; Its query may hold what the user searched for
+                           :return-to (some-> return-to (str/replace #"\?.*$" ""))
                            :user-role (:role user)})
                   ;; Set session-token cookie and redirect to original URL or default
                 (-> (response/redirect return-to)

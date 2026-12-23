@@ -486,7 +486,7 @@ input[type="number"] {
 }
 
 .help-text {
-  @apply mt-1 block text-xs text-base-content/60;
+  @apply mt-1 block text-xs text-base-content/70;
 }
 
 .field-errors {
@@ -781,7 +781,7 @@ input[type="number"] {
 }
 
 .profile-card .card-header {
-  @apply flex items-center justify-between gap-2 border-b border-base-300 px-4 py-3;
+  @apply flex flex-wrap items-center justify-between gap-2 border-b border-base-300 px-4 py-3;
 }
 
 .profile-card .card-body {
@@ -1013,7 +1013,7 @@ input[type="number"] {
 }
 
 .code-number {
-  @apply text-xs text-base-content/60;
+  @apply text-xs text-base-content/70;
 }
 
 .backup-code-item code {

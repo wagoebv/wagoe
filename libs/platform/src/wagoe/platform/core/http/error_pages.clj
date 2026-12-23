@@ -11,9 +11,7 @@
   "Whether htmx sent `request` for a fragment. A history restore asks for a
    whole page."
   [request]
-  (let [headers (:headers request)]
-    (and (= "true" (get headers "hx-request"))
-         (not= "true" (get headers "hx-history-restore-request")))))
+  (access/htmx? request))
 
 (defn- wants-json?
   "Whether the caller asked for JSON and not HTML, as a script on a page does."

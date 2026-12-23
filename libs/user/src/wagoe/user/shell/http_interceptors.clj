@@ -127,12 +127,7 @@
    :enter (fn [{:keys [request] :as ctx}]
             (if (authenticated? request)
               ctx
-              (assoc ctx :response
-                     {:status  302
-                      :headers {"Location" (str "/web/login?return-to="
-                                                (java.net.URLEncoder/encode
-                                                 (str (:uri request)) "UTF-8"))}
-                      :body    ""})))})
+              (assoc ctx :response (access/login-redirect request))))})
 
 (def require-unauthenticated
   "Requires NO authenticated user in session.
@@ -561,7 +556,7 @@
   "Requires the current user to have the :admin role in the active tenant membership.
 
    Like require-tenant-admin, but web-aware: when the request URI starts with /web
-   it redirects to /web/login (302) instead of returning a JSON 403. Use this on
+   it sends the browser to /web/login instead of returning a JSON 403. Use this on
    HTML routes so the browser lands on the login page rather than a bare error body.
 
    Usage:
@@ -587,11 +582,7 @@
                                        {:reason "insufficient-tenant-role"}))
                   (assoc ctx :response
                          (if (str/starts-with? (get request :uri "") "/web")
-                           {:status  302
-                            :headers {"Location" (str "/web/login?return-to="
-                                                      (java.net.URLEncoder/encode
-                                                       (:uri request) "UTF-8"))}
-                            :body    ""}
+                           (access/login-redirect request)
                            (create-error-response 403 "forbidden"
                                                   "Insufficient tenant role"
                                                   correlation-id)))))))})

@@ -11,7 +11,7 @@
             [com.blockether.spel.locator :as loc]
             [wagoe.e2e.fixtures :as fx]
             [wagoe.e2e.helpers.admin :as admin]
-            [wagoe.e2e.helpers.look :refer [goto! overflow serious-violations]])
+            [wagoe.e2e.helpers.look :refer [goto! ok! overflow serious-violations speak-dutch!]])
   (:import (com.microsoft.playwright.options AriaRole)))
 
 (use-fixtures :each fx/with-fresh-seed)
@@ -190,3 +190,46 @@
         (is (= 1440 (+ x w)) "against the right edge")
         (is (< 720 x) "beside the list, not over it")
         (is (= (+ ty th) y) "where the topbar ends, not inside the page")))))
+
+(deftest ^:integration ^:e2e help-text-passes-axe
+  ;; BOU-1242: 4.43:1 on a card in the light theme. Our own pages only have
+  ;; help text on a record form, which has its own colour; an app's page shows
+  ;; it anywhere, with the admin's stylesheet or the default one.
+  (spel/with-testing-page [pg]
+    (admin/login-as-admin! pg fx/*seed*)
+    (doseq [stack [:admin :default], scheme [:light :dark]]
+      (page/emulate-media! pg {:color-scheme scheme})
+      (goto! pg (admin/app-url "/web/profile"))
+      (when (= :default stack)
+        (ok! (page/evaluate pg "(async () => {
+                                  document.querySelectorAll('link[rel=stylesheet]').forEach(l => l.remove());
+                                  for (const f of ['wagoe-tokens', 'daisy-admin']) await new Promise((ok, no) => {
+                                    const l = document.createElement('link');
+                                    l.rel = 'stylesheet'; l.href = '/css/' + f + '.css'; l.onload = () => ok(); l.onerror = no;
+                                    document.head.append(l); });
+                                  return null; })()")))
+      (page/evaluate pg "[document.body, document.querySelector('.profile-card .card-body')].forEach((e, i) =>
+                           e.insertAdjacentHTML('afterbegin', `<small class=\"help-text\" id=\"help-${i}\">Where this is read</small>`))")
+      (testing (str (name stack) " stylesheet, " (name scheme))
+        (is (= 2 (loc/count-elements (page/locator pg "small.help-text"))))
+        (is (empty? (filter #(str/includes? % "#help-") (serious-violations pg))))))))
+
+(deftest ^:integration ^:e2e a-profile-card-heading-does-not-run-into-its-badge
+  ;; BOU-1242: "Tweestapsverificatie" and "Niet ingeschakeld" on a phone
+  (spel/with-testing-page [pg]
+    (admin/login-as-admin! pg fx/*seed*)
+    (doseq [dutch? [false true]]
+      (when dutch? (speak-dutch! pg))
+      (page/set-viewport-size! pg 390 844)
+      (goto! pg (admin/app-url "/web/profile"))
+      (ok! (page/wait-for-selector pg ".profile-card--mfa .mfa-status-badge"))
+      (testing (if dutch? "Dutch" "English")
+        ;; The words, not their boxes: they run out of those
+        (is (= [] (page/evaluate pg "(() => {
+                     const words = e => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
+                     const card = document.querySelector('.profile-card--mfa .card-header');
+                     const a = words(card.querySelector('h2')), b = words(card.querySelector('.mfa-status-badge'));
+                     const wrong = [];
+                     if (a.right > b.left && b.right > a.left && a.bottom > b.top && b.bottom > a.top) wrong.push('overlap');
+                     if (Math.max(a.right, b.right) > card.getBoundingClientRect().right) wrong.push('outside the card');
+                     return wrong; })()")))))))

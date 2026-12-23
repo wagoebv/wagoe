@@ -321,7 +321,7 @@ The four tenant-aware HTTP interceptors live in `wagoe.user.shell.http-intercept
 | `require-tenant-member` | 403 JSON — active membership required |
 | `require-tenant-role` | 403 JSON — factory fn, e.g. `(require-tenant-role #{:admin :member})` |
 | `require-tenant-admin` | 403 JSON — shorthand for `(require-tenant-role #{:admin})` |
-| `require-web-tenant-admin` | 302 redirect to `/web/login` for `/web/*` routes, 403 JSON otherwise |
+| `require-web-tenant-admin` | Sends the browser to `/web/login` for `/web/*` routes (302, or `HX-Redirect` for htmx), 403 JSON otherwise |
 
 ```clojure
 ;; API route — protected by tenant admin. Served at /api/v1/tenants/…
