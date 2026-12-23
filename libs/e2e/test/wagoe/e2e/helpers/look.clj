@@ -6,7 +6,7 @@
        clojure.main -m wagoe.e2e.helpers.look <out-dir> [--nl] /web/admin/users …
 
    It resets the app's database to the e2e seed (test profile only) and looks
-   as the seeded admin. `<user>` in a path is the seeded user's id."
+   as the seeded admin. Dutch pictures go to <out-dir>/nl. `<user>` in a path is the seeded user's id."
   (:require [clojure.java.io :as io]
             [clojure.string :as str]
             [com.blockether.spel.core :as spel]
@@ -29,34 +29,6 @@
                          (.getProperty (doto (java.util.Properties.) (.load r)) "version"))]
            (slurp (resource! (str "META-INF/resources/webjars/axe-core/" version "/axe.min.js"))))))
 
-(defn serious-violations
-  "axe's serious and critical violations on the page, with the first few
-   offending nodes of each. After the load transitions: mid-fade, axe measures
-   colours nobody reads."
-  [pg]
-  ;; Timed ones only: a scroll-driven one, daisyUI's page-has-scroll while a
-  ;; modal is open, never finishes
-  (page/evaluate pg "Promise.all(document.getAnimations()
-                       .filter(a => a.timeline === document.timeline && a.effect.getComputedTiming().endTime !== Infinity)
-                       .map(a => a.finished.catch(() => null)))")
-  (when (page/evaluate pg "typeof axe === 'undefined'")
-    (page/evaluate pg @axe-source))
-  (page/evaluate pg "axe.run(document, {resultTypes: ['violations']}).then(r => r.violations
-                       .filter(v => v.impact === 'serious' || v.impact === 'critical')
-                       .map(v => v.id + ': ' + v.nodes.slice(0, 3).map(n => n.target.join(' ') + ' (' + n.failureSummary + ')').join(', ')))"))
-
-(defn goto! [pg url]
-  (page/navigate pg url)
-  (page/wait-for-load-state pg))
-
-(defn overflow
-  "How far the page, or the content area that scrolls on its own on a phone,
-   is wider than the screen; at most 0 when nothing scrolls sideways."
-  [pg]
-  (page/evaluate pg "(() => { const c = document.querySelector('.admin-content');
-                      return Math.max(document.documentElement.scrollWidth - window.innerWidth,
-                                      c ? c.scrollWidth - c.clientWidth : 0); })()"))
-
 (defn ok!
   "Throw when Spel answered with an anomaly map: it returns one where you would
    expect an exception, so a click that never landed looks like one that did
@@ -65,6 +37,43 @@
   (if-let [message (and (map? answer) (:com.blockether.anomaly.core/message answer))]
     (throw (ex-info message {:type :wagoe.e2e/page-refused}))
     answer))
+
+(defn serious-violations
+  "axe's serious and critical violations on the page, with the first few
+   offending nodes of each. After the load transitions: mid-fade, axe measures
+   colours nobody reads."
+  [pg]
+  ;; A theme switch starts its fades a frame later. Timed ones only: a
+  ;; scroll-driven one, daisyUI's page-has-scroll while a modal is open, never
+  ;; finishes. Nor does the promise of some that did, hence the limit.
+  (page/evaluate pg "(async () => {
+                       const frame = () => new Promise(r => requestAnimationFrame(r));
+                       await frame(); await frame();
+                       await Promise.race([
+                         Promise.all(document.getAnimations()
+                           .filter(a => a.timeline === document.timeline && a.effect.getComputedTiming().endTime !== Infinity)
+                           .map(a => a.finished.catch(() => null))),
+                         new Promise(r => setTimeout(r, 1000))]);
+                       return null; })()")
+  (when (page/evaluate pg "typeof axe === 'undefined'")
+    (page/evaluate pg @axe-source))
+  (page/evaluate pg "axe.run(document, {resultTypes: ['violations']}).then(r => r.violations
+                       .filter(v => v.impact === 'serious' || v.impact === 'critical')
+                       .map(v => v.id + ': ' + v.nodes.slice(0, 3).map(n => n.target.join(' ') + ' (' + n.failureSummary + ')').join(', ')))"))
+
+(defn goto!
+  "Open `url`; throws when it did not open, so nobody looks at the page before it."
+  [pg url]
+  (ok! (page/navigate pg url))
+  (ok! (page/wait-for-load-state pg)))
+
+(defn overflow
+  "How far the page, or the content area that scrolls on its own on a phone,
+   is wider than the screen; at most 0 when nothing scrolls sideways."
+  [pg]
+  (page/evaluate pg "(() => { const c = document.querySelector('.admin-content');
+                      return Math.max(document.documentElement.scrollWidth - window.innerWidth,
+                                      c ? c.scrollWidth - c.clientWidth : 0); })()"))
 
 (defn settle!
   "Wait until no htmx request or swap is under way."
@@ -111,13 +120,17 @@
             (when (pos? wide) [(str "scrolls " wide "px sideways")]))))
 
 (defn -main [out-dir & args]
-  (let [paths (remove #{"--nl"} args)
-        seed  (reset/reset-db!)]
+  (let [dutch?  (some #{"--nl"} args)
+        paths   (remove #{"--nl"} args)
+        out-dir (if dutch? (str out-dir "/nl") out-dir)
+        seed    (reset/reset-db!)]
     (.mkdirs (io/file out-dir))
     (spel/with-testing-page [pg]
       (page/set-default-timeout! pg 10000.0)
       (admin/login-as-admin! pg seed)
-      (when (some #{"--nl"} args) (speak-dutch! pg))
+      (when-not (str/includes? (page/url pg) "/web/admin")
+        (throw (ex-info (str "Sign-in failed, still on " (page/url pg)) {:type :wagoe.e2e/no-sign-in})))
+      (when dutch? (speak-dutch! pg))
       (let [errors (atom [])]
         (page/on-console pg #(when (= "error" (.type ^com.microsoft.playwright.ConsoleMessage %))
                                (swap! errors conj (str "console " (.text ^com.microsoft.playwright.ConsoleMessage %)))))

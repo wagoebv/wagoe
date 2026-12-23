@@ -95,8 +95,8 @@ ALTER TABLE users ADD COLUMN lockout_until TIMESTAMP WITH TIME ZONE;
 ### 7. exception handling - missing :type in ex-data
 
 - **Symptom:** Exceptions without :type in ex-data trigger generic 500 errors; log warning "Exception reached HTTP boundary without :type in ex-data".
-- **Cause:** Java parsers such as Long/parseLong and UUID/fromString throw without ex-data, and an ex-info can lack :type. parse-long and parse-uuid do not throw on bad text: they return nil, so a try-catch around them catches nothing.
-- **Fix:** Parse with parse-long or parse-uuid and throw a typed ex-info when the answer is nil. Wrap a Java call that throws in try-catch. Every ex-info has a :type (validation-error, not-found, unauthorized, forbidden, conflict, or internal-error).
+- **Cause:** Java parsers such as Long/parseLong and UUID/fromString throw without ex-data, and an ex-info can lack :type. parse-long and parse-uuid do not throw on bad text: they return nil, so a try-catch around them catches nothing. On nil itself, a missing parameter, they do throw.
+- **Fix:** Parse with (some-> value parse-long) or parse-uuid and throw a typed ex-info when the answer is nil. Wrap a Java call that throws in try-catch. Every ex-info has a :type (validation-error, not-found, unauthorized, forbidden, conflict, or internal-error).
 
 ```clojure
 ;; WRONG - No :type in ex-data
@@ -105,8 +105,8 @@ ALTER TABLE users ADD COLUMN lockout_until TIMESTAMP WITH TIME ZONE;
 (throw (ex-info "Error" {:field :foo}))  ; Missing :type
 (parse-long "invalid")      ; Returns nil: bad input goes on unnoticed
 
-;; CORRECT - nil becomes a typed error
-(or (parse-long value)
+;; CORRECT - missing or bad becomes a typed error
+(or (some-> value parse-long)
     (throw (ex-info "Invalid integer value"
                     {:type :validation-error
                      :field field-keyword

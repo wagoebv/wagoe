@@ -32,7 +32,7 @@ WAGOE_E2E_URL=http://localhost:3150 java -cp "$(clojure -Spath -M:test:e2e)" \
   clojure.main -m wagoe.e2e.helpers.look <scratch>/look /web/admin/users '/web/admin/users/<user>'
 ```
 
-It signs in as the admin and opens each page at 390 and 1440 px, light and dark. It prints axe's serious violations, sideways scroll, failed requests and script errors, and writes a picture of each. With `--nl` before the paths the page is in Dutch. **Open the pictures with Read.** The script does not see text cut off, things on top of each other, a button out of reach, or a page that is simply ugly.
+It signs in as the admin and opens each page at 390 and 1440 px, light and dark. It prints axe's serious violations, sideways scroll, failed requests and script errors, and writes a picture of each. With `--nl` before the paths the page is in Dutch, and the pictures go to `<scratch>/look/nl`. At 390 px it still has a mouse: what the CSS does for a finger (`@media (pointer: coarse)`: 44 px targets, no key hints) does not show, so read that in the CSS. **Open the pictures with Read.** The script does not see text cut off, things on top of each other, a button out of reach, or a page that is simply ugly.
 
 It resets the database each time, so a screen that needs data needs a script of your own. So does everything that happens after a click. Keep it short, with a timeout, so a wrong selector costs seconds:
 

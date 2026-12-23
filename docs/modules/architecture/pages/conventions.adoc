@@ -114,14 +114,15 @@ Without it, the error interceptor cannot map it to an HTTP status code and retur
 (throw (ex-info "Error" {:field :foo}))
 
 ;; ❌ WRONG — Java exception with no ex-data
-(parse-long "invalid")  ; NumberFormatException
+(Long/parseLong "invalid")  ; NumberFormatException
 
-;; ✅ CORRECT — wrap Java calls
-(try
-  (parse-long value)
-  (catch NumberFormatException _
+;; ❌ WRONG — returns nil, so bad input goes on unnoticed
+(parse-long "invalid")
+
+;; ✅ CORRECT — missing or bad becomes a typed error
+(or (some-> value parse-long)
     (throw (ex-info "Invalid integer"
-                    {:type :validation-error :value value}))))
+                    {:type :validation-error :value value})))
 ----
 
 == Java interop
