@@ -815,15 +815,21 @@
   [field-config value]
   (and (nil? value) (not (:required field-config))))
 
+(defn keep-nulls
+  "`entity-config` with `:keep-null?` on each checkbox that may keep a NULL:
+   an edit's, not a new record's, where every value is still nil."
+  [entity-config]
+  (update entity-config :fields update-vals
+          #(cond-> % (and (= :checkbox (:widget %)) (not (:required %))) (assoc :keep-null? true))))
+
 (defn for-edit
   "`entity-config` as an edit sees it: a write-only field is not required, as
-   left blank it keeps its stored value (BOU-1195), and a checkbox may keep a
-   NULL (`keeps-null?`)."
+   left blank it keeps its stored value (BOU-1195), and `keep-nulls` applies."
   [entity-config]
   (-> (reduce #(cond-> %1 (get-in %1 [:fields %2]) (assoc-in [:fields %2 :required] false))
               entity-config
               (:write-only-fields entity-config))
-      (update :fields update-vals #(cond-> % (= :checkbox (:widget %)) (assoc :keep-null? true)))))
+      keep-nulls))
 
 (defn upload-field?
   "Whether `field-config` takes an uploaded file: a :binary field does, and

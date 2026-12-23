@@ -22,6 +22,7 @@
                   :list-fields [:name :flag :needed :active]
                   :fields {:needed {:required true}}
                   :hide-fields #{:vetted}
+                  :readonly-fields #{:locked}
                   :has-many [{:entity :nb-notes :table :nb_notes :foreign-key :nb-person-id
                               :label "Notes" :fields [:title :flag] :editable true}]}
     :nb-notes    {:label "Notes" :title-field :title}
@@ -52,7 +53,7 @@
                          :provider provider
                          :service  (service/create-admin-service db-ctx provider nil nil settings)})
           (raw! (str "CREATE TABLE nb_people (id VARCHAR(36) PRIMARY KEY, name VARCHAR(50) NOT NULL,"
-                     " flag BOOLEAN, needed BOOLEAN, active BOOLEAN NOT NULL, vetted BOOLEAN, updated_at TIMESTAMP NULL)"))
+                     " flag BOOLEAN, needed BOOLEAN, active BOOLEAN NOT NULL, vetted BOOLEAN, locked BOOLEAN, updated_at TIMESTAMP NULL)"))
           (raw! (str "CREATE TABLE nb_notes (id VARCHAR(36) PRIMARY KEY, title VARCHAR(50) NOT NULL, flag BOOLEAN,"
                      " nb_person_id VARCHAR(36) NOT NULL REFERENCES nb_people(id))"))
           (raw! "CREATE TABLE nb_profiles (id VARCHAR(36) PRIMARY KEY, name VARCHAR(50) NOT NULL)")
@@ -158,11 +159,13 @@
     (is (nil? (flag :nb_people :flag)))))
 
 (deftest ^:integration checking-the-field-keeps-the-null
-  (let [check  (fn [sent-flag]
+  (let [check  (fn [sent-flag & [new?]]
                  (sent (body (request :post "/nb-people/validate-field"
-                                      (cond-> {"__field" "flag" "__id" id "name" "Ann"}
-                                        sent-flag (assoc "flag" sent-flag))))
+                                      (cond-> {"__field" "flag" "name" "Ann"}
+                                        (not new?) (assoc "__id" id)
+                                        sent-flag  (assoc "flag" sent-flag))))
                        {}))]
+    (is (= {"flag" "false"} (check nil true)) "a new record sends false")
     (is (= {} (check nil)) "left empty, the field sends nothing")
     (is (= {"flag" ["false" "true"]} (check "true")) "ticked, it can be unticked to false")))
 
@@ -179,6 +182,14 @@
     (is (true? (value)))
     (is (= 200 (row! {"flag" false})))
     (is (false? (value)))))
+
+(deftest ^:integration a-new-child-stores-false
+  (let [uri   (str "/nb-people/" id)
+        form  (form-in (body (request :get uri)) "children/nb-notes\"")
+        title (some #(when (str/ends-with? % ".title") %) (keys (sent form {})))]
+    (is (= 200 (:status (request :post (str uri "/children/nb-notes") (sent form {title "New"})))))
+    (is (false? (flag :nb_notes :flag (:id (db/execute-one! (:db-ctx @state)
+                                                            {:select [:id] :from [:nb_notes] :where [:= :title "New"]})))))))
 
 (deftest ^:integration the-cell-editor-leaves-an-untouched-null
   (doseq [[entity table] [[:nb-people :nb_people] [:nb-profiles :nb_accounts]]]
@@ -200,10 +211,12 @@
       (is (= 200 (:status (request :patch uri (sent (body (request :get (str uri "/edit"))) {})))))
       (is (false? (flag :nb_people :needed))))))
 
-(deftest ^:integration ^:security an-empty-inline-save-shows-no-hidden-field
-  (is (= :readonly-field
-         (try (request :patch (str "/nb-people/" id "/vetted") {"__zone" "UTC"})
-              (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))))
+(deftest ^:integration ^:security an-empty-inline-save-of-a-field-one-may-not-edit-is-refused
+  (doseq [field ["vetted" "locked"]]
+    (is (= :readonly-field
+           (try (request :patch (str "/nb-people/" id "/" field) {"__zone" "UTC"})
+                (catch clojure.lang.ExceptionInfo e (:type (ex-data e)))))
+        field)))
 
 (deftest ^:integration an-inline-save-of-a-missing-record-is-not-found
   (is (= :not-found

@@ -84,14 +84,15 @@
 
 (defn- untouched-null?
   "Whether the form sent nothing for a checkbox it showed for a NULL, so the
-   value stays (BOU-1222). A field the user may not see goes on to the
-   service, which refuses it."
+   value stays (BOU-1222). A field the user may not see or change goes on to
+   the service, which refuses it."
   [entity-config field params]
   (let [cfg (get-in entity-config [:fields field])]
     (and (= :checkbox (:widget cfg))
          (not (contains? params (name field)))
          (introspection/keeps-null? cfg nil)
-         (not (contains? (display/unshown-fields entity-config) field)))))
+         (not (:readonly cfg))
+         (not-any? #{field} (concat (:readonly-fields entity-config) (display/unshown-fields entity-config))))))
 
 (defn update-field-handler
   "Handler for PATCH /:entity/:id/:field - updates single field.

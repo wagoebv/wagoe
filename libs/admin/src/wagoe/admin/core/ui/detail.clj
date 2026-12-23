@@ -189,8 +189,7 @@
        (list
         (ui/checkbox field-name value {:disabled readonly?
                                        :class "checkbox checkbox-sm"
-                                       :send-unchecked? (not (and (:keep-null? field-config)
-                                                                  (introspection/keeps-null? field-config value)))})
+                                       :send-unchecked? (not (and (:keep-null? field-config) (nil? value)))})
         (when help-text
           [:span.help-text help-text]))
 
@@ -818,7 +817,7 @@
   [relationship index id values errors display]
   (let [{:keys [delete? link? fields]} (:manage relationship)
         ;; A new child as the create form has it: a column with a default may be left empty
-        child-cfg ((if id introspection/for-edit introspection/for-create) (:entity-config relationship))
+        child-cfg ((if id introspection/keep-nulls introspection/for-create) (:entity-config relationship))
         child     (:entity relationship)
         swap      {:hx-target (str "#" (panel-id relationship)) :hx-swap "outerHTML"}
         singular  (introspection/singular-label child-cfg child)]
