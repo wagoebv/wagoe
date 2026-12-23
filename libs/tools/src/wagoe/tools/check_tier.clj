@@ -3,7 +3,8 @@
 ;;
 ;; A library may be `:tier :stable` in the module catalogue only when it meets
 ;; a fixed checklist (BOU-888). Each rule is a static proxy: it sees that a
-;; suite, a schema or a page section is there, not that it is good.
+;; suite, a schema or a page section is there, not that it is good. SQL in core
+;; and ports is on the checklist too: check:fcis fails on that.
 ;;
 ;; What a stable library still misses is listed in .wagoe/check-tier.edn, item
 ;; by item, so a new gap fails and a closed one must leave the list.
@@ -17,22 +18,29 @@
             [wagoe.tools.changes :as fragments]
             [wagoe.tools.check-changelog :as check-changelog]
             [wagoe.tools.check-deps :as check-deps]
-            [wagoe.tools.check-fcis :as check-fcis]
             [wagoe.tools.check-ports-diff :as ports-diff]))
 
 (def config-path ".wagoe/check-tier.edn")
 
 (def rules
-  "Each rule, and what its missing items are."
+  "Each rule: what an item it reports misses, and what the rule accepts."
   (array-map
-   :no-sql     "SQL in core/ or a port"
-   :deprecated "deprecated, with no removal in 2.0 announced"
-   :contract   "port without a contract suite over every adapter"
-   :schema     "no Malli schema.clj"
-   :config     "config key without an example on the library page"
-   :docs       "missing from the library page, or AGENTS.md itself"
-   :stable-deps "depends on an incubating library"
-   :used-by    "no :used-by in the module catalogue"))
+   :deprecated  ["deprecated, with no removal in 2.0 announced"
+                 "a row under \"Deferred to 2.0\" on the stability page, or a `### Deprecated` entry that says 2.0"]
+   :contract    ["port without a contract suite over every adapter"
+                 (str "a *_contract_test, *_surface_test or *_conformance_test in libs/<lib>/test or test/ that calls "
+                      "a method of the port and requires every namespace in the library that implements it")]
+   :schema      ["no Malli schema.clj"
+                 "a schema.clj outside shell/ with a [:map ...]"]
+   :config      ["config key without an example"
+                 "the key in a code block of docs/modules/libraries/pages/<lib>.adoc"]
+   :docs        ["not documented"
+                 (str "libs/<lib>/AGENTS.md, and in docs/modules/libraries/pages/<lib>.adoc: `com.wagoe/wagoe-<lib>` or "
+                      "`wagoe add <lib>`, a heading with \"config\" or \"enabling\", every port by name, a [source,clojure] block")]
+   :stable-deps ["depends on an incubating library"
+                 "no such library in :deps of libs/<lib>/deps.edn"]
+   :used-by     ["not known to run in production"
+                 "a non-empty :used-by in the module catalogue"]))
 
 ;; =============================================================================
 ;; Reading a library
@@ -40,13 +48,30 @@
 
 (defn- slurp-if [f] (when (.isFile (io/file f)) (slurp f)))
 
-(defn- clj-files
-  "`[path content]` of every Clojure file under `dir` in library `lib`, the path
-   relative to `root`."
-  [root lib dir]
-  (for [f (sort (file-seq (io/file root "libs" lib dir)))
-        :when (and (.isFile ^java.io.File f) (re-find #"\.clj[cs]?$" (.getName ^java.io.File f)))]
-    [(str (.relativize (.toPath (io/file root)) (.toPath ^java.io.File f))) (slurp f)]))
+(def ^:private clj-file #"\.clj[cs]?$")
+(def ^:private suite-file #"_(contract|surface|conformance)_test\.clj[cs]?$")
+
+(defn- read-files
+  "`{:path :content :forms}` of every file under `dir` whose name matches `re`,
+   paths relative to `root`; `:error` for `:forms` when it does not parse."
+  [root dir re]
+  (vec (for [f (sort (file-seq (io/file root dir)))
+             :when (and (.isFile ^java.io.File f) (re-find re (.getName ^java.io.File f)))
+             :let [path    (str (.relativize (.toPath (io/file root)) (.toPath ^java.io.File f)))
+                   content (slurp f)]]
+         (merge {:path path :content content}
+                (try {:forms (ports-diff/parse-forms content)}
+                     (catch Exception ex {:error (str path " — " (.getMessage ex))}))))))
+
+(defn root-suites
+  "The contract suites in the repository's own test/, which count for any library."
+  [root]
+  (read-files root "test" suite-file))
+
+(defn- unreadable
+  "A finding for each of `files` that does not parse."
+  [lib files]
+  (for [e (keep :error files)] {:lib lib :rule :unreadable :item e}))
 
 (defn- resolver
   "The namespaces `forms` requires, and a function giving the full name of a
@@ -70,9 +95,8 @@
 
 (defn- no-doc?
   "Whether the namespace is marked `^:no-doc`: unfinished, so not public API."
-  [content]
-  (boolean (some #(and (seq? %) (= 'ns (first %)) (:no-doc (meta (second %))))
-                 (ports-diff/parse-forms content))))
+  [forms]
+  (boolean (some #(and (seq? %) (= 'ns (first %)) (:no-doc (meta (second %)))) forms)))
 
 (defn- symbols [form] (filter symbol? (tree-seq coll? seq form)))
 
@@ -80,10 +104,9 @@
   '#{defrecord deftype reify extend extend-type extend-protocol})
 
 (defn- implementations
-  "`#{[protocol namespace]}` for every protocol `content` implements."
-  [content]
-  (let [forms          (ports-diff/parse-forms content)
-        {:keys [full ns]} (resolver forms)]
+  "`#{[protocol namespace]}` for every protocol `forms` implements."
+  [forms]
+  (let [{:keys [full ns]} (resolver forms)]
     (set (for [form (tree-seq coll? seq forms)
                :when (and (seq? form) (implementing-heads (first form)))
                sym (filter symbol? form)]
@@ -91,9 +114,8 @@
 
 (defn- suite
   "What a test file calls and requires."
-  [content]
-  (let [forms (ports-diff/parse-forms content)
-        {:keys [full requires]} (resolver forms)]
+  [forms]
+  (let [{:keys [full requires]} (resolver forms)]
     {:calls (set (map full (symbols forms))) :requires requires}))
 
 (defn- source-blocks [page]
@@ -106,17 +128,6 @@
 ;; Rules: each returns the items a library misses
 ;; =============================================================================
 
-(defn- sql-items
-  "check:fcis' own findings, so an `:allow-sql` entry there counts here."
-  [{:keys [root fcis]} lib]
-  (let [under? #(str/starts-with? (str (.toPath (io/file %))) (str (.toPath (io/file root "libs" lib)) "/"))
-        ports  (for [[path] (clj-files root lib "src") :when (ports-diff/port-file? path)] (io/file root path))]
-    (->> (concat (mapcat #(check-fcis/check-file % fcis) (filter under? (check-fcis/core-source-paths root)))
-                 (remove #(check-fcis/sql-allowed? fcis %) (mapcat check-fcis/sql-port-findings ports)))
-         (filter #(and (not= :warning (:severity %))
-                       (or (= :sql-signature (:kind %)) (check-fcis/sql-name? (:req %)))))
-         (map #(str (:ns %) " " (:req %))))))
-
 (defn- planned
   "The announcements that promise a removal in 2.0, as one `### Deprecated`
    section: changelog entries naming 2.0 and the stability page's table."
@@ -125,24 +136,21 @@
        (second (re-find #"(?s)=== Deferred to 2\.0\n(.*?)(?=\n=== |\z)" stability))
        (str/join "\n" (for [[_ section] (re-seq check-changelog/deprecated-section-re changelog)
                             entry (str/split section #"(?m)^- ")
-                            :when (str/includes? entry "2.0")]
+                            :when (re-find #"(?<![\d.])2\.0(?!\d)" entry)]
                         entry))))
 
 (defn- deprecated-items [{:keys [planned]} sources]
-  (for [[_ content] sources
+  (for [{:keys [content]} sources
         v (check-changelog/deprecated-vars content)
         :when (not (check-changelog/announced-in planned v))]
     (str (:ns v) "/" (:name v))))
 
 (defn- contract-items
-  "A port needs a `*_contract_test`, `*_surface_test` or `*_conformance_test`
-   that calls one of its methods. With several implementing namespaces, one
-   such file must require them all."
-  [{:keys [root]} lib ports sources]
-  (let [impls  (reduce into #{} (map (comp implementations second) sources))
-        suites (for [[path content] (clj-files root lib "test")
-                     :when (re-find #"_(contract|surface|conformance)_test\.cljc?$" path)]
-                 (suite content))]
+  "A port needs a suite that calls one of its methods. With several
+   implementing namespaces, one suite must require them all."
+  [ports sources suite-files]
+  (let [impls  (reduce into #{} (map (comp implementations :forms) sources))
+        suites (map (comp suite :forms) suite-files)]
     (mapcat (fn [[protocol {:keys [methods] port-name :name}]]
               (let [port-ns  (first (str/split protocol #"/"))
                     adapters (disj (set (for [[p n] impls :when (= p protocol)] n)) port-ns)
@@ -158,10 +166,10 @@
 
 (defn- schema-items [ports sources]
   (when (and (seq ports)
-             (not-any? (fn [[path content]]
+             (not-any? (fn [{:keys [path content]}]
                          (and (str/ends-with? path "/schema.clj")
                               (not (str/includes? path "/shell/"))
-                              (re-find #"\[:map\b" content)))
+                              (re-find #"\[:map[\s\]]" content)))
                        sources))
     ["schema.clj"]))
 
@@ -195,24 +203,27 @@
        sort))
 
 (defn findings
-  "What `lib` misses, as `{:lib :rule :item}`."
+  "What `lib` misses, as `{:lib :rule :item}`; only its unreadable files when it
+   has any, for the rest would be a guess."
   [{:keys [root catalogue] :as ctx} lib]
-  (let [sources (clj-files root lib "src")
-        ports   (into (sorted-map) (mapcat (fn [[path content]] (ports-diff/protocols-in path content)))
-                      (filter (fn [[path content]] (and (ports-diff/port-file? path) (not (no-doc? content))))
+  (let [sources (read-files root (str "libs/" lib "/src") clj-file)
+        suites  (read-files root (str "libs/" lib "/test") suite-file)
+        ports   (into (sorted-map)
+                      (mapcat (fn [{:keys [path content]}] (ports-diff/protocols-in path content)))
+                      (filter #(and (ports-diff/port-file? (:path %)) (not (:error %)) (not (no-doc? (:forms %))))
                               sources))
         module  (some #(when (= lib (:name %)) %) (:modules catalogue))
         page    (or (slurp-if (io/file root "docs/modules/libraries/pages" (str lib ".adoc"))) "")]
-    (for [[rule items] {:no-sql      (sql-items ctx lib)
-                        :deprecated  (deprecated-items ctx sources)
-                        :contract    (contract-items ctx lib ports sources)
-                        :schema      (schema-items ports sources)
-                        :config      (config-items module page)
-                        :docs        (docs-items ctx lib module ports page)
-                        :stable-deps (incubating-deps ctx lib)
-                        :used-by     (when (empty? (:used-by module)) [":used-by"])}
-          item (distinct items)]
-      {:lib lib :rule rule :item item})))
+    (or (seq (unreadable lib (concat sources suites)))
+        (for [[rule items] {:deprecated  (deprecated-items ctx sources)
+                            :contract    (contract-items ports sources (concat suites (:root-suites ctx)))
+                            :schema      (schema-items ports sources)
+                            :config      (config-items module page)
+                            :docs        (docs-items ctx lib module ports page)
+                            :stable-deps (incubating-deps ctx lib)
+                            :used-by     (when (empty? (:used-by module)) [":used-by"])}
+              item (distinct items)]
+          {:lib lib :rule rule :item item}))))
 
 ;; =============================================================================
 ;; Exceptions and the verdict
@@ -243,36 +254,48 @@
   []
   (let [root      (System/getProperty "user.dir")
         catalogue (edn/read-string (slurp ports-diff/catalogue-path))]
-    {:root      root
-     :catalogue catalogue
-     :tiers     (ports-diff/tiers catalogue)
-     :fcis      (check-fcis/read-config)
-     :planned   (planned (fragments/changelog) (slurp check-changelog/stability-path))}))
+    {:root        root
+     :catalogue   catalogue
+     :tiers       (ports-diff/tiers catalogue)
+     :root-suites (root-suites root)
+     :planned     (planned (fragments/changelog) (slurp check-changelog/stability-path))}))
 
 (defn- libraries []
   (sort (for [d (.listFiles (io/file "libs")) :when (.isFile (io/file d "deps.edn"))] (.getName ^java.io.File d))))
 
-(defn- print-findings [fs]
+(defn- print-findings
+  "`fs` by library and rule; with `:accepts?`, also what each rule accepts."
+  [fs & {:keys [accepts?]}]
   (doseq [[lib lib-findings] (sort-by key (group-by :lib fs))]
     (println (str "  " (ansi/bold lib)))
-    (doseq [[rule text] rules
+    (doseq [[rule [text accepted]] rules
             :let [items (map :item (filter #(= rule (:rule %)) lib-findings))]
             :when (seq items)]
-      (println (str "    " rule " — " text ": " (str/join ", " items))))))
+      (println (str "    " rule " — " text ": " (str/join ", " items)))
+      (when accepts?
+        (println (ansi/dim (str "      accepts: " (str/replace accepted "<lib>" lib))))))))
 
 (defn -main [& _args]
   (let [ctx     (context)
         libs    (remove #(= :tooling (ports-diff/tier-of (:tiers ctx) %)) (libraries))
         allowed (exceptions (edn/read-string (or (slurp-if config-path) "{}")))
-        {:keys [failing stale incubating]} (verdict (mapcat #(findings ctx %) libs) (:tiers ctx) allowed)]
+        found   (concat (unreadable "test" (:root-suites ctx)) (mapcat #(findings ctx %) libs))
+        broken  (filter #(= :unreadable (:rule %)) found)
+        {:keys [failing stale incubating]} (verdict found (:tiers ctx) allowed)]
+    (when (seq broken)
+      (println (ansi/red "Files this gate could not read:"))
+      (doseq [b broken] (println (str "  " (:item b))))
+      (System/exit 1))
     (when (seq incubating)
       (println (ansi/dim "Incubating libraries still miss, before they can be stable (not gated):"))
       (print-findings incubating)
       (println))
     (when (seq failing)
       (println (ansi/red "Stable libraries that miss a rule:"))
-      (print-findings failing)
-      (println (str "Fix it, or list the item in " config-path " with a :why.\n")))
+      (print-findings failing :accepts? true)
+      (println "Fix it; a port that is not finished can wait in a ^:no-doc namespace.")
+      (println (str config-path " is only for gaps older than this gate, such as a listed port that was"))
+      (println "renamed: a new port, config key or library gets no entry.\n"))
     (when (seq stale)
       (println (ansi/red (str "Entries in " config-path " that exempt nothing — remove them:")))
       (print-findings stale)

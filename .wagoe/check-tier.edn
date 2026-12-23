@@ -144,11 +144,11 @@
    :items [":used-by"]
    :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
   {:lib "platform-sql" :rule :contract
-   :items ["KeyIntrospection" "ParamEncoder" "ResultDecoder"]
-   :why   "Added to DBAdapter's implementation later; the contract test does not call them yet."}
+   :items ["ParamEncoder"]
+   :why   "No contract suite calls param->db; the surface test in test/ covers the ports beside it."}
   {:lib "platform-sql" :rule :schema
    :items ["schema.clj"]
-   :why   "Its ports take database handles and plain maps; none has a Malli schema yet."}
+   :why   "Its Malli schemas (PoolConfig, ServerDBConfig and others) are in ports/database.clj, not in a schema.clj."}
   {:lib "platform-sql" :rule :docs
    :items ["EngineInfo" "KeyIntrospection" "LikeMatcher" "ParamEncoder" "ResultDecoder"]
    :why   "The page predates this checklist and lacks these."}
@@ -206,7 +206,7 @@
    :items ["IExportJobStore" "IFileListing" "IFileStorage" "IFileStreams" "IImageProcessor"
            "ISignedFileStreams" "ISignedFiles" "IStorageService" "IStreamingFileStorage"
            "IUploadIndex" "IUploadLookup" "IUploadPages"]
-   :why   "local, S3 and GCS each have their own tests; nothing runs the same cases against all three."}
+   :why   "local, S3 and GCS each have their own tests, with no suite over all three; the services and stores have none named as contract."}
   {:lib "storage" :rule :docs
    :items ["IFileStreams" "IUploadLookup" "installation"]
    :why   "The page predates this checklist and lacks these."}
