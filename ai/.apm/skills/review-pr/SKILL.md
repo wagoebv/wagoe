@@ -120,9 +120,9 @@ Launch applicable agents in parallel using the Agent tool. With a contract prese
 ## Step 4: Aggregate and format report
 
 Mark every verified issue **blocking** or **non-blocking**. CRITICAL and IMPORTANT findings and a failing gate are
-blocking: fix them before the PR opens. SUGGESTION and NIT are non-blocking: fix them, file a Linear ticket, or reject
+blocking: fix them before auto-merge. SUGGESTION and NIT are non-blocking: fix them, file a Linear ticket, or reject
 them with a reason. A fix that changes logic or structure gets `review-pr` again on the changes since this review;
-open the PR only once its final code was reviewed.
+enable auto-merge only once the final code was reviewed.
 
 Collect results from all agents. Produce the final report:
 

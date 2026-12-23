@@ -4,7 +4,7 @@ Shared procedure for building a **story contract**: the structured spec that PR 
 
 ## Sources, in priority order
 
-1. **Ticket references**: Linear keys (`BOU-\d+`) in the PR title, description, branch name, or commits. Fetch with the Linear MCP `get_issue` tool, and its discussion with `list_comments` (`get_issue` does not include comments). **Always fetch the parent issue (and its parent, if it has one)**: ACs and numeric targets often live one level above the sub-issue being worked on.
+1. **Ticket references**: Linear keys (`BOU-\d+`) in the PR title, description, branch name, or commits. Fetch with the Linear MCP `RetrieveEntities` tool, selecting `description`, `comments` and `parentIssue` (the default leaves them out). **Always fetch the parent issue (and its parent, if it has one)**: ACs and numeric targets often live one level above the sub-issue being worked on.
 2. **Inline references inside fetched tickets**: ADRs, implementation plans, design docs, prior stories. Fetch every link the ticket cites that looks like a contract (ADR, RFC, implementation plan, spec). Skip dashboards and reference docs.
 3. **Local planning artifacts**: linked ADR, design doc, RFC, task-tracker entry (e.g. `.beans/`, `docs/plan/`, `TODO.md`, issue body). Search PR description links, branch name conventions, commit messages, and paths added or modified in the diff that look like task records.
 4. **Nothing**: if no written contract exists, note that and proceed. Consumers without a contract fall back to diff-derived reasoning.

@@ -49,9 +49,9 @@ dependencies:
   - .cursor/agents/story-conformance-reviewer.md
   - .cursor/agents/test-coverage-reviewer.md
   deployed_file_hashes:
-    .agents/skills/handle-linear-code-ticket/SKILL.md: sha256:fd977f581b214e06216c03e1bbc174e638266922b391348d6fe736ee343717a3
+    .agents/skills/handle-linear-code-ticket/SKILL.md: sha256:3cf9332aff1cd8a3fd73111fc36df7849bce8fd2f0d728cfed439f5803af0dcc
     .agents/skills/rebase/SKILL.md: sha256:90312f550a44a26df1365a65ba636e8f8e2b1e951b0f39b78b3f7b06f2bad81b
-    .agents/skills/review-pr/SKILL.md: sha256:31ec165d2dc2e95127d482debbcf741a198f68598a1eb7a32f84cba06d6d20fb
+    .agents/skills/review-pr/SKILL.md: sha256:26e2b95048d3f717a67d9a9689bdc6ee722ef891e07985f744c673225b0d11a9
     .agents/skills/review-security/SKILL.md: sha256:ad937371788359910642bc79937b0549620b1bb8130e6d3613b166bc4e8adcc0
     .agents/skills/understand-pr/SKILL.md: sha256:ef681593be35ea3f9b33aa23b030ddf50dc20819c90dd7deea7225bf522c6742
     .agents/skills/verify-pr/SKILL.md: sha256:222b9223cf6ef801ffaa09e637f139bbae72559514a88ce29663c221b376f54f
@@ -61,9 +61,9 @@ dependencies:
     .claude/agents/security-reviewer.md: sha256:d8c1e61ff075743bca25af272407913d6a44841d59a1719fd637a97849ac9b2a
     .claude/agents/story-conformance-reviewer.md: sha256:1709f83a43858802f1629ec593579469056d46d00c91470e4681852b737331fd
     .claude/agents/test-coverage-reviewer.md: sha256:bfe4dd1247eb2b918f9e31d289338af6886ca0285bd9896d82e75c79bf3d2334
-    .claude/skills/handle-linear-code-ticket/SKILL.md: sha256:fd977f581b214e06216c03e1bbc174e638266922b391348d6fe736ee343717a3
+    .claude/skills/handle-linear-code-ticket/SKILL.md: sha256:3cf9332aff1cd8a3fd73111fc36df7849bce8fd2f0d728cfed439f5803af0dcc
     .claude/skills/rebase/SKILL.md: sha256:90312f550a44a26df1365a65ba636e8f8e2b1e951b0f39b78b3f7b06f2bad81b
-    .claude/skills/review-pr/SKILL.md: sha256:31ec165d2dc2e95127d482debbcf741a198f68598a1eb7a32f84cba06d6d20fb
+    .claude/skills/review-pr/SKILL.md: sha256:26e2b95048d3f717a67d9a9689bdc6ee722ef891e07985f744c673225b0d11a9
     .claude/skills/review-security/SKILL.md: sha256:ad937371788359910642bc79937b0549620b1bb8130e6d3613b166bc4e8adcc0
     .claude/skills/understand-pr/SKILL.md: sha256:ef681593be35ea3f9b33aa23b030ddf50dc20819c90dd7deea7225bf522c6742
     .claude/skills/verify-pr/SKILL.md: sha256:222b9223cf6ef801ffaa09e637f139bbae72559514a88ce29663c221b376f54f
@@ -99,7 +99,7 @@ deployments:
   owners:
   - ./ai
   active_owner: ./ai
-  content_hash: sha256:fd977f581b214e06216c03e1bbc174e638266922b391348d6fe736ee343717a3
+  content_hash: sha256:3cf9332aff1cd8a3fd73111fc36df7849bce8fd2f0d728cfed439f5803af0dcc
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/rebase
@@ -135,7 +135,7 @@ deployments:
   owners:
   - ./ai
   active_owner: ./ai
-  content_hash: sha256:31ec165d2dc2e95127d482debbcf741a198f68598a1eb7a32f84cba06d6d20fb
+  content_hash: sha256:26e2b95048d3f717a67d9a9689bdc6ee722ef891e07985f744c673225b0d11a9
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/review-security
@@ -261,7 +261,7 @@ deployments:
   owners:
   - ./ai
   active_owner: ./ai
-  content_hash: sha256:fd977f581b214e06216c03e1bbc174e638266922b391348d6fe736ee343717a3
+  content_hash: sha256:3cf9332aff1cd8a3fd73111fc36df7849bce8fd2f0d728cfed439f5803af0dcc
 - kind: project-relative
   target: claude
   value: .claude/skills/rebase
@@ -297,7 +297,7 @@ deployments:
   owners:
   - ./ai
   active_owner: ./ai
-  content_hash: sha256:31ec165d2dc2e95127d482debbcf741a198f68598a1eb7a32f84cba06d6d20fb
+  content_hash: sha256:26e2b95048d3f717a67d9a9689bdc6ee722ef891e07985f744c673225b0d11a9
 - kind: project-relative
   target: claude
   value: .claude/skills/review-security
