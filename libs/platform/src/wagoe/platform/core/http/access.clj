@@ -9,7 +9,8 @@
    only when none is set (ZZP-120). What needs no HTTP stack lives in
    `wagoe.core.http.access` (BOU-930)."
   (:require [clojure.string :as str]
-            [wagoe.core.http.access :as core]))
+            [wagoe.core.http.access :as core]
+            [wagoe.core.utils.redirect :as redirect]))
 
 (defn public?
   "Whether Reitit endpoint data opts out of authentication."
@@ -28,11 +29,36 @@
     ;; Not /webhooks: a server calling one wants the error body
     (or (= "/web" uri) (str/starts-with? uri "/web/"))))
 
-(defn- login-redirect [request]
-  {:status  302
-   :headers {"Location" (str "/web/login?return-to="
-                             (java.net.URLEncoder/encode (str (:uri request)) "UTF-8"))}
-   :body    ""})
+(defn htmx?
+  "Whether htmx sent `request` for a fragment. A history restore asks for a
+   whole page."
+  [request]
+  (let [headers (:headers request)]
+    (and (= "true" (get headers "hx-request"))
+         (not= "true" (get headers "hx-history-restore-request")))))
+
+(defn- current-page
+  "The path and query of the page htmx names in HX-Current-URL, nil when it
+   names none on this site."
+  [request]
+  (let [path (some-> (get-in request [:headers "hx-current-url"])
+                     (str/replace #"^[a-zA-Z][a-zA-Z0-9+.-]*://[^/]*" "")
+                     (str/replace #"#.*$" ""))]
+    (when (redirect/local-path? path) path)))
+
+(defn login-redirect
+  "Sends a browser to the login form, which returns it here afterwards. An htmx
+   request gets HX-Redirect and returns to the page it was made on: htmx would
+   follow a 302 itself and swap the login page into its target. A boosted one
+   swaps the whole body and takes the 302."
+  [request]
+  (let [login (fn [path]
+                (cond-> "/web/login"
+                  path (str "?return-to=" (java.net.URLEncoder/encode (str path) "UTF-8"))))]
+    (if (and (htmx? request)
+             (not= "true" (get-in request [:headers "hx-boosted"])))
+      {:status 200 :headers {"HX-Redirect" (login (current-page request))} :body ""}
+      {:status 302 :headers {"Location" (login (:uri request))} :body ""})))
 
 (defn unauthorized-response
   "401 for an API caller; a web page sends the browser to the login form,

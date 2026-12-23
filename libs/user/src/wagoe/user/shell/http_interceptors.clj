@@ -127,12 +127,7 @@
    :enter (fn [{:keys [request] :as ctx}]
             (if (authenticated? request)
               ctx
-              (assoc ctx :response
-                     {:status  302
-                      :headers {"Location" (str "/web/login?return-to="
-                                                (java.net.URLEncoder/encode
-                                                 (str (:uri request)) "UTF-8"))}
-                      :body    ""})))})
+              (assoc ctx :response (access/login-redirect request))))})
 
 (def require-unauthenticated
   "Requires NO authenticated user in session.
@@ -587,11 +582,7 @@
                                        {:reason "insufficient-tenant-role"}))
                   (assoc ctx :response
                          (if (str/starts-with? (get request :uri "") "/web")
-                           {:status  302
-                            :headers {"Location" (str "/web/login?return-to="
-                                                      (java.net.URLEncoder/encode
-                                                       (:uri request) "UTF-8"))}
-                            :body    ""}
+                           (access/login-redirect request)
                            (create-error-response 403 "forbidden"
                                                   "Insufficient tenant role"
                                                   correlation-id)))))))})

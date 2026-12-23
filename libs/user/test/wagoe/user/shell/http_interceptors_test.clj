@@ -68,6 +68,12 @@
       (is (= 302 (get-in result [:response :status])))
       (is (= "/web/login?return-to=%2Fweb%2Finvoices"
              (get-in result [:response :headers "Location"])))))
+  (testing "signed out, an htmx request: the browser goes, not the fragment's target"
+    (is (= "/web/login?return-to=%2Fweb%2Finvoices"
+           (get-in ((:enter http-int/require-web-authenticated)
+                    (create-test-context {:uri "/web/invoices/rows"
+                                          :headers {"hx-request" "true" "hx-current-url" "http://localhost/web/invoices"}}))
+                   [:response :headers "HX-Redirect"]))))
   (testing "signed in: passes through"
     (let [ctx    (create-test-context {:uri "/web/invoices" :user {:id "u1"}})
           result ((:enter http-int/require-web-authenticated) ctx)]
