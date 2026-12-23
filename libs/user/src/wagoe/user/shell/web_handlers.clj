@@ -1854,7 +1854,7 @@
             backup-codes-str (get form-data "backup-codes")
             backup-codes (read-backup-codes backup-codes-str)]
         (log/info "MFA verify request" {:user-id user-id
-                                        :verification-code verification-code
+                                        :has-code? (boolean verification-code)
                                         :has-secret? (boolean secret)
                                         :has-backup-codes? (boolean backup-codes)
                                         :backup-codes-count (when backup-codes (count backup-codes))})
@@ -1866,9 +1866,10 @@
             (if (:success? enable-result)
               ;; Success - show backup codes directly (HTMX response)
               (html-response request
-                             (profile-ui/mfa-backup-codes-display backup-codes false
-                                                                  {:user current-user
-                                                                   :flash {:success "Two-factor authentication enabled successfully"}}))
+                             (list (profile-ui/mfa-backup-codes-display backup-codes false
+                                                                        {:user current-user
+                                                                         :flash {:success "Two-factor authentication enabled successfully"}})
+                                   profile-ui/mfa-setup-intro-gone))
               ;; Invalid code - regenerate QR code data URL from the submitted secret
               (let [{:keys [qr-code-url issuer account-name]}
                     (mfa/setup-view mfa-service secret (:email current-user) backup-codes)]

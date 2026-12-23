@@ -40,7 +40,13 @@
         (loc/fill (page/locator pg "input[name='verification-code']") (totp/fresh-code secret)))
       (loc/click (page/locator pg "form[hx-post='/web/profile/mfa/verify'] button[type='submit']"))
       (await-selector! pg ".backup-codes-grid")
-      (is (pos? (loc/count-elements (page/locator pg ".backup-code-item")))))
+      (is (pos? (loc/count-elements (page/locator pg ".backup-code-item"))))
+      ;; BOU-1243
+      (is (zero? (loc/count-elements (page/locator pg "button[hx-post='/web/profile/mfa/setup']")))
+          "nothing left to start")
+      (is (= ["none" 1] (page/evaluate pg "(() => { const a = document.querySelector('.mfa-backup-codes .alert');
+                                             return [getComputedStyle(a, '::before').display, a.querySelectorAll('svg').length]; })()"))
+          "one check icon"))
 
     (testing "disable: confirm with the password"
       (page/navigate pg (admin/app-url "/web/profile"))

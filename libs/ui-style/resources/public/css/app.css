@@ -784,6 +784,11 @@ input[type="radio"] {
   display: block;
 }
 
+/* An alert that brings its own icon needs no second one */
+.alert:has(> svg)::before {
+  display: none;
+}
+
 .alert-success {
   background-color: var(--status-success-bg);
   border-color: var(--status-success);

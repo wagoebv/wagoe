@@ -347,7 +347,7 @@
   (page-layout
    [:t :user/mfa-setup-title]
    [:div.profile-content.profile-grid
-    [:div.mfa-setup-intro
+    [:div#mfa-setup-intro.mfa-setup-intro
      [:p [:t :user/mfa-setup-description]]
      [:ul
       [:li [:t :user/mfa-setup-requirement-app]]
@@ -424,6 +424,10 @@
         " " [:t :user/button-verify-code]]
        [:a.button.secondary {:href (or cancel "/web/profile")}
         [:t :common/button-cancel]]]]]]))
+
+(def mfa-setup-intro-gone
+  "Takes the setup page's introduction, with its Start button, off the page."
+  [:div#mfa-setup-intro {:hx-swap-oob "delete"}])
 
 (defn mfa-backup-codes-display
   "Display backup codes after MFA enable (HTMX fragment or full page).

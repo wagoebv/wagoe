@@ -46,6 +46,17 @@
     (testing "a browser's page: a redirect that returns to it"
       (is (= {:status 302 :headers {"Location" "/web/login?return-to=%2Fweb%2Fprofile"} :body ""}
              (access/login-redirect {:uri "/web/profile"}))))
+    (testing "a page's query comes along, but not that of another method or one that is not fit to redirect to"
+      (let [location (fn [method uri query]
+                       (get-in (access/login-redirect {:request-method method :uri uri :query-string query})
+                               [:headers "Location"]))]
+        (is (= "/web/login?return-to=%2Fweb%2Fadmin%2Fusers%3Fq%3Da%2520b%26page%3D2"
+               (location :get "/web/admin/users" "q=a%20b&page=2")))
+        (doseq [[method query] [[:post "q=a"] [:get nil] [:get ""] [:get "q=%0d%0aSet-Cookie:x"] [:get "q=\\evil.test"]
+                                [:get (apply str "q=" (repeat 2000 "a"))]]]
+          (is (= "/web/login?return-to=%2Fweb%2Fadmin%2Fusers" (location method "/web/admin/users" query))
+              (pr-str method query)))
+        (is (= "/web/login" (location :get "//evil.test" "q=a")))))
     (testing "an htmx request: the browser itself goes, and returns to the page, not the fragment"
       (is (= {:status  401
               :headers {"HX-Redirect"   "/web/login?return-to=%2Fweb%2Fadmin%2Fusers%3Fpage%3D2%26q%3Da"
@@ -56,6 +67,9 @@
       (doseq [url [nil "" "https://app.test" "//evil.test/x" "https://app.test//evil.test/x" "https://app.test/\\evil.test"
                    "javascript:alert(1)"]]
         (is (= "/web/login" (target (fragment (when url {"hx-current-url" url})))) (pr-str url))))
+    (testing "a query too long to carry through sign-in is left out"
+      (is (= "/web/login?return-to=%2Fweb%2Fadmin%2Fusers"
+             (target (fragment {"hx-current-url" (apply str "https://app.test/web/admin/users?q=" (repeat 2000 "a"))})))))
     (testing "what replaces the whole body takes the plain redirect"
       (doseq [header ["hx-boosted" "hx-history-restore-request"]]
         (is (= 302 (:status (fragment {header "true"}))) header)))))

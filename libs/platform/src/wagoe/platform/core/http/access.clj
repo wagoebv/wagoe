@@ -37,14 +37,34 @@
     (and (= "true" (get headers "hx-request"))
          (not= "true" (get headers "hx-history-restore-request")))))
 
+(def ^:private max-return-length
+  "Sign-in keeps the page in a URL and, with OIDC or MFA enrolment, in a sealed
+   cookie of at most 4 KB. Longer, and signing in itself fails."
+  2000)
+
+(defn- returnable
+  "`path` when a browser can be sent back to it, without its query when that is
+   too long or not fit to redirect to; nil when it leads off this site."
+  [path]
+  (let [fits? #(and (redirect/local-path? %) (<= (count %) max-return-length))]
+    (->> [path (some-> path (str/replace #"\?.*$" ""))]
+         (filter fits?)
+         first)))
+
 (defn- current-page
   "The path and query of the page htmx names in HX-Current-URL, nil when it
    names none on this site."
   [request]
-  (let [path (some-> (get-in request [:headers "hx-current-url"])
-                     (str/replace #"^[a-zA-Z][a-zA-Z0-9+.-]*://[^/]*" "")
-                     (str/replace #"#.*$" ""))]
-    (when (redirect/local-path? path) path)))
+  (returnable (some-> (get-in request [:headers "hx-current-url"])
+                      (str/replace #"^[a-zA-Z][a-zA-Z0-9+.-]*://[^/]*" "")
+                      (str/replace #"#.*$" ""))))
+
+(defn- requested-page
+  "The path `request` asked for, with its query on a GET: the browser returns
+   with a GET, and another method's query was meant for that method."
+  [{:keys [uri query-string request-method]}]
+  (returnable (cond-> uri
+                (and (= :get request-method) (seq query-string)) (str "?" query-string))))
 
 (defn login-redirect
   "Sends a browser to the login form, which returns it here afterwards. An htmx
@@ -62,7 +82,7 @@
       {:status  401
        :headers {"HX-Redirect" (login (current-page request)) "Cache-Control" "no-store"}
        :body    ""}
-      {:status 302 :headers {"Location" (login (:uri request))} :body ""})))
+      {:status 302 :headers {"Location" (login (requested-page request))} :body ""})))
 
 (defn unauthorized-response
   "401 for an API caller; a web page sends the browser to the login form,

@@ -1,7 +1,7 @@
 (ns wagoe.e2e.html.web-session-ended-test
   "An htmx request after the session ended takes the browser to the login page
    and back to the page it was made on; the login page used to land inside the
-   card or table (BOU-1242)."
+   card or table (BOU-1242). A plain page keeps its query too (BOU-1243)."
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [com.blockether.spel.core :as spel]
@@ -18,14 +18,15 @@
   (ok! (loc/fill (page/locator pg "input[name='password']") (-> fx/*seed* :admin :password)))
   (ok! (loc/click (page/locator pg "form.form-card button[type='submit']"))))
 
-(deftest ^:integration ^:e2e an-htmx-request-after-the-session-ended-goes-to-login-and-back
+(deftest ^:integration ^:e2e a-request-after-the-session-ended-goes-to-login-and-back
   (spel/with-testing-page [pg]
     (admin/login-as-admin! pg fx/*seed*)
     (doseq [[what path act!]
             [["Edit on the profile page" "/web/profile"
               #(loc/click (page/locator pg "[hx-get='/web/profile/preferences/edit']"))]
              ["a sort in an admin list" "/web/admin/users?sort=email&dir=asc"
-              #(loc/click (page/locator pg "table.data-table th.sortable-header.field-email .sort-button"))]]]
+              #(loc/click (page/locator pg "table.data-table th.sortable-header.field-email .sort-button"))]
+             ["a reload of a filtered list" "/web/admin/users?q=admin&page=1" #(page/reload pg)]]]
       (testing what
         (goto! pg (admin/app-url path))
         (.clearCookies (.context ^com.microsoft.playwright.Page pg))
