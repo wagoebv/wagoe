@@ -51,8 +51,10 @@
   (let [file    (re-pattern (str ".*/src/" (-> ns-name (str/replace "-" "_") (str/replace "." "/"))
                                  "\\.cljc?"))
         quoted  #(java.util.regex.Pattern/quote %)
-        defs    (re-pattern (str "\\((?:[\\w.-]+/)?def[\\w-]*\\s+(?:\\^(?:\\{[^}]*\\}|\\S+)\\s+)*(?:"
-                                 (quoted var-name) "|" (quoted (str/replace var-name #"^(map)?->" ""))
+        record  (second (re-matches #"(?:map)?->(.+)" var-name))
+        defs    (re-pattern (str "\\((?:[\\w.-]+/)?(?:def[\\w-]*\\s+(?:\\^(?:\\{[^}]*\\}|\\S+)\\s+)*"
+                                 (quoted var-name)
+                                 (when record (str "|def(?:record|type)\\s+" (quoted record)))
                                  ")(?=[\\s)])"))
         method  (re-pattern (str "(?m)^\\s+\\(" (quoted var-name) "\\s+\\["))
         private #"defn-|:private"]

@@ -156,13 +156,14 @@
       "`wagoe.geo.core.dist-ance/miles`"       "wagoe.geo.core.dist-ance/miles"
       "`wagoe.gone/km`"                        "wagoe.gone/km"
       "`wagoe.geo.core.dist-ance/secret`"      "wagoe.geo.core.dist-ance/secret"
-      "`wagoe.geo.core.dist-ance/hidden`"      "wagoe.geo.core.dist-ance/hidden"))
+      "`wagoe.geo.core.dist-ance/hidden`"      "wagoe.geo.core.dist-ance/hidden"
+      "`wagoe.geo.core.dist-ance/->km`"        "wagoe.geo.core.dist-ance/->km"))
   (testing "what exists, a placeholder and prose pass"
     (are [text] (empty? (skill-findings text))
       "`bb check --gates` and `bb check:ports`"
       "`bb check:<gate>`, `bb check:*`, `bb check:…` and `bb scripts/x.clj`"
       "`libs/geo/src/wagoe/geo/core/dist_ance.clj#km`, `libs/geo/src/wagoe/geo/core/dist_ance.clj:3-9`"
-      "`wagoe.geo.core.dist-ance/noted` and `wagoe.geo.core.dist-ance/->Point`"
+      "`wagoe.geo.core.dist-ance/noted` and `wagoe.geo.core.dist-ance/map->Point`"
       "`libs/geo/`, `libs/*/src` and `libs/geo/src/wagoe/geo/core/dist_ance.clj:3`"
       "`libs/<lib>/AGENTS.md` and `libs/<lib>/test/…`"
       "`wagoe.geo.core.dist-ance/km` and `wagoe.geo.core.dist-ance/locate`"

@@ -43,7 +43,7 @@ To see whether a test notices a bug, break the code and run the test, in a copy:
 
 Limits:
 
-- Never write to the checkout under review (what `clojure` and the gates put in the ignored `.cpcache/` and `build/` is fine), commit, push, or post to GitHub or Linear. Scripts and output go in the scratch directory the prompt names, or in one from `mktemp -d`.
+- Never write to the checkout under review (what `clojure` and the gates put in the ignored `.cpcache/` and `build/docs-lint/` is fine), commit, push, or post to GitHub or Linear. Scripts and output go in the scratch directory the prompt names, or in one from `mktemp -d`.
 - Do not run `bb test:tools`, `bb test:all`, `bb e2e` or a full `bb check` unless the prompt asks: they collide with a run beside yours. Do not start or stop `bb test:services`; when it is down, say what you could not check.
 - Say what you ran and what you did not. "Read only, not run" is an honest answer.
 
