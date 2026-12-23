@@ -6,8 +6,10 @@
    read configuration through this namespace, so it has to work with nothing
    but its own dependencies."
   (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
-            [wagoe.config :as sut]))
+            [wagoe.config :as sut]
+            [wagoe.config.secrets :as secrets]))
 
 (deftest ^:unit the-active-adapter-decides-the-db-spec
   (testing "sqlite"
@@ -48,12 +50,18 @@
     (let [cfg {:host "db" :port 3306 :dbname "app" :user "u" :password "p"}]
       (is (not (contains? (sut/db-spec {:active {:wagoe/mysql cfg}}) :sql-mode)))
       (is (= {:adapter :mysql :host "db" :port 3306 :name "app" :username "u" :password "p" :sql-mode nil}
-             (sut/db-spec {:active {:wagoe/mysql (assoc cfg :sql-mode nil)}})))))
+             (sut/db-spec {:active {:wagoe/mysql (assoc cfg :sql-mode nil)}})))
+      (is (= {:sql-mode "ANSI" :connection-params {:useSSL true}}
+             (select-keys (sut/db-spec {:active {:wagoe/mysql (assoc cfg :sql-mode "ANSI"
+                                                                     :connection-params {:useSSL true})}})
+                          [:sql-mode :connection-params])))))
 
   (testing "the pool and the boot migration switch pass through"
     (is (= {:adapter :sqlite :database-path "a.db" :pool {:maximum-pool-size 2} :migrate-on-start? true}
            (sut/db-spec {:active {:wagoe/sqlite {:db "a.db" :pool {:maximum-pool-size 2}
-                                                 :migrate-on-start? true}}})))))
+                                                 :migrate-on-start? true}}})))
+    (is (= {:adapter :sqlite :database-path "a.db"}
+           (sut/db-spec {:active {:wagoe/sqlite {:db "a.db" :migrate-on-start? false}}})))))
 
 (deftest ^:unit optional-sections-default-rather-than-throw
   ;; Read on every boot, and absent in most configs. Throwing here would make
@@ -78,6 +86,10 @@
 (deftest ^:unit http-config-defaults-and-explicit-nils
   (is (= {:port 3000 :host "0.0.0.0" :join? false :port-range nil :drain-timeout-ms 30000 :virtual-threads? false}
          (sut/http-config {:active {}})))
+  (testing "every setting is read back"
+    (let [http {:port 8080 :host "127.0.0.1" :join? true :port-range {:start 8080 :end 8090}
+                :drain-timeout-ms 5 :virtual-threads? true :max-request-body 1024 :max-virtual-threads 8}]
+      (is (= http (sut/http-config {:active {:wagoe/http http}})))))
   (testing "an explicit nil differs from an absent key"
     (is (= {:drain-timeout-ms nil :max-request-body nil :max-virtual-threads 8}
            (select-keys (sut/http-config {:active {:wagoe/http {:drain-timeout-ms nil :max-request-body nil
@@ -144,9 +156,29 @@
               (pr-str p)))
         (is (= {:from "test" :level :debug :wagoe/profile :test} (sut/load-config {:profile :testing})))
         (testing "no profile, nil or a blank one means the active profile"
-          (with-redefs [sut/active-profile (constantly :prod)]
+          (with-redefs [sut/active-profile (fn [] :prod)]
             (doseq [opts [{} {:profile nil} {:profile " "}]]
               (is (= :prod (:wagoe/profile (sut/load-config opts))) (pr-str opts)))))))))
+
+(deftest ^:unit load-config-passes-its-secret-options-on
+  (let [cp     (jar-classpath {"conf/test/config.edn" "{:named #secret [:mine \"a\"] :bare #secret \"b\"}"})
+        source (reify secrets/ISecretSource (fetch-secret [_ n] (str "secret-" n)))]
+    (is (= {:named "secret-a" :bare "secret-b"}
+           (select-keys (with-classpath cp #(sut/load-config {:profile               :test
+                                                              :secret-sources        {:mine source}
+                                                              :default-secret-source :mine}))
+                        [:named :bare])))))
+
+(deftest ^:integration wag-env-is-read-from-the-environment
+  ;; A JVM cannot change its own environment, so ask one started with it set.
+  (let [java (str (io/file (System/getProperty "java.home") "bin" "java"))
+        pb   (ProcessBuilder. ^java.util.List
+              [java "-cp" (System/getProperty "java.class.path") "clojure.main" "-e"
+               "(require 'wagoe.config) (print (str \"profile=\" (wagoe.config/active-profile)))"])
+        _    (.put (.environment pb) "WAG_ENV" "acceptance")
+        p    (.start pb)]
+    (is (str/includes? (slurp (.getInputStream p)) "profile=:acc"))
+    (is (zero? (.waitFor p)))))
 
 (deftest ^:unit the-documented-tags-read
   ;; The tags the config page lists. Dropping one breaks every config that uses it.
@@ -182,6 +214,7 @@
   (is (= :dev (sut/active-profile nil)))
   (is (= :dev (sut/active-profile "development")))
   (is (= :prod (sut/active-profile "production")))
+  (is (= :acc (sut/active-profile "acceptance")))
   (is (= :test (sut/active-profile " TEST ")))
   (testing "a blank WAG_ENV is unset (BOU-686)"
     (is (= :dev (sut/active-profile "")))

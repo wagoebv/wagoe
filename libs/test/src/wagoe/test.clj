@@ -81,9 +81,9 @@
 
    No HTTP port is bound; `client` calls the handler directly."
   [ig-config-or-opts]
-  (let [{:keys [ig-config profile] tweak :config :or {profile :test tweak identity}}
+  (let [{:keys [ig-config profile] tweak :config :or {tweak identity}}
         (if (map? ig-config-or-opts) ig-config-or-opts {:ig-config ig-config-or-opts})
-        cfg    (in-process (tweak (config/load-config {:profile profile})))
+        cfg    (in-process (tweak (config/load-config {:profile (or profile :test)})))
         h2-db  (get-in cfg [:active :wagoe/h2 :db])
         system (try
                  (ig/init (without-workers (ig-config cfg)))

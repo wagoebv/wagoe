@@ -308,10 +308,11 @@ and `wagoe-mcp` are tooling and carry no tier — see _What is not covered_ belo
 `wagoe-test` is test-only and not in the catalogue; treat its one namespace,
 `wagoe.test`, as incubating.
 
-*A library is promoted when two things are true:* every port with more than one
-adapter has a sweep that runs the same assertions against each of them, and its
+*A library is promoted when three things are true:* every port with more than one
+adapter has a sweep that runs the same assertions against each of them; its
 documentation matches what it does — a README, a page on this site, and an
-`AGENTS.md` that is not describing an older shape. Promotion is not a breaking
+`AGENTS.md` that is not describing an older shape; and an application is known to
+run it in production. Promotion is not a breaking
 change and can happen in any release; demotion cannot happen at all, because a
 stable library that turns out to need a break gets the major version instead.
 

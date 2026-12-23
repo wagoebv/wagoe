@@ -69,18 +69,18 @@ A profile without a file fails with a `:configuration-error` whose
 | The profile `load-config` uses when it is given none.
 
 | `named-profile`
-| The profile a value names, or nil when it is blank. For code that must not
+| The profile a string such as `WAG_ENV` names, or nil when it is blank. For code that must not
   fall back to `dev`.
 
 | `normalize-env`
-| The short name for a value, as a string.
+| The short name for such a string, as a string.
 
 | `dev-like?`
 | Whether a profile is one people develop against: `dev`, `test` or `local`.
 |===
 
-`bb db:reset` and `bb db:seed` do not use the `dev` fallback. They run only when
-`--env` or `WAG_ENV` names `dev`, `test` or `acc`; see
+`bb db:reset` does not use the `dev` fallback. It runs only when `--env` or
+`WAG_ENV` names `dev`, `test` or `acc`; see
 xref:guides:migrations.adoc[Migrations].
 
 == Tags in config.edn
@@ -114,10 +114,12 @@ xref:guides:migrations.adoc[Migrations].
 
 `#secret` is the only tag Wagoe adds. The others are
 https://github.com/juxt/aero[Aero]'s, and its remaining tags work too. Of
-Aero's own behaviour, Wagoe changes only how `#include` finds its file.
+Aero's own behaviour, Wagoe changes only `#include`: how it finds its file, and
+that a missing one fails.
 
 To read a config file from another place, pass its URL and the profile to
-`read-config-resource`. It handles tags as `load-config` does.
+`read-config-resource`. It handles tags as `load-config` does, but takes the
+profile's short keyword, such as `:prod`: it does not know the aliases.
 
 == Accessors
 
