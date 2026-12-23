@@ -120,6 +120,7 @@ Also add the lib's `:id` test suite to `tests.edn` and its source/test paths to 
 | `wagoe.tools.check-tier` | `bb check:tier` — a stable library meets the stability checklist |
 | `wagoe.tools.check-poms` | `bb check:poms` — published-POM dependency completeness (build-shared rewrite + pom-basis usage + publishable deps) |
 | `wagoe.tools.check-roadmap` | `bb check:roadmap` — one roadmap, and it may not plan what `scaling.adoc` marks shipped |
+| `wagoe.tools.check-skills` | `bb check:skills` — skills and agents in `ai/.apm` name only `bb` tasks, files and public vars that exist |
 | `wagoe.tools.check-branch-protection` | `bb check:branch-protection` — the one required status check must cover every job |
 | `wagoe.tools.parsing` | Shared source-parsing utilities for quality-gate checkers |
 

@@ -24,7 +24,7 @@ A behaviour no test runs (**coverage gap**) and one a test runs without checking
 
 | Change | Test here |
 |---|---|
-| `core/` | `^:unit`, plain values in and out, no fakes. Many cases: `are`, or `defspec` where a rule holds for all input |
+| `core/` | `^:unit`, plain values in and out, no fakes. Many cases: `are`. A parser, a conversion there and back, or a calculation: a property test (`defspec` from `test.check`) |
 | Service in `shell/` | `^:unit` with the ports `reify`d, or `^:integration` on a database |
 | SQL, persistence, a migration | `^:integration` through `support.test-db/with-db`, which runs on H2, PostgreSQL and MySQL. `with-tenant-db` for tenant data |
 | A port with several adapters | The shared `*_contract_test` or `*_surface_test`, so that every adapter gets the case |

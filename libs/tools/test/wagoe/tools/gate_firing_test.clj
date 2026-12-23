@@ -43,6 +43,7 @@
             [wagoe.tools.check-poms :as check-poms]
             [wagoe.tools.check-ports :as check-ports]
             [wagoe.tools.check-roadmap :as check-roadmap]
+            [wagoe.tools.check-skills :as check-skills]
             [wagoe.tools.check-tests :as check-tests]
             [wagoe.tools.docs-lint :as docs-lint]
             [wagoe.tools.i18n :as i18n]
@@ -128,6 +129,50 @@
     ;; A disabled test is intentional, not cruft. Asserted so a future widening
     ;; of the pattern cannot silently start rejecting it.
     (is (empty? (check-hygiene/cruft-files ["test/wagoe/slow_test.clj.skip"])))))
+
+;; =============================================================================
+;; check:skills
+;; =============================================================================
+
+(defn- skill-findings [text]
+  (map rest (check-skills/findings
+             {:docs      {"ai/.apm/skills/x/SKILL.md" text}
+              :tasks     #{"check" "check:ports"}
+              :files     ["ai/.apm/skills/x/SKILL.md" "libs/geo/src/wagoe/geo/core/dist_ance.clj"]
+              :read-file {"libs/geo/src/wagoe/geo/core/dist_ance.clj"
+                          (str "(defn ^String km [a] a)\n(defn- secret [a] a)\n"
+                               "(defn ^:private hidden [a] a)\n(defprotocol P\n  (locate [this]))\n"
+                               "(defn ^{:doc \"With a space\"} noted [a]\n  (secret [a]))\n(defrecord Point [x])")}})))
+
+(deftest ^:unit skills-gate-fires-test
+  (testing "a name that is not there is reported, inline and in a fenced block"
+    (are [text named] (= [named] (map second (skill-findings text)))
+      "run `bb check:gone`"                    "bb check:gone"
+      "```bash\nbb check:gone --all # why\n```" "bb check:gone"
+      "see `libs/geo/AGENTS.md`."              "libs/geo/AGENTS.md"
+      "see `libs/geo/gone.clj:12`"             "libs/geo/gone.clj"
+      "`git show origin/main:ai/.apm/gone.md`" "ai/.apm/gone.md"
+      "all of `libs/*/docs/**`"                "libs/*/docs/**"
+      "`wagoe.geo.core.dist-ance/miles`"       "wagoe.geo.core.dist-ance/miles"
+      "`wagoe.gone/km`"                        "wagoe.gone/km"
+      "`wagoe.geo.core.dist-ance/secret`"      "wagoe.geo.core.dist-ance/secret"
+      "`wagoe.geo.core.dist-ance/hidden`"      "wagoe.geo.core.dist-ance/hidden"
+      "`wagoe.geo.core.dist-ance/->km`"        "wagoe.geo.core.dist-ance/->km"))
+  (testing "what exists, a placeholder and prose pass"
+    (are [text] (empty? (skill-findings text))
+      "`bb check --gates` and `bb check:ports`"
+      "`bb check:<gate>`, `bb check:*`, `bb check:…` and `bb scripts/x.clj`"
+      "`libs/geo/src/wagoe/geo/core/dist_ance.clj#km`, `libs/geo/src/wagoe/geo/core/dist_ance.clj:3-9`"
+      "`wagoe.geo.core.dist-ance/noted` and `wagoe.geo.core.dist-ance/map->Point`"
+      "`libs/geo/`, `libs/*/src` and `libs/geo/src/wagoe/geo/core/dist_ance.clj:3`"
+      "`libs/<lib>/AGENTS.md` and `libs/<lib>/test/…`"
+      "`wagoe.geo.core.dist-ance/km` and `wagoe.geo.core.dist-ance/locate`"
+      "`:test/pg-mac`, `https://example.org/libs/x` and `origin/main`"
+      "run bb whatever you like in libs/gone"))
+  (testing "it reads this repository's own skills and agents"
+    (let [{:keys [docs tasks]} (check-skills/repo-input)]
+      (is (contains? docs "ai/.apm/agents/security-reviewer.agent.md"))
+      (is (contains? tasks "check:skills")))))
 
 ;; =============================================================================
 ;; check:doc-counts
@@ -936,7 +981,7 @@
   #{:hygiene :deps :fcis :placeholder-tests :docs-lint
     :test-meta :test-tags :ports :poms :agents :doctor :linting :no-boundary
     :doc-counts :branch-protection :versions :changelog :isolation
-    :error-shape :jdk :roadmap :ports-diff :tier :links :tests :css :permission-labels})
+    :error-shape :jdk :roadmap :ports-diff :tier :links :tests :css :permission-labels :skills})
 
 ;; =============================================================================
 ;; check:roadmap

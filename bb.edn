@@ -49,6 +49,7 @@
              [wagoe.tools.check-error-shape :as check-error-shape]
              [wagoe.tools.check-jdk   :as check-jdk]
              [wagoe.tools.check-roadmap :as check-roadmap]
+             [wagoe.tools.check-skills :as check-skills]
              [wagoe.tools.bump        :as bump]
              [check-no-boundary :as check-no-boundary]  ; lives under scripts/, outside the renamed tree
              [wagoe.tools.doctor-env  :as doctor-env]
@@ -177,6 +178,8 @@
                            :task (check-bp/-main)}
   check:hygiene {:doc "Reject tracked backup/cruft files (*.bak, *.backup, *.orig, *~) (bb check:hygiene)"
                  :task (check-hygiene/-main)}
+  check:skills {:doc "Skills and agents in ai/.apm name only bb tasks, files and vars that exist (bb check:skills)"
+                :task (check-skills/-main)}
   check:doc-counts {:doc "Documented library counts + publishing claims must match wagoe.tools.deploy/all-libs (bb check:doc-counts)"
                     :task (check-doc-counts/-main)}
   check:jdk     {:doc "One JDK baseline — Dockerfiles, CI and the installer must agree with doctor-env/java-min (bb check:jdk)"

@@ -35,7 +35,7 @@ Then look the other way:
 
 - **Not asked for.** Behaviour in the diff no item covers, or that "Out of scope" excludes. A small fix on the way is fine when the PR says so.
 - **"Part of" or "Fixes".** A PR that leaves items open says `Part of BOU-123`; `Fixes` closes the ticket on merge.
-- **The claims.** The PR description, `changes/<TICKET>.md`, `UPGRADING.md` and docs match what the code does.
+- **The claims.** The PR description, `changes/<TICKET>.md` and `UPGRADING.md` match what the code does. So do the library's page in `docs/modules/libraries/pages/` and its `AGENTS.md`: search both for the names and defaults the diff changed, also when the PR leaves those files alone.
 
 ## Severity
 

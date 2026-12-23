@@ -1775,6 +1775,7 @@ jobs:
           echo "  - check:test-tags (one pyramid tag per deftest)"
           echo "  - check:deps (no dependency direction violations)"
           echo "  - check:ports (no hexagonal boundary violations)"
+          echo "  - check:skills (skills and agents name what exists)"
           echo "  - check:hygiene (no tracked backup/cruft files)"
           echo "  - check:doc-counts (documented library counts match all-libs)"
           echo "  - check:roadmap (one roadmap, planning nothing already shipped)"

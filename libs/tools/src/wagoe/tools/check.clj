@@ -136,6 +136,10 @@
     :scope :any
     :label "Deftest pyramid tags"
     :cmd   ["bb" "check:test-tags"]}
+   {:id    :skills
+    :scope :monorepo
+    :label "Names in our skills and agents"
+    :cmd   ["bb" "check:skills"]}
    {:id    :hygiene
     :scope :any
     :label "Repo hygiene (no backup files)"
