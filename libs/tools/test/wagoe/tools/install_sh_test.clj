@@ -88,3 +88,29 @@ fi
     (is (fs/exists? file))
     (is (= 1 (:exit (verify file (apply str (repeat 64 "0"))))))
     (is (not (fs/exists? file)) "a mismatch removes the file")))
+
+(defn- find-bbin-bin
+  "find_bbin_bin run in strict mode, as the installer does, with `bbin` a
+   function whose body is `bbin-body`."
+  [bbin-body]
+  (let [fail (re-find #"(?m)^fail\(\) .*\n" (slurp "scripts/install.sh"))]
+    (process/shell {:out :string :err :string :continue true}
+                   "bash" "-c" (str "set -euo pipefail\nRED= RESET=\n" fail
+                                    "bbin() { " bbin-body "; }\n"
+                                    (install-sh-fn "find_bbin_bin")
+                                    "find_bbin_bin\necho \"dir=$BBIN_BIN\""))))
+
+(deftest ^:unit a-failing-bbin-bin-shows-its-error-and-names-the-step
+  ;; pipefail ended the script here without a word (BOU-1145).
+  (let [{:keys [exit out err]} (find-bbin-bin "echo 'could not resolve deps' >&2; return 3")]
+    (is (= 1 exit))
+    (is (str/includes? err "could not resolve deps"))
+    (is (str/includes? out "`bbin bin` failed")))
+  (let [{:keys [exit out]} (find-bbin-bin ":")]
+    (is (= 1 exit))
+    (is (str/includes? out "named no directory"))))
+
+(deftest ^:unit bbin-bin-names-the-directory-without-its-warnings
+  (is (= {:exit 0 :out "dir=/home/me/.local/bin\n" :err ""}
+         (select-keys (find-bbin-bin "echo WARNING >&2; echo note; echo /home/me/.local/bin")
+                      [:exit :out :err]))))
