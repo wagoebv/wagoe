@@ -17,7 +17,7 @@ When conflicts arise during rebase, apply these rules **automatically** — do n
 | `libs/i18n/resources/wagoe/i18n/translations/*.edn` | **Merge manually**: keep both sides' keys, sorted as the file is | No |
 | `libs/tools/resources/wagoe/agents/knowledge.edn`, `modules-catalogue.edn` | **Merge manually**: these are the sources | Yes — `bb agents:gen` |
 | Generated blocks (`<!-- gen:… -->`) in root `AGENTS.md`, `dev-docs/agents/pitfalls.md`, `dev-docs/agents/maintenance.md`, `libs/wagoe-cli/resources/wagoe/cli/templates/AGENTS.md.tmpl` | Pick **main** (`--ours`) | Yes — `bb agents:gen` |
-| `examples/shop/**` | Pick **main** (`--ours`) | Yes — `bb example:regen`. It keeps `README.md` and `dev/seeds/demo.edn`, which no generator writes: merge those two manually |
+| `examples/shop/**` | Pick **main** (`--ours`) | Yes — `bb example:regen`. It keeps `examples/shop/README.md` and `examples/shop/dev/seeds/demo.edn`, which no generator writes: merge those two manually |
 | `docs/modules/libraries/pages/admin-config-reference.adoc` | Pick **main** (`--ours`) | Yes — `bb admin:reference` |
 | `libs/ui-style/resources/public/css/daisy-admin.css`, `wagoe-admin.css` | Pick **main** (`--ours`) | Yes — `npm ci && npm run build:css` |
 | `apm.lock.yaml` | Pick **main** (`--ours`) | Yes — `apm install` |

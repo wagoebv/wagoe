@@ -53,7 +53,7 @@ Review every changed `deps.edn` (root, `libs/*`, aliases), `bb.edn`, and any ven
 3. **What it pulls in.** For a new or bumped dependency, compare the resolved tree before and after (`clojure -X:deps tree`, or `clojure -Stree` with the relevant aliases) and name new transitive artifacts.
 4. **Pinning.** No `LATEST`, `RELEASE` or `-SNAPSHOT`. A git dependency names a `:git/sha`, not only a tag or branch.
 5. **Exclusions.** A bump must not drop an `:exclusions` entry that exists to keep a vulnerable transitive version out. The embedded-postgres exclusion of `org.postgresql/postgresql` (BOU-618) is one.
-6. **Source and trust.** A new Maven repository, an artifact from an unfamiliar group, a fork, or a library that has been abandoned for years: say what it is and who publishes it.
+6. **Source and trust.** A new Maven repository, an artifact from an unfamiliar group, a fork, or a library that has been abandoned for years: say what it is and who publishes it. Name the licence of a new artifact; a copyleft or missing one is for a human to decide.
 7. **Necessity.** A new dependency for something a few lines or an existing library already does widens the attack surface. Say so (SUGGESTION).
 8. **Assets.** JS or CSS from a CDN needs a pinned version and an `integrity` hash. Every GitHub Action in `.github/` is pinned to a commit SHA with its version in a comment, and `workflow-pins-test` refuses a tag (BOU-1017); a download a workflow runs is checked against a SHA-256.
 

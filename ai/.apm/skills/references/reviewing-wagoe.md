@@ -10,7 +10,7 @@ What every reviewer agent needs before it judges a change: what the gates alread
 
 ## What the gates prove
 
-Do not re-derive these by reading. Run the ones that fit the diff and have no result in the prompt, from the root of the checkout under review: each takes seconds and writes nothing. `bb check --gates` runs them in about a minute, without the two `i18n` checks and `check:css`. Read `check:css` from CI or run it in a copy: it rebuilds the committed bundles. A red gate is a CRITICAL finding with its output quoted.
+Do not re-derive these by reading. Run the ones that fit the diff and have no result in the prompt, from the root of the checkout under review: each takes seconds and changes no tracked file. `bb check --gates` runs them in about a minute, without the `i18n` checks and `check:css`. Read `check:css` from CI or run it in a copy: it rebuilds the committed bundles. A red gate is a CRITICAL finding with its output quoted.
 
 | Gate | Proves | Cannot see, so review it |
 |---|---|---|
@@ -22,6 +22,8 @@ Do not re-derive these by reading. Run the ones that fit the diff and have no re
 | `bb check:placeholder-tests`, `bb check:test-tags`, `bb check:test-meta` | Every `deftest` asserts something and has one of `^:unit`, `^:integration`, `^:contract` | Whether the assertion would notice the bug; a missing `^:security` |
 | `bb check:lint` | clj-kondo on every path CI lints | |
 | `bb check:admin`, `bb i18n:scan`, `bb i18n:missing` | Admin entity configs hold; capitalised text in `core/ui` of six libraries is a key; an English key has a Dutch one | Text in shell handlers, other libraries or lowercase; whether the text is right |
+| `bb i18n:unused` | Nothing: it lists keys it does not find literally in six libraries, and never fails on them | A use in another library, or a key built in code: search before you call one unused |
+| `bb docs:lint` | A documented command names an alias that exists; no ticket id on a published page | A `bb` task that does not exist; its broken links and unknown namespaces do not fail |
 | `bb check:css` | The committed CSS bundles match their sources; needs `npm ci` | How it looks, and at 390 px |
 | `bb check:changelog` | A shipped change has a `changes/` entry | Whether the entry names what a user must do |
 
@@ -41,7 +43,7 @@ To see whether a test notices a bug, break the code and run the test, in a copy:
 
 Limits:
 
-- Never write to the checkout under review (the ignored `.cpcache/` that `clojure` makes is fine), commit, push, or post to GitHub or Linear. Scripts and output go in the scratch directory the prompt names, or in one from `mktemp -d`.
+- Never write to the checkout under review (what `clojure` and the gates put in the ignored `.cpcache/` and `build/` is fine), commit, push, or post to GitHub or Linear. Scripts and output go in the scratch directory the prompt names, or in one from `mktemp -d`.
 - Do not run `bb test:tools`, `bb test:all`, `bb e2e` or a full `bb check` unless the prompt asks: they collide with a run beside yours. Do not start or stop `bb test:services`; when it is down, say what you could not check.
 - Say what you ran and what you did not. "Read only, not run" is an honest answer.
 
@@ -64,6 +66,7 @@ Found in reviews of this repository, most of them more than once:
 - **A rule applied in one place only.** A hidden field left out of the form but not of search, export, the API, the picker label or the audit log.
 - **A binding gone when the work runs.** `db/*tenant-id*` and the open transaction are dynamic vars; the locale travels on the request. `future` and `bound-fn` carry them; an executor, a `Thread`, and a lazy seq realised after the `binding` do not.
 - **Docs, docstring, `UPGRADING.md` or changelog that say what the code does not do.**
+- **A migration only tried forwards.** An SQL `….up.sql` has a `….down.sql` beside it, an EDN one a `:down-fn` or a reason why not. Run up, down, up.
 - **An existing app after the upgrade.** Its old config, its stored rows and its own `reify` of a port must still work, or `UPGRADING.md` says what to change.
 
 ## Intended here, not a finding

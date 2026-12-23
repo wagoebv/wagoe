@@ -309,7 +309,7 @@
     ;; test below enforces.
     (is (= #{:doc-counts :versions :agents :poms :no-boundary :docs-lint
              :branch-protection :changelog :isolation :error-shape :deps :jdk
-             :roadmap :ports-diff :tier :css :tests :permission-labels}
+             :roadmap :ports-diff :tier :css :tests :permission-labels :skills}
            (set (map :id (remove #(= :any (:scope %)) check/all-checks)))))))
 
 (deftest ^:unit the-template-defines-no-task-a-user-has-no-business-running
