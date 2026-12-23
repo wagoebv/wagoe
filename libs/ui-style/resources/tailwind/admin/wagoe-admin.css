@@ -3296,7 +3296,7 @@ button.htmx-request::after,
   justify-content: center;
   flex: none;
   height: calc(var(--topbar-height) - 20px);
-  aspect-ratio: 1;
+  width: calc(var(--topbar-height) - 20px);
   border-radius: var(--radius-box);
   background: var(--color-primary);
   color: var(--color-primary-content);
@@ -4611,8 +4611,11 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
   opacity: 0.04;
   pointer-events: none;
 }
+/* An app's own brand has no Wagoe mark behind it (BOU-1212) */
+.auth-shell .auth-brand:not(:has(> .auth-mark))::after { display: none; }
 .auth-shell .auth-mark { display: block; width: 64px; height: 64px; margin: -12px 0 0 -12px; }
-.auth-shell .auth-logo { display: block; height: 40px; width: auto; max-width: 200px; }
+/* flex-start: the column would stretch it to its max-width */
+.auth-shell .auth-logo { display: block; align-self: flex-start; height: 40px; width: auto; max-width: 200px; object-fit: contain; object-position: left center; }
 
 .auth-shell .auth-brand-copy { position: relative; max-width: 30ch; }
 .auth-shell .auth-brand-copy::before {
@@ -4880,7 +4883,7 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
   .auth-shell .auth-brand-copy::before,
   .auth-shell .auth-brand p { display: none; }
   .auth-shell .auth-mark { width: 40px; height: 40px; margin: -6px -4px -6px -8px; }
-  .auth-shell .auth-logo { height: 28px; }
+  .auth-shell .auth-logo { align-self: center; height: 28px; }
   .auth-shell .auth-brand h1 { font-size: 18px; }
   .auth-shell .auth-main { position: static; justify-content: flex-start; padding: 32px 16px 40px; }
   /* In the band, as the admin's topbar has it */

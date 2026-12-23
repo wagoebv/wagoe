@@ -259,6 +259,42 @@ Discovery builds a scaffolded module's four keys (`:wagoe/<name>`, `-repository`
   sorted by module key, then the handler's own `:extra-middleware`.
 * Any other `:http` key is a single slot; two modules setting it fail the boot.
 
+[#brand]
+== The app's brand
+
+One setting puts your app's name and logo on every page in the shell, the
+sign-in, register and tenant choice pages, and the landing page at `/web`. It
+needs no admin module:
+
+[source,clojure]
+----
+:wagoe/settings {:brand {:name     "Acme"
+                         :logo-url "/img/acme.svg"}}
+----
+
+Both keys are optional. With a name and no logo, the name's first letter is the
+mark. With a logo and no name, the sign-in pages still show `:wagoe/app-name`,
+"Wagoe" by default, so set both.
+
+`:logo-url` is an `http(s)` URL or a path on your site; anything else is
+ignored. The content security policy allows images from your site and over
+HTTPS.
+
+The first of these that is set counts:
+
+. A page's own `:logo-url`, for that page's logo only.
+. `:wagoe/settings :brand`.
+. The first `:shell-brand` a module contributes with its routes that sets one.
+  The admin contributes its xref:admin.adoc#theme[`:theme`] this way.
+. Wagoe's own name and mark.
+
+A brand counts as a whole: a `:brand` with only a name does not take the logo
+from the admin's `:theme`. It wins over a translation of `:wagoe/app-name`,
+which still names the app when there is no brand.
+
+A tenant's `:settings {:branding ..}` is something else: data your app stores
+per tenant. Wagoe's pages do not show it.
+
 == Permission registry
 
 Every permission a group can hold is in one registry, built at boot from what

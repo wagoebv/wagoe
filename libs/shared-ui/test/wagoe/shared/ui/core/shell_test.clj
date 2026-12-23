@@ -200,6 +200,8 @@
       (is (str/includes? logo ":alt \"Acme\"")))
     (is (str/includes? (brand {:logo-url "/img/acme.svg"} {:logo-url "/img/own.svg"}) "/img/own.svg")
         "a page's own :logo-url wins")
+    (is (str/includes? (brand {:logo-url "/img/acme.svg"} {:logo-url " "}) "/img/acme.svg")
+        "a blank one is none")
     (is (not (str/includes? (brand {:logo-url "javascript:alert(1)"}) "javascript"))
         "only an http(s) URL or a path on this site")
     (is (str/includes? (brand {:name "😀 Co"}) "\"😀\"") "an emoji mark stays whole")

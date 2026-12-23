@@ -104,7 +104,7 @@ core/                        pure: ui/*, display, forms, permissions, schema_int
    `var(--tone-danger-fg)`, `var(--radius-field)`). Literal values live only in
    those token blocks (below). The aim is an admin that wears the app's brand with the wagoe.org
    look as default. Open, not decided or built yet: how an app overrides the
-   tokens, a brand name and logo in config, a lint for literals, a contrast
+   tokens, a lint for literals, a contrast
    check in CI. Don't invent a mechanism for these. (BOU-886)
 4. **Add a method or arity to an existing protocol** (see Layers).
 5. **Write user-facing text as a string.** Use `[:t :admin/key]`, add the key

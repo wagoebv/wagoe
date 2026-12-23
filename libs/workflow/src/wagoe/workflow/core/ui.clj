@@ -284,8 +284,8 @@
 ;; =============================================================================
 
 (defn- admin-page
-  "`content` in the admin shell under `heading` in the topbar. `opts` carries
-   the admin's :logo-url; the sidebar is the navigation the platform binds."
+  "`content` in the admin shell under `heading` in the topbar. The
+   sidebar and the app's brand are what the platform binds."
   [title heading content opts]
   (shell/shell-page title [:div.workflow-page content]
                     (assoc opts :page-title heading)))
@@ -305,8 +305,8 @@
      instances - vector of WorkflowInstance maps
      params    - query-params map (string keys from ring request)
      opts      - map with :user, :flash, :states (for the filter),
-                 :table-query (`default-query` when absent), and the admin's
-                 :logo-url
+                 :table-query (`default-query` when absent), and :logo-url
+                 for a logo other than the app's
 
    Returns:
      Complete HTML page structure (doctype + html)"

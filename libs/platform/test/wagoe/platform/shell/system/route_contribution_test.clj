@@ -232,13 +232,26 @@
              (:api (#'wiring/module-route-contributions
                     [{:wagoe/module :wagoe/orders :contribution {:api [["/ping" h]]}}])))))))
 
+(deftest ^:unit the-app-has-one-brand
+  ;; BOU-1212: the app's setting, else the first module's, such as the admin's :theme
+  (let [admin {:shell-brand {:name "Admin's" :logo-url "/img/admin.svg"}}
+        other {:shell-brand {:name "Other"}}]
+    (is (nil? (wiring/shell-brand [{} {}])) "none by default")
+    (is (= (:shell-brand admin) (wiring/shell-brand [{} admin other])) "the first module's")
+    (is (= {:name "Acme"} (wiring/shell-brand [admin] {:name "Acme"})) "the app's goes first, and whole")
+    (is (= {:name "Acme"} (wiring/shell-brand [] {:name "Acme" :logo-url " " :other 1})) "without an admin; a blank logo is none")
+    (is (= (:shell-brand admin) (wiring/shell-brand [admin] {:name ""})) "an empty setting is no brand")
+    (is (= {:name "B"} (wiring/shell-brand [{:shell-brand {:name ""}} {:shell-brand {:name "B"}}]))
+        "nor is a module's, which hides no later one")
+    (is (nil? (wiring/shell-brand [{:shell-brand {:name "" :logo-url nil}}])))))
+
 (deftest ^:integration an-apps-own-pages-and-api-get-the-platforms-request-setup
   ;; BOU-1161, BOU-1166: pages mounted in front of the platform handler had no
   ;; catalogue, no sidebar and no client IP. The guide's example, booted as an
   ;; app would boot it, has them, and keeps its own route interceptor.
   (let [port   (with-open [s (java.net.ServerSocket. 0)] (.getLocalPort s))
         seen   @(requiring-resolve 'myapp.billing.shell.module-wiring/seen)
-        cfg    {:active {:wagoe/settings        {:name "t" :version "0"}
+        cfg    {:active {:wagoe/settings        {:name "t" :version "0" :brand {:name "Acme"}}
                          :wagoe/http            {:port port :host "127.0.0.1" :join? false}
                          :wagoe/sqlite          {:db ":memory:" :pool {:minimum-idle 1 :maximum-pool-size 2}}
                          :wagoe/logging         {:provider :no-op}
@@ -261,6 +274,7 @@
             (is (some #(= "/web/billing/invoices" (:href %)) (mapcat :items @(:groups nav)))
                 "its own item in the sidebar")
             (is (= {:css ["/css/billing.css"]} (:assets nav)) "its :shell-assets, for every shell page")
+            (is (= {:name "Acme"} (:brand nav)) "the app's brand, with no admin module (BOU-1212)")
             (is (some? (:i18n/t (:request nav))) "the request after the router's middleware, for a badge to scope by")))
         (testing "an API route keeps its own interceptor, under /api/v1"
           (is (= 401 (:status (handler {:request-method :post :uri "/api/v1/billing/webhook"

@@ -445,8 +445,8 @@
       css (update :css #(into [href] %)))))
 
 (defn- shell-brand
-  "The app's name and logo for the sidebar of every shell page (BOU-886); a
-   blank one is none."
+  "The app's name and logo for the shell and the sign-in pages, unless the app
+   sets `:wagoe/settings :brand` (BOU-886, BOU-1212); a blank one is none."
   [config]
   (not-empty (into {} (remove (comp str/blank? val))
                    (merge (select-keys config [:logo-url])

@@ -18,8 +18,9 @@
 
    It may also carry `:shell-assets`, `{:css [..] :js [..]}`, which every page
    in the shell loads after the shell's own, and `:shell-brand`,
-   `{:name .. :logo-url ..}`, the app's name and logo in the sidebar; the first
-   module's counts.
+   `{:name .. :logo-url ..}`, the app's name and logo in the sidebar and on the
+   sign-in pages. The first module's counts, and `:wagoe/settings :brand` goes
+   before any module's.
 
    The platform binds `*nav*` around each request, so a page renders the whole
    sidebar without depending on the modules in it."

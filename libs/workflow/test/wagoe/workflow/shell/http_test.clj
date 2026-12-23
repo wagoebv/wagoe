@@ -589,6 +589,10 @@
     (is (str/includes? body "/logo.png"))
     (testing "the workflow item is the active one"
       (is (re-find #"<li class=\"active\"><a [^>]*href=\"/web/admin/workflows\"" body)))
+    (testing "without a logo of their own they wear the app's brand (BOU-1212)"
+      (is (str/includes? (binding [nav/*nav* {:groups groups :uri "/web/admin/workflows" :brand {:logo-url "/app.svg"}}]
+                           (:body (sut/handle-list-instances-web store reg nil {:user {:role :admin}})))
+                         "/app.svg")))
     (testing "nor to a user the admin would not admit"
       (is (not (str/includes? (page nil {:role :user}) "/web/admin/invoices"))))))
 

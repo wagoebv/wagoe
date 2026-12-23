@@ -13,13 +13,10 @@
   (testing "admin off"
     (is (not (contains? (:components (wiring/ig-config {} {:enabled #{:wagoe/workflow}}))
                         :wagoe/workflow-admin))))
-  (testing "the pages get the admin's logo only with the admin on"
-    (let [on  (wiring/ig-config {} {:enabled #{:wagoe/workflow :wagoe/admin}
-                                    :config  {:active {:wagoe/admin {:logo-url "/l.png"}}}})
-          off (wiring/ig-config {} {:enabled #{:wagoe/workflow}})]
-      (is (= {:logo-url "/l.png"}
-             (get-in on [:components :wagoe/workflow-routes :admin])))
-      (is (not (contains? (get-in off [:components :wagoe/workflow-routes]) :admin)))))
+  (testing "the admin's logo reaches the pages as the app's brand, not as their own (BOU-1212)"
+    (let [on (wiring/ig-config {} {:enabled #{:wagoe/workflow :wagoe/admin}
+                                   :config  {:active {:wagoe/admin {:logo-url "/l.png"}}}})]
+      (is (not (contains? (get-in on [:components :wagoe/workflow-routes]) :admin)))))
   (testing "the component satisfies the admin's port"
     (is (satisfies? admin-ports/IEntityWorkflows
                     (ig/init-key :wagoe/workflow-admin {:workflow {:store nil}})))))

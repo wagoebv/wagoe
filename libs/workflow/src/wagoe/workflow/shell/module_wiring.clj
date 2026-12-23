@@ -22,8 +22,8 @@
      {:workflow-service (ig/ref :wagoe/workflow)
       :user-service     (ig/ref :wagoe/user-service)
       :group-service    (ig/ref :wagoe/user-group-service)   ; for the :workflow/read grant
-      ;; With the admin on, for the admin shell's brand:
-      :admin            {:logo-url <the admin's :logo-url>}}
+      ;; Optional: a logo for these pages alone, before the app's brand
+      :admin            {:logo-url <a path or URL>}}
 
      Returns {:api [...] :web [...] :static []} for composition
      by the HTTP handler."
@@ -164,6 +164,4 @@
     ;; What the admin reads an entity's workflow state through and removes its
     ;; instances with (BOU-563); the admin's wiring refs it when workflow is on.
     (contains? (or enabled #{}) :wagoe/admin)
-    (-> (assoc-in [:components :wagoe/workflow-admin] {:workflow (ig/ref :wagoe/workflow)})
-        (assoc-in [:components :wagoe/workflow-routes :admin]
-                  {:logo-url (get-in config [:active :wagoe/admin :logo-url])}))))
+    (assoc-in [:components :wagoe/workflow-admin] {:workflow (ig/ref :wagoe/workflow)})))

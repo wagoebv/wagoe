@@ -9,6 +9,7 @@
    - HTML response structure"
   (:require [wagoe.user.shell.web-handlers :as web-handlers]
             [wagoe.user.ports :as ports]
+            [wagoe.user.core.ui :as user-ui]
             [wagoe.user.shell.auth :as auth]
             [wagoe.user.shell.service :as service]
             [wagoe.user.shell.mfa :as mfa]
@@ -16,6 +17,7 @@
             [wagoe.email.ports :as email-ports]
             [wagoe.i18n.shell.middleware :as i18n-middleware]
             [wagoe.i18n.shell.catalogue :as catalogue]
+            [wagoe.platform.core.http.nav :as nav]
             [clojure.test :refer [deftest testing is]]
             [clojure.tools.logging.test :as log-test]
             [cheshire.core :as json]
@@ -33,11 +35,14 @@
   (and (string? (:body response))
        (str/includes? (:body response) text)))
 
-(def ^:private dutch
-  "Request keys that render a page through the real Dutch catalogue."
+(defn- in-locale
+  "Request keys that render a page through the real catalogue of `locale`."
+  [locale]
   {:i18n/t (i18n-middleware/resolve-t-fn
             {:i18n/catalogue      (catalogue/load-catalogue "wagoe/i18n/translations")
-             :i18n/default-locale :nl})})
+             :i18n/default-locale locale})})
+
+(def ^:private dutch (in-locale :nl))
 
 (defn- has-header?
   "Check if response has a header with specific value."
@@ -316,16 +321,16 @@
           handler (web-handlers/web-root-page-handler service {})
           request {:i18n/t (fn
                              ([k] (case k
-                                    :user/page-welcome-heading "Welcome"
                                     :user/page-welcome-description "Sign in to continue"
                                     :user/link-signin "Sign in"
                                     (name k)))
-                             ([k _params] (name k))
+                             ([k params] (if (= :user/page-welcome-heading k) (str "Welcome to " (:app params)) (name k)))
                              ([k _params _n] (name k)))}
           response (handler request)]
       (is (= 200 (:status response)))
       (is (= "text/html; charset=utf-8" (get-in response [:headers "Content-Type"])))
-      (is (html-contains? response "Welcome"))
+      (is (html-contains? response "Welcome to app-name") "Wagoe's name, by default")
+      (is (html-contains? (binding [nav/*nav* {:brand {:name "Acme"}}] (handler request)) "Welcome to Acme"))
       (is (html-contains? response "Sign in to continue"))
       (is (html-contains? response "/web/login"))))
 
@@ -810,6 +815,28 @@
     (is (= 409 (:status response)))
     (is (html-contains? response "register-form"))
     (is (html-contains? response "register-email-unavailable"))))
+
+(deftest ^:contract the-welcomes-name-the-app
+  ;; BOU-1212: the brand's name, else Wagoe's
+  (let [svc      #_{:clj-kondo/ignore [:missing-protocol-method]}
+        (reify ports/IUserService
+          (register-user [_ user] (assoc user :id (UUID/randomUUID)))
+          (authenticate-user [_ _] {:authenticated true :session {:session-token "t"}}))
+        landing  (web-handlers/web-root-page-handler svc {})
+        register #(get-in ((web-handlers/register-submit-handler svc {})
+                           (assoc (in-locale :en) :form-params {"name" "Ann" "email" "ann@example.com" "password" "Str0ng-Pass!1"}))
+                          [:flash :message])
+        created  #(:body (#'web-handlers/html-response (in-locale %) (user-ui/user-created-success {:name "Ann"})))]
+    (is (html-contains? (landing (in-locale :en)) "Welcome to Wagoe"))
+    (is (html-contains? (landing dutch) "Welkom bij Wagoe"))
+    (is (str/starts-with? (register) "Welcome to Wagoe, Ann! "))
+    (is (str/includes? (created :en) "Welcome to Wagoe, Ann!"))
+    (binding [nav/*nav* {:brand {:name "Acme"}}]
+      (is (html-contains? (landing (in-locale :en)) "Welcome to Acme"))
+      (is (html-contains? (landing dutch) "Welkom bij Acme"))
+      (is (str/starts-with? (register) "Welcome to Acme, Ann! "))
+      (is (str/includes? (created :en) "Welcome to Acme, Ann!"))
+      (is (str/includes? (created :nl) "Welkom bij Acme, Ann!")))))
 
 (deftest ^:contract register-submit-error-page-hides-the-exception
   (let [svc (create-service-rejecting-registration

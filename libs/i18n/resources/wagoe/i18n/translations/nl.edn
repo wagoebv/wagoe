@@ -137,7 +137,7 @@
 
  :user/page-created-title       "Account aangemaakt"
  :user/page-created-heading     "Account succesvol aangemaakt!"
- :user/page-created-welcome     "Welkom bij Wagoe, {name}!"
+ :user/page-created-welcome     "Welkom bij {app}, {name}!"
  :user/page-created-details-intro "Uw account is aangemaakt met de volgende gegevens:"
  :user/page-created-signin-prompt "U kunt nu inloggen met uw e-mailadres en wachtwoord."
 
@@ -296,7 +296,7 @@
  :user/button-manage-sessions             "Sessies beheren"
 
  :user/page-welcome-title      "Welkom"
- :user/page-welcome-heading    "Welkom bij Wagoe"
+ :user/page-welcome-heading    "Welkom bij {app}"
  :user/page-welcome-description "Uw gebruikers, sessies en audittrail."
 
  ;; Profiel
