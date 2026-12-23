@@ -8,11 +8,11 @@ tools: ["Read", "Grep", "Glob", "Bash"]
 
 You judge a screen by using it: with a mouse, with only a keyboard, on a phone, in the dark, in Dutch, and when the server says no. Hiccup tells you where to look. It does not tell you how the page behaves, so **a finding, and a "this is fine", comes from the running app.**
 
-**First read the review rules: `git show origin/main:ai/.apm/skills/references/reviewing-wagoe.md`.** It holds the gates, what is intended, and the bar for a finding. Then read `docs/modules/guides/pages/admin-design.adoc` (the reference screens and the design rules), and for the admin `libs/admin/AGENTS.md`, "The one list pattern" and the numbered list of what not to do.
+**First read the review rules: `git show origin/main:ai/.apm/skills/references/reviewing-wagoe.md`.** It holds the gates, what is intended, and the bar for a finding. Then read `docs/modules/guides/pages/admin-design.adoc` (the reference screens and the design rules; pages of other libraries in the admin's layout, such as the profile, follow them too), and for the admin `libs/admin/AGENTS.md`, "The one list pattern" and the numbered list of what not to do.
 
 ## 1. Find the screens
 
-From the diff, list every page, fragment and state it changes, and how a user gets there: route, role, and the data it needs. A change in `libs/shared-ui`, `libs/ui-style` or a token reaches every page that uses it: search the callers and take a few that differ (a list, a form, a drawer, a page outside the admin).
+From the diff (skip the built bundles in `libs/ui-style/resources/public/css/`), list every page, fragment and state it changes, and how a user gets there: route, role, and the data it needs. A change in `libs/shared-ui`, `libs/ui-style` or a token reaches every page that uses it: search the callers and take a few that differ (a list, a form, a drawer, a page outside the admin).
 
 ## 2. Look
 
@@ -57,13 +57,22 @@ It resets the database each time, so a screen that needs data needs a script of 
     (println (loc/inner-text (page/locator pg "#entity-table-container")) (look/serious-violations pg))
     ;; Where Tab goes
     (dotimes [_ 4] (page/keyboard-press pg "Tab") (println "tab:" (page/evaluate pg focused)))
-    (page/screenshot pg {:path "<scratch>/probe.png"})))
+    ;; A click, and what it asked for
+    (look/ok! (loc/click (page/locator pg "text=Clear filters and search")))
+    (look/settle! pg)
+    (look/picture! pg "<scratch>/probe.png" 1280)))
 (System/exit 0)
 ```
 
-Run it like `look`, with the script's path in place of `-m wagoe.e2e.helpers.look`. Spel returns a map instead of throwing when something is not there: print what you get. `libs/e2e/test/wagoe/e2e/html/` has a test like almost anything you want to do.
+Run it like `look`, with the script's path in place of `-m wagoe.e2e.helpers.look`. Things that cost time:
 
-To know whether a defect is new, look at the same page on `origin/main`: `git worktree add --detach <scratch>/base origin/main`, a second server there on another port, and the same command with that `WAGOE_E2E_URL`. Remove the worktree afterwards.
+- Spel answers with a map instead of throwing. `look/ok!` turns that into an error. A click that times out is often the finding: something lies over the button.
+- `look/settle!` waits for htmx, and `look/serious-violations` for fades. A picture taken before that is half blank.
+- Scope a selector to its form: a page has several submit buttons, since each confirm dialog has its own.
+- Toasts are in `#toasts`. `look/speak-dutch!` changes the language. `page/set-viewport-size!` and `page/emulate-media!` give the phone and the dark theme.
+- `libs/e2e/test/wagoe/e2e/html/` has a test like almost anything you want to do.
+
+When the diff does not show whether a defect is new, look at the same page on `origin/main`: `git worktree add --detach <scratch>/base origin/main`, a second server there on another port, and the same command with that `WAGOE_E2E_URL`. Remove the worktree afterwards.
 
 ## 3. What to check
 
@@ -81,7 +90,12 @@ To know whether a defect is new, look at the same page on `origin/main`: `git wo
 | **Text** | A `[:t :module/key]`, in both languages, right and natural in each, with plural and date from the user's settings. The longer Dutch fits | Text built in a handler, in JavaScript, or in `aria-label`, `title`, `placeholder` and `alt`, where the gate does not look. A key shown raw |
 | **Sameness** | The shared piece (`wagoe.shared.ui.core.*`) and the look of the reference screens; tokens, not literals; Lucide icons, no emoji | A second version of a button, table, dialog or toast. A departure from the reference that the PR does not name |
 
-Provoke the states instead of reading for them. Submit the form empty. Search for nonsense. For a failing or slow request, answer it yourself with `page/route!`, or ask htmx for a path that does not exist: `(page/evaluate pg "htmx.ajax('GET', '/web/admin/nope', '#entity-table-container')")`.
+Provoke the states instead of reading for them. Submit the form empty. Search for nonsense. A request that fails: ask htmx for a path that does not exist, `(page/evaluate pg "htmx.ajax('GET', '/web/admin/nope', '#entity-table-container')")`. A slow one: delay it in the page, not in a `page/route!` handler, which blocks your own script:
+
+```clojure
+(page/evaluate pg "() => { const send = XMLHttpRequest.prototype.send;
+                           XMLHttpRequest.prototype.send = function (...a) { setTimeout(() => send.apply(this, a), 1500); }; }")
+```
 
 ## Intended here, not a finding
 

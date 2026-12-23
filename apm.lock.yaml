@@ -26,6 +26,7 @@ dependencies:
   - .claude/agents/security-reviewer.md
   - .claude/agents/story-conformance-reviewer.md
   - .claude/agents/test-coverage-reviewer.md
+  - .claude/agents/ui-reviewer.md
   - .claude/skills/handle-linear-code-ticket
   - .claude/skills/handle-linear-code-ticket/SKILL.md
   - .claude/skills/rebase
@@ -46,16 +47,18 @@ dependencies:
   - .codex/agents/security-reviewer.toml
   - .codex/agents/story-conformance-reviewer.toml
   - .codex/agents/test-coverage-reviewer.toml
+  - .codex/agents/ui-reviewer.toml
   - .cursor/agents/code-quality-reviewer.md
   - .cursor/agents/error-handling-reviewer.md
   - .cursor/agents/operational-reviewer.md
   - .cursor/agents/security-reviewer.md
   - .cursor/agents/story-conformance-reviewer.md
   - .cursor/agents/test-coverage-reviewer.md
+  - .cursor/agents/ui-reviewer.md
   deployed_file_hashes:
-    .agents/skills/handle-linear-code-ticket/SKILL.md: sha256:5f460b24699e14c25f9c6f5da36a19a781853c4633da8f8f257a8e8482b9b331
+    .agents/skills/handle-linear-code-ticket/SKILL.md: sha256:5ee436c521ba96e6cf6dfc894b3ea3fb7defdca70d3d7abcee925cbefa4ad327
     .agents/skills/rebase/SKILL.md: sha256:a5e676518e120e1531187a5098f56d0f105ba2665b74bfc038163acdeedae0d9
-    .agents/skills/review-pr/SKILL.md: sha256:595804698f856e0edf1ea46c91c67ec14d8d7e1465a4babdb88230877cb21057
+    .agents/skills/review-pr/SKILL.md: sha256:6cd039d84f3bdf8a61d8462ad031122c13292057954f2b76fc122e50a0a7e01e
     .agents/skills/review-security/SKILL.md: sha256:f337a9a18cdc883030982bd624f87ab52dcf5b0ee75ac000967da91c2885f5b2
     .agents/skills/understand-pr/SKILL.md: sha256:a677f6db379af3b787bbd83a56042e35c5eb77292fe571ec554821004bb81d79
     .agents/skills/verify-pr/SKILL.md: sha256:e62ce52830f0f5db9dbb17619bf8134b1919d25de82bf0bfa11cfe66c4ced7ca
@@ -66,9 +69,10 @@ dependencies:
     .claude/agents/security-reviewer.md: sha256:746b1d51cbf9594383903ee9e8ca1de6cec99ea045b2db3ed5a9ec01bc31b487
     .claude/agents/story-conformance-reviewer.md: sha256:ed24903560f239fc35a1aa2e4f9c9dad32b199992f1cba85865c356dacf96157
     .claude/agents/test-coverage-reviewer.md: sha256:88b63ade1152c6bf11b6882200f5e0c9298fa2a05fb209899b01069f20c01a76
-    .claude/skills/handle-linear-code-ticket/SKILL.md: sha256:5f460b24699e14c25f9c6f5da36a19a781853c4633da8f8f257a8e8482b9b331
+    .claude/agents/ui-reviewer.md: sha256:8b19344fac54913a7980e94f43105e3c6fde6770538fa56540d74ef6e91521cb
+    .claude/skills/handle-linear-code-ticket/SKILL.md: sha256:5ee436c521ba96e6cf6dfc894b3ea3fb7defdca70d3d7abcee925cbefa4ad327
     .claude/skills/rebase/SKILL.md: sha256:a5e676518e120e1531187a5098f56d0f105ba2665b74bfc038163acdeedae0d9
-    .claude/skills/review-pr/SKILL.md: sha256:595804698f856e0edf1ea46c91c67ec14d8d7e1465a4babdb88230877cb21057
+    .claude/skills/review-pr/SKILL.md: sha256:6cd039d84f3bdf8a61d8462ad031122c13292057954f2b76fc122e50a0a7e01e
     .claude/skills/review-security/SKILL.md: sha256:f337a9a18cdc883030982bd624f87ab52dcf5b0ee75ac000967da91c2885f5b2
     .claude/skills/understand-pr/SKILL.md: sha256:a677f6db379af3b787bbd83a56042e35c5eb77292fe571ec554821004bb81d79
     .claude/skills/verify-pr/SKILL.md: sha256:e62ce52830f0f5db9dbb17619bf8134b1919d25de82bf0bfa11cfe66c4ced7ca
@@ -79,12 +83,14 @@ dependencies:
     .codex/agents/security-reviewer.toml: sha256:7b73a46c6bb203b052f1ecd08a9ad5c0fae3859ef39c84530b9b8a3519ee909d
     .codex/agents/story-conformance-reviewer.toml: sha256:d2e21f9779266bca05463f23b55075b4e33a9ff72909d9ae6f3625af3df2645e
     .codex/agents/test-coverage-reviewer.toml: sha256:30798535e04796b59fb73275c6a92338997a95ae1440eb2175e2581ba05f11ff
+    .codex/agents/ui-reviewer.toml: sha256:663bf9b3f74bcfeb8eb7490ff57133f085a9f580df5b7ce6884970daa4234d17
     .cursor/agents/code-quality-reviewer.md: sha256:30e35d45ebed836678e76bd8b5aadacaf31b3cff72644ce4a12c1cf7fb2a54f1
     .cursor/agents/error-handling-reviewer.md: sha256:bbc200fcc5641698c4c9e623f5ef447bf7686694f2e09587d364bb79c861baca
     .cursor/agents/operational-reviewer.md: sha256:fc81825b1155d23179bb19cf5037df9185d16c4a32ead8c3e93b5e5bd44a28e9
     .cursor/agents/security-reviewer.md: sha256:746b1d51cbf9594383903ee9e8ca1de6cec99ea045b2db3ed5a9ec01bc31b487
     .cursor/agents/story-conformance-reviewer.md: sha256:ed24903560f239fc35a1aa2e4f9c9dad32b199992f1cba85865c356dacf96157
     .cursor/agents/test-coverage-reviewer.md: sha256:88b63ade1152c6bf11b6882200f5e0c9298fa2a05fb209899b01069f20c01a76
+    .cursor/agents/ui-reviewer.md: sha256:8b19344fac54913a7980e94f43105e3c6fde6770538fa56540d74ef6e91521cb
   source: local
   local_path: ./ai
 deployments:
@@ -105,7 +111,7 @@ deployments:
   owners:
   - ./ai
   active_owner: ./ai
-  content_hash: sha256:5f460b24699e14c25f9c6f5da36a19a781853c4633da8f8f257a8e8482b9b331
+  content_hash: sha256:5ee436c521ba96e6cf6dfc894b3ea3fb7defdca70d3d7abcee925cbefa4ad327
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/rebase
@@ -141,7 +147,7 @@ deployments:
   owners:
   - ./ai
   active_owner: ./ai
-  content_hash: sha256:595804698f856e0edf1ea46c91c67ec14d8d7e1465a4babdb88230877cb21057
+  content_hash: sha256:6cd039d84f3bdf8a61d8462ad031122c13292057954f2b76fc122e50a0a7e01e
 - kind: project-relative
   target: agent-skills
   value: .agents/skills/review-security
@@ -270,6 +276,15 @@ deployments:
   content_hash: sha256:88b63ade1152c6bf11b6882200f5e0c9298fa2a05fb209899b01069f20c01a76
 - kind: project-relative
   target: claude
+  value: .claude/agents/ui-reviewer.md
+  runtime: null
+  scope: project
+  owners:
+  - ./ai
+  active_owner: ./ai
+  content_hash: sha256:8b19344fac54913a7980e94f43105e3c6fde6770538fa56540d74ef6e91521cb
+- kind: project-relative
+  target: claude
   value: .claude/skills/handle-linear-code-ticket
   runtime: null
   scope: project
@@ -285,7 +300,7 @@ deployments:
   owners:
   - ./ai
   active_owner: ./ai
-  content_hash: sha256:5f460b24699e14c25f9c6f5da36a19a781853c4633da8f8f257a8e8482b9b331
+  content_hash: sha256:5ee436c521ba96e6cf6dfc894b3ea3fb7defdca70d3d7abcee925cbefa4ad327
 - kind: project-relative
   target: claude
   value: .claude/skills/rebase
@@ -321,7 +336,7 @@ deployments:
   owners:
   - ./ai
   active_owner: ./ai
-  content_hash: sha256:595804698f856e0edf1ea46c91c67ec14d8d7e1465a4babdb88230877cb21057
+  content_hash: sha256:6cd039d84f3bdf8a61d8462ad031122c13292057954f2b76fc122e50a0a7e01e
 - kind: project-relative
   target: claude
   value: .claude/skills/review-security
@@ -449,6 +464,15 @@ deployments:
   active_owner: ./ai
   content_hash: sha256:30798535e04796b59fb73275c6a92338997a95ae1440eb2175e2581ba05f11ff
 - kind: project-relative
+  target: codex
+  value: .codex/agents/ui-reviewer.toml
+  runtime: null
+  scope: project
+  owners:
+  - ./ai
+  active_owner: ./ai
+  content_hash: sha256:663bf9b3f74bcfeb8eb7490ff57133f085a9f580df5b7ce6884970daa4234d17
+- kind: project-relative
   target: cursor
   value: .cursor/agents/code-quality-reviewer.md
   runtime: null
@@ -502,3 +526,12 @@ deployments:
   - ./ai
   active_owner: ./ai
   content_hash: sha256:88b63ade1152c6bf11b6882200f5e0c9298fa2a05fb209899b01069f20c01a76
+- kind: project-relative
+  target: cursor
+  value: .cursor/agents/ui-reviewer.md
+  runtime: null
+  scope: project
+  owners:
+  - ./ai
+  active_owner: ./ai
+  content_hash: sha256:8b19344fac54913a7980e94f43105e3c6fde6770538fa56540d74ef6e91521cb

@@ -12,6 +12,7 @@
             [com.blockether.spel.core :as spel]
             [com.blockether.spel.locator :as loc]
             [com.blockether.spel.page :as page]
+            [wagoe.e2e.fixtures :as fx]
             [wagoe.e2e.helpers.admin :as admin]
             [wagoe.e2e.helpers.reset :as reset]))
 
@@ -56,13 +57,41 @@
                       return Math.max(document.documentElement.scrollWidth - window.innerWidth,
                                       c ? c.scrollWidth - c.clientWidth : 0); })()"))
 
-(defn- speak-dutch! [pg]
+(defn ok!
+  "Throw when Spel answered with an anomaly map: it returns one where you would
+   expect an exception, so a click that never landed looks like one that did
+   nothing."
+  [answer]
+  (if-let [message (and (map? answer) (:com.blockether.anomaly.core/message answer))]
+    (throw (ex-info message {:type :wagoe.e2e/page-refused}))
+    answer))
+
+(defn settle!
+  "Wait until no htmx request or swap is under way."
+  [pg]
+  (ok! (fx/wait-for-js pg "!document.querySelector('.htmx-request, .htmx-swapping, .htmx-settling')"
+                       {:timeout 10000.0 :polling 50.0})))
+
+(defn picture!
+  "Write a picture of the whole page to `file`. The admin scrolls inside
+   .admin-content, where a full-page picture stops at the window's edge, so the
+   window grows for the picture and goes back to `width` by 844."
+  [pg file width]
+  (let [hidden (page/evaluate pg "(() => { const c = document.querySelector('.admin-content');
+                                    return c ? Math.max(0, c.scrollHeight - c.clientHeight) : 0; })()")]
+    (page/set-viewport-size! pg width (+ 844 (long hidden)))
+    (ok! (page/screenshot pg {:path (str file) :full-page true}))
+    (page/set-viewport-size! pg width 844)))
+
+(defn speak-dutch!
+  "Set the signed-in user's language to Dutch."
+  [pg]
   (goto! pg (admin/app-url "/web/profile"))
-  (loc/click (page/locator pg "[hx-get*='preferences']"))
-  (page/wait-for-selector pg "#language")
-  (loc/select-option (page/locator pg "#language") "nl")
+  (ok! (loc/click (page/locator pg "[hx-get*='preferences']")))
+  (ok! (page/wait-for-selector pg "#language"))
+  (ok! (loc/select-option (page/locator pg "#language") "nl"))
   (admin/after-swap! pg "#preferences-card"
-                     #(loc/click (page/locator pg "form:has(#language) button[type='submit']"))))
+                     #(ok! (loc/click (page/locator pg "form:has(#language) button[type='submit']")))))
 
 (defn look!
   "Look at `path` in one `width` and `scheme`: writes the picture to `out-dir`
@@ -76,7 +105,7 @@
   (let [axe    (serious-violations pg)
         wide   (overflow pg)
         file   (io/file out-dir (str (str/replace path #"[^A-Za-z0-9]+" "_") "-" width "-" (name scheme) ".png"))]
-    (page/screenshot pg {:path (str file) :full-page true})
+    (picture! pg file width)
     (concat @errors
             (map #(str "axe " %) axe)
             (when (pos? wide) [(str "scrolls " wide "px sideways")]))))
