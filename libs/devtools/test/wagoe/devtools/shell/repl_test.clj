@@ -135,3 +135,29 @@
     (let [config {:wagoe/db   {:host "localhost"}
                   :wagoe/cache {:ttl 300}}]
       (is (empty? (repl/find-dependents config :wagoe/db))))))
+
+;; =============================================================================
+;; lint-roots
+;; =============================================================================
+
+(defn- with-tree
+  "Call `f` with a temp directory holding `dirs`, then delete it."
+  [dirs f]
+  (let [root (.toFile (java.nio.file.Files/createTempDirectory
+                       "lint-roots" (make-array java.nio.file.attribute.FileAttribute 0)))]
+    (try
+      (doseq [d dirs] (.mkdirs (java.io.File. root ^String d)))
+      (f root)
+      (finally
+        (doseq [c (reverse (file-seq root))] (.delete ^java.io.File c))))))
+
+(deftest ^:unit lint-roots-are-the-app-directories-that-exist
+  (with-tree ["src" "test" "dev" "resources"]
+    #(is (= ["src" "test" "dev"] (repl/lint-roots %)))))
+
+(deftest ^:unit run-lint-with-nothing-to-lint-fails-without-running-kondo
+  (with-tree []
+    (fn [root]
+      (let [{:keys [exit output]} (repl/run-lint (str root))]
+        (is (= 1 exit))
+        (is (clojure.string/includes? output "Nothing to lint"))))))

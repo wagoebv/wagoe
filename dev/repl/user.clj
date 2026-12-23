@@ -396,10 +396,10 @@
        (println "Tests failed.")))))
 
 (defn lint
-  "Run clj-kondo from the REPL."
+  "Run clj-kondo from the REPL over the paths CI lints (bb check:lint)."
   []
-  (let [{:keys [exit output]} (devtools-repl/run-lint)]
-    (println output)
+  (let [{:keys [exit out err]} (shell/sh "bb" "check:lint")]
+    (println (str out err))
     (if (zero? exit)
       (println "Linting passed.")
       (println "Linting found issues."))))

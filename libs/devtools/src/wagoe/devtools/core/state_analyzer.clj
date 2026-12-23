@@ -80,7 +80,7 @@
     {:type  :lint-errors
      :level :warn
      :msg   (str lint-errors " linting error" (when (> lint-errors 1) "s"))
-     :fix   "  clojure -M:clj-kondo --lint src test libs/*/src libs/*/test"}))
+     :fix   "  clojure -M:clj-kondo --lint src test"}))
 
 ;; =============================================================================
 ;; Formatting

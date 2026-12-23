@@ -53,3 +53,12 @@
       (is (clojure.string/includes? result "3 modules"))
       (is (clojure.string/includes? result "pending migration"))
       (is (clojure.string/includes? result "All tests passing")))))
+
+(deftest ^:unit analyze-lint-test
+  (testing "clean lint has no fix"
+    (is (= :lint-clean (:type (analyzer/analyze-lint 0)))))
+
+  (testing "the fix names only paths every project has"
+    ;; libs/*/src reached clj-kondo unexpanded in an app (BOU-1228).
+    (is (= "  clojure -M:clj-kondo --lint src test"
+           (:fix (analyzer/analyze-lint 1))))))

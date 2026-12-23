@@ -6,6 +6,7 @@
             [wagoe.devtools.core.documentation :as docs]
             [wagoe.platform.database :as db]
             [cheshire.core :as json]
+            [clojure.java.io :as io]
             [clojure.java.shell :as shell]
             [clojure.string :as str]
             [clojure.walk]
@@ -214,15 +215,24 @@
     {:exit   (:exit result)
      :output (str (:out result) (:err result))}))
 
+(defn lint-roots
+  "The app source directories under `dir` that exist."
+  [dir]
+  (filterv #(.isDirectory (io/file dir %)) ["src" "test" "dev" "scripts"]))
+
 (defn run-lint
-  "Run clj-kondo linting across src, test, and all library sources.
-   Uses a shell wrapper so glob patterns are expanded correctly.
-   Returns {:exit <int> :output <string>}."
-  []
-  (let [result (shell/sh "bash" "-c"
-                         "clojure -M:clj-kondo --lint src test libs/*/src libs/*/test")]
-    {:exit   (:exit result)
-     :output (str (:out result) (:err result))}))
+  "Run clj-kondo over the source directories that exist under `dir` (default:
+   the working directory). Returns {:exit <int> :output <string>}."
+  ([] (run-lint (System/getProperty "user.dir")))
+  ([dir]
+   (let [roots (lint-roots dir)]
+     (if (empty? roots)
+       ;; clj-kondo with no paths would wait on stdin.
+       {:exit 1 :output (str "Nothing to lint: no src, test or dev directory in " dir)}
+       (let [result (apply shell/sh "clojure" "-M:clj-kondo" "--lint"
+                           (concat roots [:dir dir]))]
+         {:exit   (:exit result)
+          :output (str (:out result) (:err result))})))))
 
 (defn run-checks
   "Run all quality checks via 'bb check'.
