@@ -19,6 +19,7 @@
             [wagoe.shared.ui.core.layout :as layout]
             [wagoe.shared.ui.core.form :as form]
             [wagoe.shared.ui.core.htmx :as htmx]
+            [wagoe.shared.ui.core.shell :as shell]
             [wagoe.shared.ui.core.toast :as toast]
             [wagoe.core.http.access :as core-access]
             [wagoe.platform.core.csrf :as csrf]
@@ -979,7 +980,8 @@
                 (-> (response/redirect return-to)
                     (assoc :status 303) ; See Other
                     (assoc :flash {:type :success
-                                   :message (str "Welcome to Wagoe, " (:name user-result) "! "
+                                   :message (str "Welcome to " (or (:name (shell/app-brand nil)) (toast-text request :wagoe/app-name))
+                                                 ", " (:name user-result) "! "
                                                  "Your account has been created successfully. "
                                                  "Take a moment to review your profile and set up "
                                                  "Multi-Factor Authentication for enhanced security.")})

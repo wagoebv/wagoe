@@ -139,7 +139,7 @@
 
  :user/page-created-title       "Account Created"
  :user/page-created-heading     "Account Created Successfully!"
- :user/page-created-welcome     "Welcome to Wagoe, {name}!"
+ :user/page-created-welcome     "Welcome to {app}, {name}!"
  :user/page-created-details-intro "Your account has been created with the following details:"
  :user/page-created-signin-prompt "You can now sign in with your email and password."
 

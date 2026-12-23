@@ -10,7 +10,8 @@
        :open? true
        :items [{:href \"/web/admin/users\" :label \"Users\"
                 :icon :users :active? true}]}]"
-  (:require [wagoe.shared.ui.core.alpine :as alpine]
+  (:require [clojure.string :as str]
+            [wagoe.shared.ui.core.alpine :as alpine]
             [wagoe.shared.ui.core.home :as home]
             [wagoe.shared.ui.core.icons :as icons]
             [wagoe.shared.ui.core.layout :as layout]
@@ -87,11 +88,12 @@
 
 (defn app-brand
   "The app's `{:name :logo-url}` for a page, each nil when not set. A page's
-   own `:logo-url` in `opts` wins; one that is no http(s) URL or path on this
-   site is none (BOU-1212)."
+   own `:logo-url` in `opts` wins unless blank; one that is no http(s) URL or
+   path on this site is none (BOU-1212)."
   [opts]
-  (let [{:keys [name logo-url]} (:brand nav/*nav*)]
-    {:name name :logo-url (user-menu/safe-src (or (:logo-url opts) logo-url))}))
+  (let [{:keys [name logo-url]} (:brand nav/*nav*)
+        own (:logo-url opts)]
+    {:name name :logo-url (user-menu/safe-src (if (str/blank? own) logo-url own))}))
 
 (defn monogram
   "The mark of an app with a name and no logo: its first letter."

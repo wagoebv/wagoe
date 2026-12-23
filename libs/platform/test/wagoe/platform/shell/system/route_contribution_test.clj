@@ -240,7 +240,10 @@
     (is (= (:shell-brand admin) (wiring/shell-brand [{} admin other])) "the first module's")
     (is (= {:name "Acme"} (wiring/shell-brand [admin] {:name "Acme"})) "the app's goes first, and whole")
     (is (= {:name "Acme"} (wiring/shell-brand [] {:name "Acme" :logo-url " " :other 1})) "without an admin; a blank logo is none")
-    (is (= (:shell-brand admin) (wiring/shell-brand [admin] {:name ""})) "an empty setting is no brand")))
+    (is (= (:shell-brand admin) (wiring/shell-brand [admin] {:name ""})) "an empty setting is no brand")
+    (is (= {:name "B"} (wiring/shell-brand [{:shell-brand {:name ""}} {:shell-brand {:name "B"}}]))
+        "nor is a module's, which hides no later one")
+    (is (nil? (wiring/shell-brand [{:shell-brand {:name "" :logo-url nil}}])))))
 
 (deftest ^:integration an-apps-own-pages-and-api-get-the-platforms-request-setup
   ;; BOU-1161, BOU-1166: pages mounted in front of the platform handler had no

@@ -80,7 +80,9 @@
           (is (str/includes? named "Acme"))
           (is (not (re-find #"auth-mark|app-name" named)) "nothing of Wagoe's left")
           (is (str/includes? logo "/img/acme.svg"))
-          (is (not (re-find #"auth-mark|monogram" logo))))))
+          (is (str/includes? logo "Acme"))
+          (is (not (re-find #"auth-mark|monogram|app-name" logo)))
+          (is (str/includes? (render page {:logo-url "/img/acme.svg"}) "app-name") "a logo alone keeps the default name"))))
     (testing "a page's own :logo-url wins"
       (binding [nav/*nav* {:brand {:logo-url "/img/acme.svg"}}]
         (let [page (pr-str (user-ui/login-page {} {} {:logo-url "/img/own.svg"}))]
@@ -88,7 +90,11 @@
           (is (not (str/includes? page "/img/acme.svg"))))))
     (testing "an app's own layout gets the brand's logo"
       (render #((web-handlers/login-page-handler config) {}) {:logo-url "/img/acme.svg"})
-      (is (= "/img/acme.svg" (:logo-url @seen))))))
+      (is (= "/img/acme.svg" (:logo-url @seen)))
+      (render #((web-handlers/login-page-handler config) {}) {:logo-url "javascript:alert(1)"})
+      (is (nil? (:logo-url @seen)) "but no unsafe one")
+      (render #(user-ui/login-page {} {} {:login-layout rijks-layout :logo-url "/img/own.svg"}) {:logo-url "/img/acme.svg"})
+      (is (= "/img/own.svg" (:logo-url @seen)) "and the page's own first"))))
 
 (deftest ^:unit ^:security the-brand-cannot-inject-into-the-sign-in-page
   (let [body (binding [nav/*nav* {:brand {:name "<script>x</script>" :logo-url "javascript:alert(1)"}}]

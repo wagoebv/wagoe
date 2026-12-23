@@ -273,7 +273,10 @@ needs no admin module:
 ----
 
 Both keys are optional. With a name and no logo, the name's first letter is the
-mark. `:logo-url` is an `http(s)` URL or a path on your site; anything else is
+mark. With a logo and no name, the sign-in pages still show `:wagoe/app-name`,
+"Wagoe" by default, so set both.
+
+`:logo-url` is an `http(s)` URL or a path on your site; anything else is
 ignored. The content security policy allows images from your site and over
 HTTPS.
 
@@ -281,8 +284,8 @@ The first of these that is set counts:
 
 . A page's own `:logo-url`, for that page's logo only.
 . `:wagoe/settings :brand`.
-. The first `:shell-brand` a module contributes with its routes. The admin
-  contributes its xref:admin.adoc#theme[`:theme`] this way.
+. The first `:shell-brand` a module contributes with its routes that sets one.
+  The admin contributes its xref:admin.adoc#theme[`:theme`] this way.
 . Wagoe's own name and mark.
 
 A brand counts as a whole: a `:brand` with only a name does not take the logo

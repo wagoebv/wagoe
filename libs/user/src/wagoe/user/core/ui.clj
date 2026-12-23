@@ -29,6 +29,11 @@
    content
    opts))
 
+(defn- app-name
+  "The brand's name, else the catalogue's."
+  [opts]
+  (or (:name (shell/app-brand opts)) [:t :wagoe/app-name]))
+
 (defn- auth-shell
   "`main` beside the brand panel, in the admin's stylesheet: the sign-in
    pages and the landing page. The panel wears the app's brand, else Wagoe's.
@@ -44,7 +49,7 @@
          name     (shell/monogram name)
          :else    [:img.auth-mark {:src "/assets/wagoe-dark-512-icon.png" :alt ""}])
        [:div.auth-brand-copy
-        [:h1 (or name [:t :wagoe/app-name])]
+        [:h1 (app-name opts)]
         (when subtitle [:p [:t subtitle]])]]
       [:div.auth-main
        [:div.auth-toolbar (icons/theme-toggle-button)]
@@ -460,7 +465,7 @@
        [:div.user-created-check "✓"]
        [:h1 [:t :user/page-created-heading]]
        [:p.user-created-lead
-        [:t :user/page-created-welcome {:name (:name user)}]]
+        [:t :user/page-created-welcome {:app (app-name nil) :name (:name user)}]]
        [:div.user-created-summary
         [:p [:t :user/page-created-details-intro]]
         [:div.user-created-details
@@ -679,8 +684,7 @@
    [:div.auth-page
     [:div {:class "auth-card ui-card"}
      [:div.card-body
-      [:h2.auth-title [:t :user/page-welcome-heading
-                       {:app (or (:name (shell/app-brand opts)) [:t :wagoe/app-name])}]]
+      [:h2.auth-title [:t :user/page-welcome-heading {:app (app-name opts)}]]
       [:p.auth-subtitle [:t :user/page-welcome-description]]
       [:a.button.primary {:href "/web/login"}
        (icons/icon :log-in {:size 18})

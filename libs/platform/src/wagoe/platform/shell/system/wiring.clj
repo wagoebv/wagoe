@@ -277,15 +277,19 @@
   [contributions]
   (not-empty (apply merge-with into {} (keep :shell-assets contributions))))
 
+(defn- set-brand
+  "`brand`'s name and logo that are not blank; nil for none."
+  [brand]
+  (not-empty (into {} (remove (comp str/blank? val)) (select-keys brand [:name :logo-url]))))
+
 (defn shell-brand
   "The app's `{:name .. :logo-url ..}`: `configured`, `:wagoe/settings :brand`,
-   when it sets anything, else the first contribution's `:shell-brand`, such as
+   when it sets anything, else the first `:shell-brand` that does, such as
    the admin's `:theme`. One app, one brand, never a mix of two (BOU-886,
    BOU-1212). A blank name or logo is none."
   ([contributions] (shell-brand contributions nil))
   ([contributions configured]
-   (or (not-empty (into {} (remove (comp str/blank? val)) (select-keys configured [:name :logo-url])))
-       (first (keep :shell-brand contributions)))))
+   (some set-brand (cons configured (map :shell-brand contributions)))))
 
 (defn module-route-contributions
   "Fold every module's routes into {:static [..] :web [..] :api [..]}.
