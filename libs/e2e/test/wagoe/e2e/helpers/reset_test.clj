@@ -3,8 +3,8 @@
             [wagoe.e2e.helpers.reset :as reset]))
 
 (deftest ^:unit base-url-defaults-to-localhost-3100
-  (testing "default base URL matches the bb e2e server"
-    (is (= "http://localhost:3100" (reset/default-base-url)))))
+  (testing "default base URL matches the bb e2e server, unless WAGOE_E2E_URL names another"
+    (is (= (or (System/getenv "WAGOE_E2E_URL") "http://localhost:3100") (reset/default-base-url)))))
 
 (deftest ^:unit parses-seed-response-shape
   (testing "parse-seed-response returns a SeedResult with :tenant :admin :user"
