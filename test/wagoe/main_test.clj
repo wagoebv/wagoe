@@ -3,7 +3,9 @@
             [clojure.set :as set]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
+            [clojure.tools.logging.test :as log-test]
             [integrant.core :as ig]
+            [wagoe.cli :as cli]
             [wagoe.config :as config]
             [wagoe.system-config :as sys-config]
             [wagoe.main :as main]))
@@ -206,3 +208,15 @@
       (is (empty? undocumented)
           (str "published with no page under docs/modules/libraries/pages/: "
                (str/join ", " undocumented))))))
+
+(deftest ^:unit ^:security cli-arguments-stay-out-of-the-log
+  ;; BOU-1244: `user create --password` is one of them
+  (let [args ["user" "create" "--password" "s3cret-Pw"]
+        logged (fn [f] (log-test/with-log (f) (pr-str (log-test/the-log))))]
+    (doseq [[what text] {"uberjar" (with-redefs [cli/-main (fn [& _])]
+                                     (logged #(#'main/run-cli! args)))
+                         "cli"     (with-redefs [config/load-config #(throw (ex-info "stop here" {}))]
+                                     (logged #(is (thrown-with-msg? Exception #"stop here" (apply cli/-main args)))))}]
+      (testing what
+        (is (str/includes? text "Wagoe CLI"))
+        (is (not (str/includes? text "s3cret-Pw")))))))

@@ -1121,7 +1121,7 @@
     (let [response ((web-handlers/mfa-verify-handler nil {})
                     {:user        {:id (random-uuid)}
                      :form-params {"secret" "MFASECRET" "verification-code" "924613" "backup-codes" "[4GTM-V1FL-VLF1]"}})
-          text     (str/join "\n" (map :message (log-test/the-log)))]
+          text     (pr-str (log-test/the-log))]
       (is (= 400 (:status response)))
       (is (str/includes? text "Failed to parse backup codes"))
       (doseq [value ["4GTM" "MFASECRET" "924613"]]

@@ -223,7 +223,8 @@
 (defn- run-cli!
   "Run CLI command and exit with status code."
   [args]
-  (log/info "Running Wagoe CLI" {:args args})
+  ;; Not the arguments: one may be a password
+  (log/info "Running Wagoe CLI")
   (try
     ;; Load CLI namespace dynamically to avoid loading HTTP dependencies
     (require 'wagoe.cli)

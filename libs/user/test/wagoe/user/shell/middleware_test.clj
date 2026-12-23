@@ -347,7 +347,7 @@
       (testing what
         (log-test/with-log
           (is (= 302 (:status ((middleware ::no-service identity) request))))
-          (let [text (str/join "\n" (map :message (log-test/the-log)))]
+          (let [text (pr-str (log-test/the-log))]
             (is (str/includes? text "remembered-email") "the names are logged")
             (doseq [value values]
               (is (not (str/includes? text value))))))))))

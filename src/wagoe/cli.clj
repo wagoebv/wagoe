@@ -16,7 +16,8 @@
    Delegates to the appropriate module CLI implementation(s) based on
    configuration and exits with the returned status code."
   [& args]
-  (log/info "Starting Wagoe CLI" {:args args})
+  ;; Not the arguments: one may be a password
+  (log/info "Starting Wagoe CLI")
   (let [cfg (config/load-config)
         enabled (modules/enabled-modules cfg)
         ;; Map of module keyword to its CLI runner function

@@ -40,7 +40,8 @@
   [args]
   (let [exit-status (atom 1)]
     (try
-      (log/info "Starting Wagoe User CLI" {:args args})
+      ;; Not the arguments: one may be a password
+      (log/info "Starting Wagoe User CLI")
 
       (let [cfg                (config/load-config)
             ;; Derive database configuration for the active adapter

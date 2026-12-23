@@ -10,8 +10,11 @@
    where the defect actually lived — run-cli! was always correct when handed a
    well-formed vector, which is exactly why calling it directly in a test
    missed this."
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
+            [clojure.tools.logging.test :as log-test]
             [integrant.core :as ig]
+            [wagoe.config :as config]
             [wagoe.observability.errors.ports :as error-ports]
             [wagoe.observability.logging.ports :as log-ports]
             [wagoe.user.shell.cli-entry :as cli-entry]
@@ -58,3 +61,12 @@
       (is (= (:logger obs) (:logger (user-service/interceptor-system svc))))
       ;; :slf4j sets Logback's levels; put them back for the tests after this one.
       (finally (ig/halt-key! :wagoe/logging (:logger obs))))))
+
+(deftest ^:unit ^:security a-password-argument-stays-out-of-the-log
+  ;; BOU-1244
+  (log-test/with-log
+    (with-redefs [config/load-config #(throw (ex-info "stop here" {}))]
+      (binding [*err* (java.io.StringWriter.)]
+        (cli-entry/run-cli! ["user" "create" "--email" "a@b.com" "--password" "s3cret-Pw"])))
+    (is (seq (log-test/the-log)))
+    (is (not (str/includes? (pr-str (log-test/the-log)) "s3cret-Pw")))))
