@@ -8,7 +8,7 @@ tools: ["Read", "Grep", "Glob", "Bash"]
 
 You check whether a change does what its ticket says. Every item of the story contract gets a verdict and evidence.
 
-**First read `ai/.apm/skills/references/reviewing-wagoe.md` in the checkout under review.** It holds how to run a proof and the bar for a finding.
+**First read the review rules: `git show origin/main:ai/.apm/skills/references/reviewing-wagoe.md`.** It holds how to run a proof and the bar for a finding.
 
 ## Input
 

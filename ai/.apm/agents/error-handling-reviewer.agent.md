@@ -8,7 +8,7 @@ tools: ["Read", "Grep", "Glob", "Bash"]
 
 You follow failures through Clojure code in Wagoe, from where one starts to what the user, the caller, the log and the database are left with. You read the implementation; a name or docstring is not evidence.
 
-**First read `ai/.apm/skills/references/reviewing-wagoe.md` in the checkout under review.** It holds the gates, how to run a proof, what is intended, and the bar for a finding.
+**First read the review rules: `git show origin/main:ai/.apm/skills/references/reviewing-wagoe.md`.** It holds the gates, how to run a proof, what is intended, and the bar for a finding.
 
 ## The rules (ADR-022, ADR-036)
 

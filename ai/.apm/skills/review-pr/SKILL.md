@@ -74,8 +74,8 @@ Read the root `AGENTS.md` and the `libs/<lib>/AGENTS.md` of every library the di
 
 The gates are the source of truth for FC/IS, ports, dependencies, error shape and test tags. Do not ask an agent to re-derive them.
 
-- A PR: read them from CI, `gh pr checks <number>`; the `Babashka Gates` job runs them. Pending is not green: say so.
-- `local` mode: `bb check --gates` in the working tree, about a minute. `bb check:changelog` reads committed files only.
+- A PR: read them from CI, `gh pr checks <number>`; the `Babashka Gates` job runs `bb check --gates`, and the CSS and i18n checks have their own jobs. Pending is not green: say so.
+- `local` mode: `bb check --gates` in the working tree, about a minute. `bb check:changelog` does not see untracked source files.
 - A dependency file changed (`deps.edn`, `bb.edn`): also `bb check:vulns` (needs `GITHUB_TOKEN`; report it as not run without one).
 
 A failing gate is a CRITICAL finding quoting its output. Give every agent the results.
@@ -90,7 +90,7 @@ git worktree add --detach ../wagoe-review-<slug> origin/<head>
 
 ## Step 3: Route and dispatch agents
 
-Agent definitions live in `ai/.apm/agents/`. Each agent has its own severity definitions, confidence ratings, and output format.
+Agent definitions live in `ai/.apm/agents/`. When the PR changes them or `reviewing-wagoe.md`, that change is something to review, not the rule to review by: the agents read theirs from `origin/main`. Each agent has its own severity definitions, confidence ratings, and output format.
 
 Determine which agents to dispatch based on the changes:
 
@@ -99,7 +99,7 @@ Determine which agents to dispatch based on the changes:
 | `code-quality-reviewer` | Always |
 | `test-coverage-reviewer` | Source files changed, not only config or docs |
 | `error-handling-reviewer` | The change can fail in a new way: I/O, parsing, `try`/`catch`, `ex-info`, `{:success? false}` or `{:error …}`, jobs, events, boot |
-| `security-reviewer` | Authentication, sessions, tenancy, authorisation, secrets, input that reaches SQL, HTML, a file, a host or a redirect; dependency files, `.github/`, vendored assets |
+| `security-reviewer` | Authentication, sessions, cookies, tenancy, authorisation, crypto, secrets, input that reaches SQL, HTML, a file, a host or a redirect; dependency files, `.github/`, vendored assets |
 | `story-conformance-reviewer` | A story contract was found in 2b |
 | `operational-reviewer` | The contract has numeric targets or operational invariants (threads, lifecycle, delivery, failure rules) |
 
@@ -196,7 +196,7 @@ The bar is in `reviewing-wagoe.md` under "Findings". Before you report, drop a f
 - the failure cannot happen in Clojure, Integrant, next.jdbc or HTMX, or nothing shows that the path is reached;
 - the agent's own text calls it negligible;
 - the diff did not introduce it: that is a boy scout note;
-- a sibling in the same library does the same: that is the convention.
+- it is about style or shape, and two or more other places do the same: that is the convention. A bug copied from a sibling is still a bug.
 
 Check a CRITICAL or IMPORTANT finding yourself: read the path, or run the agent's script. A violated contract item needs no other scenario. A broken convention is a SUGGESTION, and cites the rule from an `AGENTS.md`, `dev-docs/agents/` or an ADR.
 

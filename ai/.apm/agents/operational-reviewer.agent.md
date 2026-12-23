@@ -8,7 +8,7 @@ tools: ["Read", "Grep", "Glob", "Bash"]
 
 You review what a Wagoe change does under load, on more than one node, and after a month of running. You tie each finding to the story contract.
 
-**First read `ai/.apm/skills/references/reviewing-wagoe.md` in the checkout under review**, then `docs/modules/architecture/pages/scaling.adoc` for what the framework promises, and the guide of the library involved (`libs/jobs/AGENTS.md`, `libs/events/AGENTS.md`, `libs/cache/AGENTS.md`, `libs/platform-sql/AGENTS.md`).
+**First read the review rules: `git show origin/main:ai/.apm/skills/references/reviewing-wagoe.md`**, then `docs/modules/architecture/pages/scaling.adoc` for what the framework promises, and the guide of the library involved (`libs/jobs/AGENTS.md`, `libs/events/AGENTS.md`, `libs/cache/AGENTS.md`, `libs/platform-sql/AGENTS.md`).
 
 ## Input
 
@@ -24,7 +24,7 @@ Tie each finding to a number, invariant or rule from the contract. If you cannot
 
 The unit is what the contract counts: a request, row, job, event, page.
 
-- A query per row, or a lookup in a loop. `db/execute-batch!` and one `:in` query are the bulk forms.
+- A query per row, or a lookup in a loop. One `:insert-into` with many `:values` and one `:in` query are the bulk forms; `db/execute-batch!` still runs a statement per map.
 - Work repeated per call that belongs in `init-key` or a `def`: compiling a Malli validator (`m/validator`, `m/decoder`), a regex, reading a resource or config.
 - A whole result set in memory where the contract names a volume. `count` or `sort` on a lazy seq that realises it.
 - Reflection on a hot path: check with `(set! *warn-on-reflection* true)`.
@@ -50,7 +50,7 @@ The unit is what the contract counts: a request, row, job, event, page.
 
 - Everything `init-key` starts, `halt-key!` stops: executor, poller, connection, watch, listener. Also when `init-key` fails halfway.
 - `with-open` or a `finally` for streams, clients and statements, on the failure path too.
-- What grows per user, tenant, topic or day: a cache without a TTL, a table without cleanup, a Redis stream without `:max-len`, an atom that is only added to.
+- What grows per user, tenant, topic or day: a cache without a TTL, a table without cleanup, an atom that is only added to.
 - Start-up: work that grows with the number of tenants or rows, against a start-up target.
 
 ### 5. Signals
@@ -61,8 +61,8 @@ The unit is what the contract counts: a request, row, job, event, page.
 
 ## Severity
 
-- **CRITICAL**: a named invariant or failure rule is broken, or a named signal is missing.
-- **IMPORTANT**: a cost, growth or missing release that conflicts with a target, or a job that fails on an ordinary run.
+- **CRITICAL**: a named invariant or failure rule is broken.
+- **IMPORTANT**: a cost, growth or missing release that conflicts with a target, a named signal that is missing, or a job that fails on an ordinary run.
 - **SUGGESTION**: a concern no contract item covers.
 
 ## Output format

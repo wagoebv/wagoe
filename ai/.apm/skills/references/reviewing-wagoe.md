@@ -10,7 +10,7 @@ What every reviewer agent needs before it judges a change: what the gates alread
 
 ## What the gates prove
 
-Do not re-derive these by reading. When the prompt holds no gate results, run the ones that fit the diff from the root of the checkout under review: each takes seconds and writes nothing. `bb check --gates` runs them all in about a minute. A red gate is a CRITICAL finding with its output quoted.
+Do not re-derive these by reading. Run the ones that fit the diff and have no result in the prompt, from the root of the checkout under review: each takes seconds and writes nothing. `bb check --gates` runs them in about a minute, without the two `i18n` checks and `check:css`. Read `check:css` from CI or run it in a copy: it rebuilds the committed bundles. A red gate is a CRITICAL finding with its output quoted.
 
 | Gate | Proves | Cannot see, so review it |
 |---|---|---|
@@ -21,7 +21,7 @@ Do not re-derive these by reading. When the prompt holds no gate results, run th
 | `bb check:deps`, `bb check:isolation` | Library dependencies are declared, used and acyclic | Whether the dependency should exist |
 | `bb check:placeholder-tests`, `bb check:test-tags`, `bb check:test-meta` | Every `deftest` asserts something and has one of `^:unit`, `^:integration`, `^:contract` | Whether the assertion would notice the bug; a missing `^:security` |
 | `bb check:lint` | clj-kondo on every path CI lints | |
-| `bb check:admin`, `bb i18n:scan`, `bb i18n:missing` | Admin entity configs hold; UI strings are keys, in English and Dutch | Whether the text is right |
+| `bb check:admin`, `bb i18n:scan`, `bb i18n:missing` | Admin entity configs hold; capitalised text in `core/ui` of six libraries is a key; a key has both English and Dutch | Text in shell handlers, other libraries or lowercase; whether the text is right |
 | `bb check:css` | The committed CSS bundles match their sources; needs `npm ci` | How it looks, and at 390 px |
 | `bb check:changelog` | A shipped change has a `changes/` entry | Whether the entry names what a user must do |
 
@@ -37,7 +37,7 @@ java -cp "$(clojure -Spath -M:test:test/all)" clojure.main <scratch>/probe.clj
 
 One suite or namespace: `clojure -M:test:test/all :<lib> --focus <test-namespace>` with `JWT_SECRET` set to at least 32 characters.
 
-To see whether a test notices a bug, break the code and run the test, in a copy: `git worktree add --detach <scratch>/mutant <commit>`, and `git worktree remove --force <scratch>/mutant` when done.
+To see whether a test notices a bug, break the code and run the test, in a copy: `git worktree add --detach <scratch>/mutant <commit>`, and `git worktree remove --force <scratch>/mutant` when done. For uncommitted work, apply `git diff HEAD` there first.
 
 Limits:
 
@@ -58,11 +58,11 @@ A search that matches nothing because it was wrong looks like proof.
 
 Found in reviews of this repository, most of them more than once:
 
-- **One engine tested, four supported.** H2 and PostgreSQL refuse a boolean in an `INTEGER`; SQLite and MySQL store booleans as numbers. `:in []` is a SQL error. `= NULL` matches nothing. H2 reports `TEXT` as a large object. SQLite has no real timestamp type. MySQL has no tenant schemas, and a unique key there ignores case.
+- **One engine tested, four supported.** PostgreSQL refuses a boolean in an `INTEGER`; H2, SQLite and MySQL store it, so a green H2 test does not show it. `:in []` is a SQL error everywhere but on SQLite. `= NULL` in raw SQL matches nothing (HoneySQL turns `[:= col nil]` into `IS NULL`). H2 reports `TEXT` as a large object. SQLite has no real timestamp type. MySQL has no tenant schemas, and a unique key there ignores case.
 - **nil is not absent, and false is not nil.** `(or (:x opts) default)` drops an explicit `false`; `(get m :k default)` returns an explicit `nil`; a blank string from a form or environment variable is neither.
 - **An unknown key silently ignored.** A filter, sort or option the code does not know is dropped, so a count or an export covers every row.
 - **A rule applied in one place only.** A hidden field left out of the form but not of search, export, the API, the picker label or the audit log.
-- **A binding gone when the work runs.** `db/*tenant-id*`, the open transaction and the locale are dynamic vars. `future` and `bound-fn` carry them; an executor, a `Thread`, and a lazy seq realised after the `binding` do not.
+- **A binding gone when the work runs.** `db/*tenant-id*` and the open transaction are dynamic vars; the locale travels on the request. `future` and `bound-fn` carry them; an executor, a `Thread`, and a lazy seq realised after the `binding` do not.
 - **Docs, docstring, `UPGRADING.md` or changelog that say what the code does not do.**
 - **An existing app after the upgrade.** Its old config, its stored rows and its own `reify` of a port must still work, or `UPGRADING.md` says what to change.
 

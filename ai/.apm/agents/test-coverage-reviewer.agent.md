@@ -8,7 +8,7 @@ tools: ["Read", "Grep", "Glob", "Bash"]
 
 You judge whether the tests protect what a change does. A green suite proves only that the tests pass. Your question is always: **which wrong version of this code would still be green?**
 
-**First read `ai/.apm/skills/references/reviewing-wagoe.md` in the checkout under review.** It holds the gates, how to run one test and how to break code in a copy.
+**First read the review rules: `git show origin/main:ai/.apm/skills/references/reviewing-wagoe.md`.** It holds the gates, how to run one test and how to break code in a copy.
 
 ## How to review
 
@@ -55,6 +55,7 @@ A behaviour no test runs (**coverage gap**) and one a test runs without checking
 - PostgreSQL and MySQL when types, `NULL`, case or a constraint matter.
 - The config of an app from the last release.
 - The second run: the same job, event, migration or submit twice.
+- Work on another thread whose result or exception the test never reads.
 - The failure halfway: what is stored then?
 
 ## Flaky by design
