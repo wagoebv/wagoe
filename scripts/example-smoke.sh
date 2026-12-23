@@ -206,7 +206,8 @@ ok "the demo seed fills the admin: products, orders and items, users, groups, wo
 # macOS LICENSE collision (BOU-549) — new_test.clj guards that — but it proves
 # the template's build produces a jar that boots.
 cleanup
-clojure -T:build uber > /tmp/shop-uber.log 2>&1 \
+# One processor: the build resolves in parallel otherwise (BOU-1231).
+JAVA_OPTS=-XX:ActiveProcessorCount=1 clojure -T:build uber > /tmp/shop-uber.log 2>&1 \
   || { log_excerpt /tmp/shop-uber.log 30; fail "clojure -T:build uber failed"; }
 java -jar target/shop-0.1.0.jar > /tmp/shop-jar.log 2>&1 &
 APP_PID=$!

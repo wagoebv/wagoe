@@ -255,7 +255,7 @@ if (echo > /dev/tcp/127.0.0.1/3000) 2>/dev/null; then
   # `clojure -M:repl` only starts nREPL — the HTTP server binds inside (go).
   # Without this the app never attempted port 3000, and the case reported "no
   # message about the occupied port" about a bind that never happened.
-  bash -ic "cd /root/alpha && set -a && . ./.env 2>/dev/null; set +a; timeout 300 clojure -M:repl" >/tmp/portboot.log 2>&1 &
+  bash -ic "cd /root/alpha && set -a && . ./.env 2>/dev/null; set +a; CLJ_JVM_OPTS=-XX:ActiveProcessorCount=1 timeout 300 clojure -M:repl" >/tmp/portboot.log 2>&1 &
   for _ in $(seq 1 90); do (echo > /dev/tcp/127.0.0.1/7888) 2>/dev/null && break; sleep 2; done
   if (echo > /dev/tcp/127.0.0.1/7888) 2>/dev/null; then
     bash -ic "clj-nrepl-eval -p 7888 \"(go)\"" >/tmp/portgo.log 2>&1 || true

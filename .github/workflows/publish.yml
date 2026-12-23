@@ -53,6 +53,10 @@ jobs:
     # them. See the note in dev-docs/reference/publishing.adoc.
     environment: release
     runs-on: ubuntu-latest
+    env:
+      # Serial resolution, see .github/actions/clojure-deps (BOU-1231).
+      CLJ_JVM_OPTS: -XX:ActiveProcessorCount=1
+      JAVA_OPTS: -XX:ActiveProcessorCount=1
     permissions:
       contents: read
       actions: read

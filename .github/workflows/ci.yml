@@ -1571,6 +1571,9 @@ jobs:
   build-uberjar:
     name: Build Uberjar
     runs-on: ubuntu-latest
+    env:
+      # build.clj resolves in its own JVM; `java -jar` ignores this (BOU-1231).
+      JAVA_OPTS: -XX:ActiveProcessorCount=1
     needs: [warm-deps, changes]
     if: needs.changes.outputs.full == 'true'
 
