@@ -322,6 +322,8 @@ bb e2e                                       # browser suite; needs Chromium
   `TIMESTAMP WITH TIME ZONE`.
 - A checkbox posts `"true"`, and with its hidden twin `["false" "true"]`:
   treat every form value as possibly a vector.
+- On an edit, the box of a NULL that is not required has no hidden twin: left
+  alone it sends nothing, and the NULL stays (`introspection/keeps-null?`).
 
 ### Column widths
 

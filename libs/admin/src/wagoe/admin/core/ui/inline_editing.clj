@@ -4,6 +4,7 @@
    Pure Hiccup generators for the editable-cell display mode, the inline
    edit form, and the inline edit form with a validation error."
   (:require [wagoe.admin.core.ui.base :as base]
+            [wagoe.admin.core.schema-introspection :as introspection]
             [wagoe.admin.core.ui.list :as list]
             [wagoe.shared.ui.core.components :as ui]
             [wagoe.shared.ui.core.icons :as icons]
@@ -130,7 +131,8 @@
        ;; The hidden "false" is what an unticked box sends; without it the
        ;; field arrived as nil, and a required boolean could not be unticked.
        (= widget-type :checkbox)
-       (list [:input {:type "hidden" :name (name field) :value "false"}]
+       (list (when-not (introspection/keeps-null? field-config value)
+               [:input {:type "hidden" :name (name field) :value "false"}])
              [:input {:type "checkbox"
                       :name (name field)
                       :value "true"
@@ -202,7 +204,8 @@
         (temporal-inline-input field widget-type value required? display true)
 
         (= widget-type :checkbox)
-        (list [:input {:type "hidden" :name (name field) :value "false"}]
+        (list (when-not (introspection/keeps-null? field-config value)
+                [:input {:type "hidden" :name (name field) :value "false"}])
               [:input {:type "checkbox"
                        :name (name field)
                        :value "true"

@@ -142,7 +142,11 @@
              (first result)))
       (is (= [:input {:type "checkbox" :name "terms" :id "terms" :value "accepted"
                       :checked true :required true :class "form-checkbox"}]
-             (second result))))))
+             (second result)))))
+
+  (testing ":send-unchecked? false leaves only the box, without the option as an attribute"
+    (is (= [[:input {:type "checkbox" :name "flag" :id "flag" :value "true" :class "form-checkbox"}]]
+           (remove nil? (components/checkbox :flag nil {:send-unchecked? false}))))))
 
 ;; =============================================================================
 ;; Form Structure Tests

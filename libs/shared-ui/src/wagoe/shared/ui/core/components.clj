@@ -132,6 +132,8 @@
      opts: Optional map with additional attributes like :value, :class.
            :required means 'must be ticked' (accept the terms), not 'must
            have a value': the hidden field always sends one.
+           :send-unchecked? false leaves the hidden field out, so an
+           unticked box sends nothing.
      
    Returns:
      Hiccup checkbox input elements (hidden + checkbox) as a list"
@@ -145,9 +147,10 @@
         checked-attrs (when checked? {:checked true})]
     (list
      ;; Hidden field ensures "false" is sent when checkbox is unchecked
-     [:input {:type "hidden" :name field-name :value "false"}]
+     (when (:send-unchecked? opts true)
+       [:input {:type "hidden" :name field-name :value "false"}])
      ;; Checkbox - when checked, its value="true" overrides the hidden false
-     [:input (-> (merge base-attrs checked-attrs opts)
+     [:input (-> (merge base-attrs checked-attrs (dissoc opts :send-unchecked?))
                  (merge-class "form-checkbox"))])))
 
 (defn- control? [node]
