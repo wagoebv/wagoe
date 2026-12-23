@@ -338,7 +338,7 @@ All contributions must meet these standards:
 - [ ] **Schema Validation**: All inputs validated with Malli schemas
 - [ ] **Error Handling**: Proper error handling and logging
 - [ ] **Commit**: names its Linear ticket; shipped code has a `changes/` fragment
-- [ ] **Review**: simplified and reviewed before the PR opens, and approved unless `approval-gate` passes without
+- [ ] **Review**: reviewed before auto-merge, and approved unless `approval-gate` passes without
 
 ### 🧪 **Testing Standards**
 
