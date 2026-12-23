@@ -27,7 +27,7 @@ A worktree with uncommitted changes is refused: report it, never `--force`. A cl
 
 ## 1. Pick and claim
 
-1. With an id in `$ARGUMENTS`, take that ticket. Without one, pick the next: the active release is the lowest `Wagoe 1.x` project in Linear that is not Completed (`ListProjects`); take its unfinished code tickets, Backlog included (`ListIssues` with a Project view), a ticket that blocks others first, then highest priority, then oldest. Skip a ticket assigned to someone else, and one that changes a stable port another open PR changes; say which you skipped.
+1. With an id in `$ARGUMENTS`, take that ticket. Without one, find the active release: the open `Wagoe 1.x` project with the lowest version (`ListProjects`; not Completed or Canceled). From its code tickets in Backlog or Todo (`ListIssues`), take one that blocks others first, then the highest priority, then the oldest. Skip a ticket that is blocked, is assigned to someone else, or changes a stable port another open PR changes; say which you skipped.
 2. Read it: `RetrieveEntities` with `description`, `comments` and `parentIssue` selected (images via `ExtractImages`). If it is not a code change or the ask is unclear, stop and ask.
 3. Claim it: set it **In Progress**, assigned to me. Read it back; if someone else holds it, drop it and pick again.
 4. Work in its own worktree, named after Linear's `gitBranchName`, so other tickets can run beside it:
@@ -79,9 +79,9 @@ Write short (AGENTS.md "Write short"); add no attribution footer or `Co-Authored
 
    A large change across several libraries may use the `review-pr local` skill instead. A trivial PR (a typo, one docs line) skips the review and says so in its description.
 2. Watch PR CI meanwhile: `gh pr checks <n>`. A red check is fixed like a finding.
-3. Fix the blocking findings (CRITICAL, IMPORTANT, a red check). Fix each non-blocking one, file a Linear ticket for it, or reject it with a reason. Push the fixes.
-4. Ask the reviewer that found it to re-review the fix only, through SendMessage with the diff since its review; if it cannot be resumed, launch a fresh reviewer of the same type on that diff. Do not review the whole PR again.
-5. When the PR changes what a user sees (Hiccup, CSS, JS, a web handler), open the changed screen in the running app, on a phone width too, and walk each "Done when". Start it as `verify-pr` step 3 says, and stop it afterwards. A screen that is wrong is a blocking finding. `verify-pr` itself is for a session with the developer.
+3. When the PR changes what a user sees (Hiccup, CSS, JS, a web handler), open the changed screen in the running app, on a phone width too, and walk each "Done when". Start it as `verify-pr` step 3.4 says, and stop it afterwards. A wrong screen is a blocking finding. Don't run `verify-pr` itself: it needs the developer.
+4. Fix the blocking findings (CRITICAL, IMPORTANT, a red check). Fix each non-blocking one, file a Linear ticket for it, or reject it with a reason. Push the fixes.
+5. Ask the reviewer that found it (`code-quality-reviewer` for a wrong screen, and look again) to re-review the fix only, through SendMessage with the diff since its review; if it cannot be resumed, launch a fresh reviewer of the same type on that diff. Do not review the whole PR again.
 6. Post the findings and what became of them, and what you saw in the app, as a PR comment, with `gh pr comment --body-file`, so the approver reads them beside the diff.
 7. Ask the developer for the `approved` label unless the PR is docs and tests only. A push after the label voids it, so ask once the fixes are in. Enable auto-merge with `gh pr merge --auto --merge` only when `approval-gate` on the current head is green (`gh pr checks <n>`), never straight after a push (BOU-1134). If auto-merge is refused, report the PR and leave the merge to the developer.
 
@@ -96,4 +96,4 @@ Never push to `main`, tag, run `bb release`, pass `--no-verify` or add the `appr
 
 ## 7. Next
 
-Report in two or three lines: ticket, PR, what changed. Go back to step 1 for the next ticket without waiting for the merge. Stop when the user says so or the release has no code ticket left. Keep at most three PRs open: with three waiting, finish those first.
+Report in two or three lines: ticket, PR, what changed. With three of your PRs open, finish those first; if they only wait for the label, list them and stop. Otherwise go back to step 1 without waiting for the merge. Stop when the user says so or the release has no code ticket left.

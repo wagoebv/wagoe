@@ -124,8 +124,8 @@ Since 26 November 2026 (ADR-045):
    `git worktree add ../wagoe-<ticket> -b <branch> origin/main`, then `npm ci` in it.
 2. Keep it small: one ticket, one PR. Two tickets that change the same stable
    port run one after the other, or as a stacked PR.
-3. Review it before the PR opens ("Review before the pull request" below).
-4. Push the branch and open the PR with `Fixes BOU-123` in the description.
+3. Push the branch and open the PR with `Fixes BOU-123` in the description.
+4. Review it beside PR CI ("Review beside PR CI" below).
    Enable auto-merge (`gh pr merge --auto --merge`) after the review, once
    `approval-gate` on the current head is green.
 5. The PR runs CI's fast layer. The merge queue then tests it on top of the PRs
@@ -140,8 +140,7 @@ the label; a new push removes it. Breaking changes, stable ports, security and
 migrations say so in the description.
 
 **Linear** follows GitHub through its integration: the branch moves the ticket
-to In Progress, the PR to In Review, the merge to Done. Until it is connected
-(BOU-1119), set the status by hand.
+to In Progress, the PR to In Review, the merge to Done.
 
 **A red main** can still happen in what the queue does not run. CI opens a
 "main is red" issue: revert first in a PR, debug afterwards.
