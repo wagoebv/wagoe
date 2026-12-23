@@ -100,6 +100,7 @@ Determine which agents to dispatch based on the changes:
 | `test-coverage-reviewer` | Source files changed, not only config or docs |
 | `error-handling-reviewer` | The change can fail in a new way: I/O, parsing, `try`/`catch`, `ex-info`, `{:success? false}` or `{:error …}`, jobs, events, boot |
 | `security-reviewer` | Authentication, sessions, cookies, tenancy, authorisation, crypto, secrets, input that reaches SQL, HTML, a file, a host or a redirect; dependency files, `.github/`, vendored assets |
+| `ui-reviewer` | What a user sees changed: Hiccup, CSS or Tailwind sources, client-side JavaScript, UI translations. Not for a handler that only answers JSON |
 | `story-conformance-reviewer` | A story contract was found in 2b |
 | `operational-reviewer` | The contract has numeric targets or operational invariants (threads, lifecycle, delivery, failure rules) |
 

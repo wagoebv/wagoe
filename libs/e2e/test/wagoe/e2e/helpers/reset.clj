@@ -4,8 +4,10 @@
   (:require [clj-http.client :as http]
             [cheshire.core :as json]))
 
-(defn default-base-url []
-  "http://localhost:3100")
+(defn default-base-url
+  "The app under test: WAGOE_E2E_URL, or the server `bb e2e` starts."
+  []
+  (or (System/getenv "WAGOE_E2E_URL") "http://localhost:3100"))
 
 (defn parse-seed-response [body]
   (:seeded body))
@@ -15,7 +17,7 @@
    SeedResult (tenant/admin/user with IDs + plain-text passwords).
 
    Options:
-     :base-url  (default http://localhost:3100)
+     :base-url  (default `default-base-url`)
      :seed      :baseline | :empty  (default :baseline)
 
    Throws ex-info on non-200 or on :ok false in the body."

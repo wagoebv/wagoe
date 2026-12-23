@@ -283,7 +283,10 @@
                  exit   (try
                           (wait-for-server "http://localhost:3100/web/login" 60)
                           (println "e2e: running kaocha :e2e suite")
-                          (:exit (apply process/shell {:continue true}
+                          ;; Pinned like HTTP_PORT: this server, whatever
+                          ;; the caller's shell points the helpers at.
+                          (:exit (apply process/shell {:continue  true
+                                                       :extra-env {"WAGOE_E2E_URL" "http://localhost:3100"}}
                                         "clojure" "-M:test:e2e"
                                         "--config-file" "tests.e2e.edn"
                                         ":e2e" *command-line-args*))

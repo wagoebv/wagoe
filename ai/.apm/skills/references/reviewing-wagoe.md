@@ -24,7 +24,7 @@ Do not re-derive these by reading. Run the ones that fit the diff and have no re
 | `bb check:admin`, `bb i18n:scan`, `bb i18n:missing` | Admin entity configs hold; capitalised text in `core/ui` of six libraries is a key; an English key has a Dutch one | Text in shell handlers, other libraries or lowercase; whether the text is right |
 | `bb i18n:unused` | Nothing: it lists keys it does not find literally in six libraries, and never fails on them | A use in another library, or a key built in code: search before you call one unused |
 | `bb docs:lint` | A documented command names an alias that exists; no ticket id on a published page | A `bb` task that does not exist; its broken links and unknown namespaces do not fail |
-| `bb check:css` | The committed CSS bundles match their sources; needs `npm ci` | How it looks, and at 390 px |
+| `bb check:css` | The committed CSS bundles match their sources; needs `npm ci` | How it looks, also at 390 px and in the dark theme: `ui-reviewer` runs the app |
 | `bb check:changelog` | A shipped change has a `changes/` entry | Whether the entry names what a user must do |
 
 ## Prove it by running
