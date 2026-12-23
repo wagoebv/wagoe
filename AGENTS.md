@@ -113,6 +113,7 @@ Use `wagoe list modules` to check stability. In stable 1.x libraries:
 
 - Add a new protocol for a new capability; never add methods or arities to an existing protocol.
 - Check capabilities once at component startup with `satisfies?`. Keep the old path when safe; otherwise refuse boot with a `WGE-` configuration error naming the missing capability, and register it in `libs/devtools/resources/wagoe/devtools/error_catalog.edn`.
+- Give a new port a contract suite and a mention on the library's docs page; `bb check:tier` fails without.
 - Never remove, rename or move protocols, methods or arities. Deprecate with `^:deprecated` and `### Deprecated`; keep until 2.0.
 - Ask before introducing an urgent security break. Name each affected method in backticks under `### Breaking` in the change's `changes/<TICKET>.md`, and add an item for it, with the release's version, under "Security breaks in 1.x" on the stability page; `bb check:changelog` refuses a break without one.
 

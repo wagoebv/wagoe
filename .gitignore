@@ -72,6 +72,7 @@ existing-dir/
 !.wagoe/check-vulns.edn
 !.wagoe/check-admin.edn
 !.wagoe/check-deps.edn
+!.wagoe/check-tier.edn
 
 # Claude Code local settings
 .claude/settings.local.json

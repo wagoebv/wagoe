@@ -183,6 +183,11 @@
     :scope :monorepo
     :label "Stable ports match the last release"
     :cmd   ["bb" "check:ports-diff"]}
+   ;; "Stable" was a word in the catalogue that nothing checked (BOU-888).
+   {:id    :tier
+    :scope :monorepo
+    :label "Stable libraries meet the checklist"
+    :cmd   ["bb" "check:tier"]}
    ;; "30 independently publishable libraries" was documented and never
    ;; checked. The CI matrix job compiles each library against its own
    ;; deps.edn; this catches what a compile cannot see, which turned out to be

@@ -33,6 +33,7 @@
             [wagoe.tools.check-hygiene :as check-hygiene]
             [wagoe.tools.check-changelog :as check-changelog]
             [wagoe.tools.check-ports-diff :as check-ports-diff]
+            [wagoe.tools.check-tier :as check-tier]
             [wagoe.tools.check-doc-counts :as check-doc-counts]
             [wagoe.tools.check-versions :as check-versions]
             [wagoe.tools.check-isolation :as check-isolation]
@@ -935,7 +936,7 @@
   #{:hygiene :deps :fcis :placeholder-tests :docs-lint
     :test-meta :test-tags :ports :poms :agents :doctor :linting :no-boundary
     :doc-counts :branch-protection :versions :changelog :isolation
-    :error-shape :jdk :roadmap :ports-diff :links :tests :css :permission-labels})
+    :error-shape :jdk :roadmap :ports-diff :tier :links :tests :css :permission-labels})
 
 ;; =============================================================================
 ;; check:roadmap
@@ -1211,6 +1212,24 @@
 
     (testing "and an unchanged protocol is not reported"
       (is (empty? (check-ports-diff/changes base base))))))
+
+;; =============================================================================
+;; check:tier
+;; =============================================================================
+
+(deftest ^:unit tier-gate-fires-test
+  ;; On the real tree: with no exceptions the gate has gaps to report, and with
+  ;; the ones on file it has none and none is stale.
+  (let [ctx      (check-tier/context)
+        found    (mapcat #(check-tier/findings ctx %) ["payments" "storage" "ui-style"])
+        allowed  (set (filter (comp #{"payments" "storage" "ui-style"} :lib)
+                              (check-tier/exceptions (edn/read-string (slurp check-tier/config-path)))))]
+    (testing "a stable library that misses a rule fails"
+      (is (some #{{:lib "storage" :rule :contract :item "IFileStorage"}}
+                (:failing (check-tier/verdict found (:tiers ctx) #{})))))
+    (testing "and the exceptions on file cover exactly what is missing"
+      (is (= {:failing [] :stale [] :incubating nil}
+             (check-tier/verdict found (:tiers ctx) allowed))))))
 
 ;; =============================================================================
 ;; check:changelog

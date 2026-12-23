@@ -204,9 +204,9 @@ becoming public API (BOU-1033):
   Never add a method to an existing protocol of a stable library: add a new
   protocol. `bb check:ports-diff` fails CI on a gained method.
 - **The commit that finishes the ticket** removes `^:no-doc` (or promotes the
-  library) and adds its changelog fragment.
+  library, once `bb check:tier` lists nothing under it) and adds its changelog fragment.
 
-Only `check:ports-diff` is automated; `^:no-doc` and the tiers rely on review.
+`check:ports-diff` and `check:tier` are automated; `^:no-doc` relies on review.
 
 ### 🔍 **Review beside PR CI**
 
