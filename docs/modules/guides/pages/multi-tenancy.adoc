@@ -150,7 +150,8 @@ are served at `/api/v1/...`, the ones under `:web` at `/web/...`.
 
 For server-rendered HTML routes, use `require-web-tenant-admin`.
 It redirects to `/web/login?return-to=<uri>` for `/web/*` paths
-instead of returning a bare JSON 403:
+instead of returning a bare JSON 403. An htmx request gets an `HX-Redirect`
+there, with the page it was made on as `return-to`:
 
 [source,clojure]
 ----

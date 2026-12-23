@@ -49,15 +49,19 @@
 (defn login-redirect
   "Sends a browser to the login form, which returns it here afterwards. An htmx
    request gets HX-Redirect and returns to the page it was made on: htmx would
-   follow a 302 itself and swap the login page into its target. A boosted one
-   swaps the whole body and takes the 302."
+   follow a 302 itself and swap the login page into its target. That answer is
+   a 401, so an audit log counts it as refused, and is not stored: Back would
+   show the empty body as the page. A boosted request swaps the whole body and
+   takes the 302."
   [request]
   (let [login (fn [path]
                 (cond-> "/web/login"
                   path (str "?return-to=" (java.net.URLEncoder/encode (str path) "UTF-8"))))]
     (if (and (htmx? request)
              (not= "true" (get-in request [:headers "hx-boosted"])))
-      {:status 200 :headers {"HX-Redirect" (login (current-page request))} :body ""}
+      {:status  401
+       :headers {"HX-Redirect" (login (current-page request)) "Cache-Control" "no-store"}
+       :body    ""}
       {:status 302 :headers {"Location" (login (:uri request))} :body ""})))
 
 (defn unauthorized-response

@@ -556,7 +556,7 @@
   "Requires the current user to have the :admin role in the active tenant membership.
 
    Like require-tenant-admin, but web-aware: when the request URI starts with /web
-   it redirects to /web/login (302) instead of returning a JSON 403. Use this on
+   it sends the browser to /web/login instead of returning a JSON 403. Use this on
    HTML routes so the browser lands on the login page rather than a bare error body.
 
    Usage:

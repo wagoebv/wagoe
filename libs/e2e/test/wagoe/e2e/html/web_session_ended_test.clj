@@ -36,3 +36,16 @@
         (sign-in! pg)
         (ok! (page/wait-for-url pg #"^(?!.*/web/login).*" {:timeout 10000.0}))
         (is (str/ends-with? (page/url pg) path))))))
+
+(deftest ^:integration ^:e2e back-from-login-is-not-a-blank-page
+  ;; The refresh asks for the page's own URL: a stored empty answer would be
+  ;; what Back shows
+  (spel/with-testing-page [pg]
+    (admin/login-as-admin! pg fx/*seed*)
+    (goto! pg (admin/app-url "/web/admin/users?sort=email&dir=asc&page=1&page-size=20"))
+    (.clearCookies (.context ^com.microsoft.playwright.Page pg))
+    (page/evaluate pg "void htmx.trigger(document.body, 'entityUpdated')")
+    (ok! (page/wait-for-url pg #".*/web/login\?return-to=.*" {:timeout 10000.0}))
+    (page/go-back pg)
+    (ok! (page/wait-for-load-state pg))
+    (is (seq (str/trim (page/evaluate pg "document.body.innerText"))))))

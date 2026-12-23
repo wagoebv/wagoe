@@ -486,8 +486,7 @@ input[type="number"] {
 }
 
 .help-text {
-  @apply mt-1 block text-xs;
-  color: var(--text-muted);
+  @apply mt-1 block text-xs text-base-content/70;
 }
 
 .field-errors {
@@ -1014,8 +1013,7 @@ input[type="number"] {
 }
 
 .code-number {
-  @apply text-xs;
-  color: var(--text-muted);
+  @apply text-xs text-base-content/70;
 }
 
 .backup-code-item code {

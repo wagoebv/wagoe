@@ -47,7 +47,10 @@
       (is (= {:status 302 :headers {"Location" "/web/login?return-to=%2Fweb%2Fprofile"} :body ""}
              (access/login-redirect {:uri "/web/profile"}))))
     (testing "an htmx request: the browser itself goes, and returns to the page, not the fragment"
-      (is (= {:status 200 :headers {"HX-Redirect" "/web/login?return-to=%2Fweb%2Fadmin%2Fusers%3Fpage%3D2%26q%3Da"} :body ""}
+      (is (= {:status  401
+              :headers {"HX-Redirect"   "/web/login?return-to=%2Fweb%2Fadmin%2Fusers%3Fpage%3D2%26q%3Da"
+                        "Cache-Control" "no-store"}
+              :body    ""}
              (fragment {"hx-current-url" "https://app.test/web/admin/users?page=2&q=a#top"}))))
     (testing "a current URL that would lead off this site, or none, is left out"
       (doseq [url [nil "" "https://app.test" "//evil.test/x" "https://app.test//evil.test/x" "https://app.test/\\evil.test"
