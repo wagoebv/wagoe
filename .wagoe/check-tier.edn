@@ -15,7 +15,7 @@
    :why   "The page predates this checklist and lacks these."}
   {:lib "admin" :rule :stable-deps
    :items ["config"]
-   :why   "Reads its settings through config, which is incubating: too few tests for the boot path."}
+   :why   "Reads its settings through config, which is incubating until its :used-by is known."}
   {:lib "admin" :rule :used-by
    :items [":used-by"]
    :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
@@ -139,7 +139,7 @@
    :why   "The page predates this checklist and lacks these."}
   {:lib "platform" :rule :stable-deps
    :items ["config"]
-   :why   "Reads its settings through config, which is incubating: too few tests for the boot path."}
+   :why   "Reads its settings through config, which is incubating until its :used-by is known."}
   {:lib "platform" :rule :used-by
    :items [":used-by"]
    :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
@@ -154,7 +154,7 @@
    :why   "The page predates this checklist and lacks these."}
   {:lib "platform-sql" :rule :stable-deps
    :items ["config"]
-   :why   "Reads its settings through config, which is incubating: too few tests for the boot path."}
+   :why   "Reads its settings through config, which is incubating until its :used-by is known."}
   {:lib "platform-sql" :rule :used-by
    :items [":used-by"]
    :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
@@ -169,7 +169,7 @@
    :why   "The page predates this checklist and lacks these."}
   {:lib "push" :rule :stable-deps
    :items ["config"]
-   :why   "Reads its settings through config, which is incubating: too few tests for the boot path."}
+   :why   "Reads its settings through config, which is incubating until its :used-by is known."}
   {:lib "push" :rule :used-by
    :items [":used-by"]
    :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
@@ -212,7 +212,7 @@
    :why   "The page predates this checklist and lacks these."}
   {:lib "storage" :rule :stable-deps
    :items ["config"]
-   :why   "Reads its settings through config, which is incubating: too few tests for the boot path."}
+   :why   "Reads its settings through config, which is incubating until its :used-by is known."}
   {:lib "storage" :rule :used-by
    :items [":used-by"]
    :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
@@ -265,7 +265,7 @@
    :why   "The page predates this checklist and lacks these."}
   {:lib "user" :rule :stable-deps
    :items ["config"]
-   :why   "Reads its settings through config, which is incubating: too few tests for the boot path."}
+   :why   "Reads its settings through config, which is incubating until its :used-by is known."}
   {:lib "user" :rule :used-by
    :items [":used-by"]
    :why   "Not recorded yet: only a maintainer knows which app runs it in production."}]}

@@ -33,17 +33,56 @@
   (testing "no adapter at all is an error, not a default"
     ;; Falling back to something would boot an application against a database
     ;; nobody chose.
-    (is (thrown? clojure.lang.ExceptionInfo (sut/db-adapter {:active {}})))
-    (is (thrown? clojure.lang.ExceptionInfo (sut/db-spec {:active {}})))))
+    (doseq [f [sut/db-adapter sut/db-spec]]
+      (is (= :configuration-error
+             (:type (ex-data (try (f {:active {}}) (catch clojure.lang.ExceptionInfo e e)))))))
+    (is (= :configuration-error
+           (:type (ex-data (try (sut/db-spec-for-adapter :oracle {}) (catch clojure.lang.ExceptionInfo e e)))))))
+
+  (testing "h2, in memory or in a file"
+    (is (= {:adapter :h2 :database-path "mem:wagoe;DB_CLOSE_DELAY=-1"}
+           (sut/db-spec {:active {:wagoe/h2 {:memory true}}})))
+    (is (= {:adapter :h2 :database-path "./app"} (sut/db-spec {:active {:wagoe/h2 {:db "./app"}}}))))
+
+  (testing "mysql keeps an explicit nil :sql-mode, which turns strict mode off"
+    (let [cfg {:host "db" :port 3306 :dbname "app" :user "u" :password "p"}]
+      (is (not (contains? (sut/db-spec {:active {:wagoe/mysql cfg}}) :sql-mode)))
+      (is (= {:adapter :mysql :host "db" :port 3306 :name "app" :username "u" :password "p" :sql-mode nil}
+             (sut/db-spec {:active {:wagoe/mysql (assoc cfg :sql-mode nil)}})))))
+
+  (testing "the pool and the boot migration switch pass through"
+    (is (= {:adapter :sqlite :database-path "a.db" :pool {:maximum-pool-size 2} :migrate-on-start? true}
+           (sut/db-spec {:active {:wagoe/sqlite {:db "a.db" :pool {:maximum-pool-size 2}
+                                                 :migrate-on-start? true}}})))))
 
 (deftest ^:unit optional-sections-default-rather-than-throw
   ;; Read on every boot, and absent in most configs. Throwing here would make
   ;; every optional feature mandatory.
-  (testing "error reporting"
-    (is (= {:provider :no-op} (sut/error-reporting-config {:active {}}))))
+  (doseq [f [sut/logging-config sut/metrics-config sut/tracing-config sut/error-reporting-config]]
+    (is (= {:provider :no-op} (f {:active {}}))))
+  (is (= {} (sut/app-config {:active {}}) (sut/user-validation-config {:active {}})))
+  (is (nil? (sut/default-tenant-id {:active {}}))))
 
-  (testing "user validation"
-    (is (map? (sut/user-validation-config {:active {}})))))
+(deftest ^:unit accessors-return-their-section
+  (doseq [[f k] {sut/logging-config         :wagoe/logging
+                 sut/metrics-config         :wagoe/metrics
+                 sut/tracing-config         :wagoe/tracing
+                 sut/error-reporting-config :wagoe/error-reporting}]
+    (is (= {:provider :x} (f {:active {k {:provider :x}}})) (str k)))
+  (let [settings {:name "app" :default-tenant-id "t-1" :user-validation {:password-policy {:min-length 12}}}
+        config   {:active {:wagoe/settings settings}}]
+    (is (= settings (sut/app-config config)))
+    (is (= "t-1" (sut/default-tenant-id config)))
+    (is (= {:password-policy {:min-length 12}} (sut/user-validation-config config)))))
+
+(deftest ^:unit http-config-defaults-and-explicit-nils
+  (is (= {:port 3000 :host "0.0.0.0" :join? false :port-range nil :drain-timeout-ms 30000 :virtual-threads? false}
+         (sut/http-config {:active {}})))
+  (testing "an explicit nil differs from an absent key"
+    (is (= {:drain-timeout-ms nil :max-request-body nil :max-virtual-threads 8}
+           (select-keys (sut/http-config {:active {:wagoe/http {:drain-timeout-ms nil :max-request-body nil
+                                                                :max-virtual-threads 8}}})
+                        [:drain-timeout-ms :max-request-body :max-virtual-threads])))))
 
 ;; =============================================================================
 ;; #include inside a jar (BOU-563)
@@ -82,6 +121,46 @@
     (is (re-find #"admin/gone\.edn" (str (ex-message e))))
     (is (re-find #"conf/test/config\.edn" (str (ex-message e))))))
 
+(defn- with-classpath
+  "Call `f` with only `urls` on the context classpath."
+  [urls f]
+  (let [t   (Thread/currentThread)
+        old (.getContextClassLoader t)]
+    (try (.setContextClassLoader t (java.net.URLClassLoader. (into-array java.net.URL urls) nil))
+         (f)
+         (finally (.setContextClassLoader t old)))))
+
+(defn- jar-classpath [entries]
+  [(.toURL (.toURI (temp-jar entries)))])
+
+(deftest ^:unit load-config-reads-the-file-of-the-profile
+  (let [cp (jar-classpath
+            {"conf/prod/config.edn" "{:from \"prod\" :level #profile {:prod :warn :default :debug}}"
+             "conf/test/config.edn" "{:from \"test\" :level #profile {:prod :warn :default :debug}}"})]
+    (with-classpath cp
+      (fn []
+        (doseq [p [:prod "prod" :production " Production "]]
+          (is (= {:from "prod" :level :warn :wagoe/profile :prod} (sut/load-config {:profile p}))
+              (pr-str p)))
+        (is (= {:from "test" :level :debug :wagoe/profile :test} (sut/load-config {:profile :testing})))
+        (testing "no profile, nil or a blank one means the active profile"
+          (with-redefs [sut/active-profile (constantly :prod)]
+            (doseq [opts [{} {:profile nil} {:profile " "}]]
+              (is (= :prod (:wagoe/profile (sut/load-config opts))) (pr-str opts)))))))))
+
+(deftest ^:unit the-documented-tags-read
+  ;; The tags the config page lists. Dropping one breaks every config that uses it.
+  (let [cp (jar-classpath
+            {"conf/test/config.edn"
+             "{:env #env PATH :or #or [#env WAGOE_TEST_NEVER_SET \"x\"] :long #long \"5\" :double #double \"0.5\"
+               :boolean #boolean \"true\" :keyword #keyword \"a\" :join #join [\"a\" \"b\"]
+               :profile #profile {:test 1 :default 2} :merge #merge [{:a 1} #include \"more.edn\"]
+               :ref #ref [:join] :secret #secret {:name \"WAGOE_TEST_NEVER_SET\" :default \"s\"}}"
+             "conf/test/more.edn" "{:b 2}"})]
+    (is (= {:env (System/getenv "PATH") :or "x" :long 5 :double 0.5 :boolean true :keyword :a
+            :join "ab" :profile 1 :merge {:a 1 :b 2} :ref "ab" :secret "s"}
+           (dissoc (with-classpath cp #(sut/load-config {:profile :test})) :wagoe/profile)))))
+
 (deftest ^:unit a-missing-profile-names-the-ones-on-the-classpath
   ;; It said [:dev :test :prod] whatever there was, acc included (BOU-820).
   (let [dir (doto (.toFile (java.nio.file.Files/createTempDirectory "wagoe-conf" (make-array java.nio.file.attribute.FileAttribute 0)))
@@ -91,14 +170,13 @@
               (spit (io/file dir "conf" p "config.edn") "{}"))
         _   (.mkdirs (io/file dir "conf" "notes"))
         jar (temp-jar {"conf/" "" "conf/prod/config.edn" "{}" "conf/prod/admin/users.edn" "{}"})
-        cl  (java.net.URLClassLoader. (into-array java.net.URL [(.toURL (.toURI dir)) (.toURL (.toURI jar))]) nil)
-        t   (Thread/currentThread)
-        old (.getContextClassLoader t)
-        e   (try (.setContextClassLoader t cl)
-                 (sut/load-config {:profile :staging}) nil
-                 (catch clojure.lang.ExceptionInfo e e)
-                 (finally (.setContextClassLoader t old)))]
-    (is (= [:acc :dev :prod] (:available-profiles (ex-data e))))))
+        e   (try (with-classpath [(.toURL (.toURI dir)) (.toURL (.toURI jar))]
+                   #(sut/load-config {:profile :staging}))
+                 nil
+                 (catch clojure.lang.ExceptionInfo e e))]
+    (is (= {:type :configuration-error :profile :staging :path "conf/staging/config.edn"
+            :available-profiles [:acc :dev :prod]}
+           (ex-data e)))))
 
 (deftest ^:unit wag-env-names-the-active-profile
   (is (= :dev (sut/active-profile nil)))

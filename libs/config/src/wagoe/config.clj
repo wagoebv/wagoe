@@ -114,7 +114,7 @@
                       {:type :configuration-error :source source-key :symbol sym})))))
 
 (defn declared-secret-sources
-  "The sources the config at `resource` declares under a top-level
+  "Internal. The sources the config at `resource` declares under a top-level
    `:secret-sources {:vault my.app/vault-source}`, each symbol naming an
    `ISecretSource` or a no-argument function returning one. Read before the
    config itself, so every reader of the file sees them — the migration CLI as
@@ -177,21 +177,22 @@
        (mapv keyword)))
 
 (defn load-config
-  "Load configuration from resources/conf/dev/config.edn using Aero.
+  "Load configuration from resources/conf/<profile>/config.edn using Aero.
 
    Args:
-     opts: Optional map with :profile key (defaults to :dev), and
+     opts: Optional map with :profile key (nil or blank means `active-profile`), and
            :secret-sources / :default-secret-source for #secret
 
    Returns:
-     Configuration map with resolved environment variables and profile selection
+     Configuration map with resolved environment variables and profile
+     selection, and the profile itself under :wagoe/profile
 
    Example:
      (load-config)
      (load-config {:profile :test})"
   ([] (load-config {}))
-  ([{:keys [profile] :or {profile (active-profile)} :as opts}]
-   (let [profile (keyword (normalize-env (name profile)))
+  ([{:keys [profile] :as opts}]
+   (let [profile (or (some-> profile name named-profile) (active-profile))
          config-path (str "conf/" (name profile) "/config.edn")
          config-resource (io/resource config-path)]
      (if config-resource
@@ -200,7 +201,8 @@
          (assoc (read-config-resource config-resource profile opts)
                 :wagoe/profile profile))
        (throw (ex-info "Configuration file not found"
-                       {:profile profile
+                       {:type :configuration-error
+                        :profile profile
                         :path config-path
                         :available-profiles (available-profiles)}))))))
 
@@ -236,7 +238,8 @@
   [config]
   (or (active-database-adapter config)
       (throw (ex-info "No active database adapter found in configuration"
-                      {:active-keys (keys (:active config))}))))
+                      {:type :configuration-error
+                       :active-keys (keys (:active config))}))))
 
 (defn- assoc-some-from
   "Copy `ks` from `src` into `m`, skipping nils: a nil `:pool` or
@@ -245,7 +248,7 @@
   (reduce (fn [m k] (if-some [v (get src k)] (assoc m k v) m)) m ks))
 
 (defn db-spec-for-adapter
-  "The adapter-specific half of `db-spec`. Public because the migration
+  "Internal. The adapter-specific half of `db-spec`. Public because the migration
    path's conversion is this one, so the two cannot drift (BOU-647, BOU-658)."
   [adapter adapter-config]
   (let [server #(hash-map :adapter %
@@ -277,7 +280,8 @@
             (assoc :sql-mode (:sql-mode adapter-config)))
 
           (throw (ex-info "Unsupported database adapter"
-                          {:adapter adapter
+                          {:type :configuration-error
+                           :adapter adapter
                            :supported [:sqlite :h2 :postgresql :mysql]})))
         (assoc-some-from adapter-config [:pool]))))
 
@@ -293,18 +297,8 @@
    Example:
      {:adapter :sqlite :database-path \"dev-database.db\"}"
   [config]
-  (let [adapter (db-adapter config)
-        adapter-key (keyword "wagoe" (name adapter))
-        slash-key (keyword (str "wagoe/" (name adapter)))
-        adapter-config (or (get-in config [:active adapter-key])
-                           (get-in config [:active slash-key]))]
-
-    (when-not adapter-config
-      (throw (ex-info "No configuration found for active adapter"
-                      {:adapter adapter
-                       :adapter-key adapter-key
-                       :slash-key slash-key})))
-
+  (let [adapter        (db-adapter config)
+        adapter-config (get-in config [:active (keyword "wagoe" (name adapter))])]
     (cond-> (db-spec-for-adapter adapter adapter-config)
       ;; Carried through for every adapter: `:wagoe/db-context` runs pending
       ;; migrations at boot when it is set, and this map is the only thing it
