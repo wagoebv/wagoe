@@ -56,7 +56,7 @@ Remember which file patterns conflicted — step 3 only regenerates those.
 ### 4. Check the result
 
 ```bash
-clojure -M:clj-kondo --lint src test libs/*/src libs/*/test
+bb check:lint
 bb check:fcis && bb check:ports && bb check:deps
 ```
 

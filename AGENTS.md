@@ -126,7 +126,7 @@ bb test:services up       # Redis + MySQL; PostgreSQL suites use embedded PG
 bb test:all               # main, tools, agents, wagoe-cli and wagoe-mcp
 bb check                 # quality gates, CSS build, tests of what changed; before a PR that reaches far
 bb check-full            # gates + bb test:all + bb e2e, what the merge queue runs
-clojure -M:clj-kondo --lint src test libs/*/src libs/*/test
+bb check:lint            # clj-kondo over every path CI lints (dev/, scripts/, examples/ too)
 ```
 
 Before a PR run `bb check --gates` and the touched suites (the full `bb check` when the change reaches far),

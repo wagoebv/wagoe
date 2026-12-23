@@ -213,7 +213,7 @@ clojure -M:test --watch :core                            # Watch mode
 JWT_SECRET="dev-secret-at-least-32-characters-long" WAG_ENV=test clojure -M:test:test/all
 
 # Linting
-clojure -M:clj-kondo --lint src test libs/*/src libs/*/test
+bb check:lint
 
 # REPL (nREPL on port 7888)
 clojure -M:repl-clj

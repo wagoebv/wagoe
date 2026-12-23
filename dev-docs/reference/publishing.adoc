@@ -374,7 +374,7 @@ commit (`gh api repos/<owner>/<repo>/commits/<tag> --jq .sha`) and replace both.
 Before pushing a release tag:
 
 * [ ] All tests pass: `bb test:all` (not just `clojure -M:test` — see AGENTS.md on test surfaces)
-* [ ] No lint errors: `clojure -M:clj-kondo --lint src test libs/*/src libs/*/test`
+* [ ] No lint errors: `bb check:lint`
 * [ ] All quality gates pass: `bb check` (a failing gate always exits non-zero;
   `--ci` is accepted but no longer needed)
 * [ ] `CHANGELOG.md` updated

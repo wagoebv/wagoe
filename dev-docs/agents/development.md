@@ -81,7 +81,7 @@ clojure -M:test:test/all --focus validation-test            # Single namespace
 UPDATE_SNAPSHOTS=true clojure -M:test:test/all --focus user-validation-snapshot-test
 
 # Code Quality
-clojure -M:clj-kondo --lint src test libs/*/src libs/*/test  # Lint all code
+bb check:lint                    # Lint all code, the paths CI lints
 
 # REPL Development
 clojure -M:repl-clj                                # Start REPL (nREPL on port 7888)
