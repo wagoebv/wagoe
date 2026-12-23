@@ -34,7 +34,7 @@ WAGOE_E2E_URL=http://localhost:3150 java -cp "$(clojure -Spath -M:test:e2e)" \
 
 It signs in as the admin and opens each page at 390 and 1440 px, light and dark. It prints axe's serious violations, sideways scroll, failed requests and script errors, and writes a picture of each. With `--nl` before the paths the page is in Dutch, and the pictures go to `<scratch>/look/nl`. At 390 px it still has a mouse: what the CSS does for a finger (`@media (pointer: coarse)`: 44 px targets, no key hints) does not show, so read that in the CSS. **Open the pictures with Read.** The script does not see text cut off, things on top of each other, a button out of reach, or a page that is simply ugly.
 
-Every page of this app uses the admin stylesheet. An app's own pages use the default one (`wagoe-tokens.css` and `daisy-admin.css`, other colours for the same tokens), so check a change to a shared rule on both: `help-text-passes-axe` in the accessibility test shows how to swap them.
+Every page of this app uses the admin stylesheet. An app's own pages use the default one (`wagoe-tokens.css`, `app.css` and `daisy-admin.css`, other colours for the same tokens), so check a change to a shared rule on both: `help-text-and-backup-codes-pass-axe` in the accessibility test shows how to swap them.
 
 It resets the database each time, so a screen that needs data needs a script of your own. So does everything that happens after a click. Keep it short, with a timeout, so a wrong selector costs seconds:
 

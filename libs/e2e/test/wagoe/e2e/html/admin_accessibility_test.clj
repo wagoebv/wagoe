@@ -191,27 +191,34 @@
         (is (< 720 x) "beside the list, not over it")
         (is (= (+ ty th) y) "where the topbar ends, not inside the page")))))
 
-(deftest ^:integration ^:e2e help-text-passes-axe
-  ;; BOU-1242: 4.43:1 on a card in the light theme. Our own pages only have
-  ;; help text on a record form, which has its own colour; an app's page shows
-  ;; it anywhere, with the admin's stylesheet or the default one.
+(defn- default-stylesheet!
+  "Swaps the admin's stylesheet for the three an app's own pages have, with the
+   body class `page-layout` gives them."
+  [pg]
+  (ok! (page/evaluate pg "(async () => {
+                            document.querySelectorAll('link[rel=stylesheet]').forEach(l => l.remove());
+                            document.body.classList.add('wagoe-default');
+                            for (const f of ['wagoe-tokens', 'app', 'daisy-admin']) await new Promise((ok, no) => {
+                              const l = document.createElement('link');
+                              l.rel = 'stylesheet'; l.href = '/css/' + f + '.css'; l.onload = () => ok(); l.onerror = no;
+                              document.head.append(l); });
+                            return null; })()")))
+
+(deftest ^:integration ^:e2e help-text-and-backup-codes-pass-axe
+  ;; BOU-1242, BOU-1243: 4.43:1 and 4.1:1 in the light theme. Our own pages only
+  ;; have help text on a record form, which has its own colour; an app's page
+  ;; shows both anywhere, with the admin's stylesheet or the default one.
   (spel/with-testing-page [pg]
     (admin/login-as-admin! pg fx/*seed*)
     (doseq [stack [:admin :default], scheme [:light :dark]]
       (page/emulate-media! pg {:color-scheme scheme})
       (goto! pg (admin/app-url "/web/profile"))
-      (when (= :default stack)
-        (ok! (page/evaluate pg "(async () => {
-                                  document.querySelectorAll('link[rel=stylesheet]').forEach(l => l.remove());
-                                  for (const f of ['wagoe-tokens', 'daisy-admin']) await new Promise((ok, no) => {
-                                    const l = document.createElement('link');
-                                    l.rel = 'stylesheet'; l.href = '/css/' + f + '.css'; l.onload = () => ok(); l.onerror = no;
-                                    document.head.append(l); });
-                                  return null; })()")))
+      (when (= :default stack) (default-stylesheet! pg))
       (page/evaluate pg "[document.body, document.querySelector('.profile-card .card-body')].forEach((e, i) =>
-                           e.insertAdjacentHTML('afterbegin', `<small class=\"help-text\" id=\"help-${i}\">Where this is read</small>`))")
+                           e.insertAdjacentHTML('afterbegin', `<small class=\"help-text\" id=\"help-${i}\">Where this is read</small>
+                             <div class=\"backup-code-item\"><span class=\"code-number\" id=\"help-number-${i}\">1.</span><code id=\"help-code-${i}\">N420-J5PL-0TT0</code></div>`))")
       (testing (str (name stack) " stylesheet, " (name scheme))
-        (is (= 2 (loc/count-elements (page/locator pg "small.help-text"))))
+        (is (= 6 (loc/count-elements (page/locator pg "[id^='help-']"))))
         (is (empty? (filter #(str/includes? % "#help-") (serious-violations pg))))))))
 
 (deftest ^:integration ^:e2e a-profile-card-heading-does-not-run-into-its-badge

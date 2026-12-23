@@ -46,6 +46,16 @@
                      (str/replace #"#.*$" ""))]
     (when (redirect/local-path? path) path)))
 
+(defn- requested-page
+  "The path `request` asked for, with its query on a GET: the browser returns
+   with a GET, and another method's query was meant for that method. The path
+   alone when the query is not fit to redirect to."
+  [{:keys [uri query-string request-method]}]
+  (->> [(when (and (= :get request-method) (seq query-string)) (str uri "?" query-string))
+        uri]
+       (filter redirect/local-path?)
+       first))
+
 (defn login-redirect
   "Sends a browser to the login form, which returns it here afterwards. An htmx
    request gets HX-Redirect and returns to the page it was made on: htmx would
@@ -62,7 +72,7 @@
       {:status  401
        :headers {"HX-Redirect" (login (current-page request)) "Cache-Control" "no-store"}
        :body    ""}
-      {:status 302 :headers {"Location" (login (:uri request))} :body ""})))
+      {:status 302 :headers {"Location" (login (requested-page request))} :body ""})))
 
 (defn unauthorized-response
   "401 for an API caller; a web page sends the browser to the login form,

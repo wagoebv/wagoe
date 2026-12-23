@@ -1017,7 +1017,7 @@ input[type="number"] {
 }
 
 .backup-code-item code {
-  @apply font-mono text-sm tracking-wide;
+  @apply font-mono text-sm tracking-wide text-base-content;
 }
 
 .backup-codes-actions {
