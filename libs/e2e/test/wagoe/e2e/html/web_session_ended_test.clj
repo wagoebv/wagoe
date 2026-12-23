@@ -18,7 +18,7 @@
   (ok! (loc/fill (page/locator pg "input[name='password']") (-> fx/*seed* :admin :password)))
   (ok! (loc/click (page/locator pg "form.form-card button[type='submit']"))))
 
-(deftest ^:integration ^:e2e an-htmx-request-after-the-session-ended-goes-to-login-and-back
+(deftest ^:integration ^:e2e a-request-after-the-session-ended-goes-to-login-and-back
   (spel/with-testing-page [pg]
     (admin/login-as-admin! pg fx/*seed*)
     (doseq [[what path act!]

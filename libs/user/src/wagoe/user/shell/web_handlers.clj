@@ -1854,7 +1854,7 @@
             backup-codes-str (get form-data "backup-codes")
             backup-codes (read-backup-codes backup-codes-str)]
         (log/info "MFA verify request" {:user-id user-id
-                                        :verification-code verification-code
+                                        :has-code? (boolean verification-code)
                                         :has-secret? (boolean secret)
                                         :has-backup-codes? (boolean backup-codes)
                                         :backup-codes-count (when backup-codes (count backup-codes))})
