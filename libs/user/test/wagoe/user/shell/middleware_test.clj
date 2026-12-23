@@ -332,3 +332,22 @@
         (reify wagoe.user.ports/IUserService (get-user-by-id [_ _] user))]
     (is (= 401 (:status ((sut/jwt-authentication-middleware svc echo-user-handler)
                          {:uri "/x" :headers {"authorization" (str "Bearer " token)}}))))))
+
+(deftest ^:unit ^:security a-request-without-credentials-logs-no-cookie-value
+  ;; BOU-1244. A session cookie under the other mode's name is no credential
+  ;; either, so its token was logged too.
+  (let [values  ["ada@example.test" "live-session-token"]
+        request {:uri            "/web/profile"
+                 :request-method :get
+                 :headers        {"cookie" "remembered-email=ada@example.test; session-token=live-session-token"}
+                 :cookies        {"remembered-email" {:value "ada@example.test"}
+                                  "session-token"    {:value "live-session-token"}}}]
+    (doseq [[what middleware] {"flexible" sut/flexible-authentication-middleware
+                               "session"  sut/session-authentication-middleware}]
+      (testing what
+        (log-test/with-log
+          (is (= 302 (:status ((middleware ::no-service identity) request))))
+          (let [text (str/join "\n" (map :message (log-test/the-log)))]
+            (is (str/includes? text "remembered-email") "the names are logged")
+            (doseq [value values]
+              (is (not (str/includes? text value))))))))))
