@@ -13,11 +13,11 @@ Build the reviewer's mental model of a pull request before any judgement happens
 
 1. **Understanding before judgement.** Do not report bugs, style issues, or improvement suggestions. If something looks genuinely broken, mention it once under "Questions worth asking in review" and move on.
 2. **Story before code.** The user first builds the business picture: the story's context, then its acceptance criteria, then any technical notes the ticket carries. Only after the user confirms that picture does the skill fetch the diff and start the code walkthrough. Never open with file-level detail.
-3. **Reading order beats file order.** GitHub shows files alphabetically; humans understand code by following the flow. Present changes in the order a maintainer would trace them: entry point → core logic → data flow → edge cases → tests.
+3. **Reading order beats file order.** GitHub shows files alphabetically; humans understand code by following the flow. Present changes in the order a maintainer would trace them: entry point → core logic → data flow → edge cases → tests. In Wagoe that is usually: what the module promises (`ports.clj`, `schema.clj`), where a request or job comes in (`shell/http`, a job or event handler), the service that orchestrates (`shell/service.clj`), the decision (`core/`), storage (`shell/persistence.clj`, migrations), then wiring (`module_wiring.clj`, `resources/conf/`), tests and docs.
 4. **Depth scales with the PR.** A 3-file fix gets a five-sentence walkthrough. A cross-layer feature gets clusters, a diagram, and Q&A. Never pad a small PR to look thorough.
 5. **Evidence over recollection.** Every claim about behaviour must come from code actually read in this session, cited as `file:line`.
-6. **Teach the mechanism, don't narrate the diff.** When a change relies on a non-obvious mechanism (a framework feature, protocol, algorithm, library behaviour, domain rule), explain it in a short paragraph of everyday language that stands on its own for someone who does not have the code open: what happens and why, with no class names, method names, or framework vocabulary inside the explanation. Anchor it to a `file:line` afterwards if that helps. Conversely, state simple changes in one sentence; a renamed field needs no paragraph. Prose that restates the diff without adding understanding gets cut.
-7. **Define the vocabulary before you use it.** Define every load-bearing term in one plain sentence before the first prose that uses it. This covers both the words the PR or its ADR coins (a `watermark`, an `epoch`) and domain or infra words a first-time reader may not know. A reader meeting a term they have to reverse-engineer from context is the most common reason a technically correct walkthrough still reads as opaque.
+6. **Teach the mechanism, don't narrate the diff.** When a change relies on a non-obvious mechanism (a framework feature, protocol, algorithm, library behaviour, domain rule), explain it in a short paragraph of everyday language that stands on its own for someone who does not have the code open: what happens and why, with no namespace names, function names, or framework vocabulary inside the explanation. Anchor it to a `file:line` afterwards if that helps. Conversely, state simple changes in one sentence; a renamed field needs no paragraph. Prose that restates the diff without adding understanding gets cut.
+7. **Define the vocabulary before you use it.** Define every load-bearing term in one plain sentence before the first prose that uses it. This covers both the words the PR or its ADR coins (a `watermark`, an `epoch`) and domain or infra words a first-time reader may not know, Wagoe's own among them: port, shell, interceptor, contribution, Integrant key. A reader meeting a term they have to reverse-engineer from context is the most common reason a technically correct walkthrough still reads as opaque.
 
 ## Step 1: Determine scope
 
@@ -61,11 +61,11 @@ Classify from the Step 2.2 metadata (file count, additions/deletions) and the di
 |-------|-----------|--------|
 | Small | ≤5 files and ≤150 changed lines, single layer | Summary + short walkthrough. No diagram. |
 | Medium | ≤15 files or single-feature scope | Full clustered walkthrough. Diagram only if flow crosses ≥3 components. |
-| Large / architectural | >15 files, cross-layer, new components, or concurrency/lifecycle changes | Full walkthrough + mermaid diagram + explicit risk map. |
+| Large / architectural | >15 files, more than one library, a new port or component, a migration, or concurrency/lifecycle changes | Full walkthrough + mermaid diagram + explicit risk map. |
 
-Generated files (lockfiles, snapshots, formatting-only churn) do not count toward size. Name them once and exclude them from the walkthrough.
+Generated files do not count toward size: `apm.lock.yaml`, the compiled CSS bundles, `examples/shop`, `test/snapshots`, `<!-- gen:… -->` blocks, `admin-config-reference.adoc`, formatting-only churn. Name them once and exclude them from the walkthrough.
 
-Then read changed file contents from the PR branch via `git show origin/<head>:<filepath>`; understanding requires surrounding code, not just hunks. For small and medium PRs, read every changed file in full up front. For large PRs, read cluster by cluster while building the walkthrough in Step 5, so context follows the reading order instead of front-loading everything.
+Then read changed file contents from the PR branch via `git show origin/<head>:<filepath>`; understanding requires surrounding code, not just hunks. Read the `libs/<lib>/AGENTS.md` of each touched library first: it says how the library is meant to work, and which ADR decided it. For small and medium PRs, read every changed file in full up front. For large PRs, read cluster by cluster while building the walkthrough in Step 5, so context follows the reading order instead of front-loading everything.
 
 ## Step 5: Produce the walkthrough
 
@@ -101,6 +101,7 @@ is the single most valuable comprehension signal.]
 ### 1. [Cluster name] — `path/a.ext`, `path/b.ext`
 
 **What:** [the change, in one or two plain sentences]
+**Layer:** [core, shell, port, wiring, database or docs; for a decision, whether core or the shell takes it]
 **Why:** [its role in the intent]
 **AC:** [the acceptance criterion(s) this cluster delivers, cited by briefing
 number with a half-sentence on how (e.g. "AC 2: this is the validation that
@@ -127,8 +128,9 @@ record) and also render it per "Rendering the diagram" below.]
 ## Questions worth asking in review
 
 [3-6 pointed questions a thoughtful reviewer would raise: unexplained
-deviations from the ticket, surprising dependency choices, untested paths,
-behaviour changes not mentioned in the description. If any AC from the
+deviations from the ticket, a decision taken in the shell, a changed port of a
+stable library, a database that was not tested, what an existing app notices
+after the upgrade, behaviour changes not mentioned in the description. If any AC from the
 briefing maps to no cluster, ask where it is delivered. Questions, not
 verdicts.]
 ```
@@ -164,7 +166,8 @@ Available after the walkthrough and inside guided mode. Stay in comprehension mo
 
 - Answer "why does X change Y", "what calls this", "what happens when Z" by reading actual code from the PR branch and tracing call chains. Cite `file:line` for every hop.
 - When an answer hinges on framework or library behaviour, teach it in a sentence or two of plain language before naming the code path; the goal is that the user could answer the same question themselves next time.
-- Use Grep/Glob across the full repo when a question needs callers, config, or history beyond the diff.
+- Search the full repo when a question needs callers, config, or history beyond the diff. "Search so that nothing found means nothing there" in `ai/.apm/skills/references/reviewing-wagoe.md` says how.
+- "What does this return?" is best answered by running it: a probe script or the REPL, as that file describes.
 - If a question cannot be answered from the code (author intent, product decision), say so and suggest it as a PR comment for the author.
 
 When the user is done, suggest the next step: `/review-pr` for the static review, or `/verify-pr` to derive and run test scenarios.

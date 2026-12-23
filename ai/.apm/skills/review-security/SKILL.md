@@ -26,7 +26,7 @@ If the diff is empty, say so and stop.
    - **Dependencies**: any `deps.edn`, `bb.edn`, `.github/workflows/*`, vendored or CDN-loaded JS/CSS.
    - **Tests and docs**: read for context; not reviewed for security on their own.
 2. **Ticket**: a Linear key (`BOU-\d+`) in the branch, title or commits → fetch it. ACs about access, tenancy or data exposure go to the reviewer verbatim (see `ai/.apm/skills/references/story-contract-extraction.md`).
-3. **Conventions**: the root `AGENTS.md` and the `libs/<lib>/AGENTS.md` of each library touched.
+3. **Conventions**: `ai/.apm/skills/references/reviewing-wagoe.md`, the root `AGENTS.md` and the `libs/<lib>/AGENTS.md` of each library touched.
 
 ## Step 3: Automated checks
 
@@ -37,6 +37,8 @@ Run on the code under review (a worktree for a branch or PR that is not checked 
 | Known vulnerabilities | Any dependency file changed | `bb check:vulns` (needs `GITHUB_TOKEN`; without one, report it as not run) |
 | Undeclared third-party requires, dependency cycles | Any source or dependency file changed | `bb check:deps` |
 | Error shape | Source changed | `bb check:error-shape` |
+| Secret-looking columns shown by the admin | A migration or an admin entity config changed | `bb check:admin` |
+| Permissions declared and labelled | A `module_wiring.clj` changed its `:authorization` | `bb check:permission-labels` |
 | Security tests of touched libraries | Source changed | `clojure -M:test:test/all :<lib> --focus-meta :security` for each library touched (add `:test/pg-mac` on Apple Silicon) |
 | Tenant isolation registry | A library gained `tenant_id` data | `clojure -M:test:test/all :app --focus wagoe.tenant-isolation-registry-test` |
 | Route rules | Routes added or `:public` changed | `java -jar target/wagoe-*.jar authz-report` when an uberjar is at hand; otherwise the reviewer reads the route data |
@@ -49,7 +51,7 @@ Launch the `security-reviewer` agent (definition in `ai/.apm/agents/security-rev
 
 1. The scope: uncommitted work, branch or PR, with its title and description when there is one.
 2. The ticket's access, tenancy or data-exposure ACs, verbatim.
-3. The diff, and the full content of each changed source and dependency file (labelled by path).
+3. The path of the checkout and a file with the diff. The reviewer reads the files itself.
 4. The conventions from Step 2.
 5. The Step 3 results, so it does not repeat them.
 
@@ -57,7 +59,7 @@ For a diff over ~40 source files, split it by library and launch one reviewer pe
 
 ## Step 5: Filter and report
 
-Drop a finding when its exploit path is not traced through code that was read, when the reviewer showed no search for the repo's mechanism, or when its own analysis called it negligible. A pre-existing weakness the diff does not touch is a boy scout note, not a finding.
+Drop a finding when its exploit path is not traced through code that was read, when the reviewer showed no search for the repo's mechanism, or when its own analysis called it negligible. Read the path of a CRITICAL or IMPORTANT finding yourself. A pre-existing weakness the diff does not touch is a boy scout note, not a finding.
 
 ```markdown
 # Security review: [scope]
@@ -85,7 +87,7 @@ Zero findings is a good result: say so plainly, with the boundaries that were ch
 
 ## Step 6: Prevent, don't just report
 
-When the scope is your own uncommitted work, offer to fix each finding now: the fix that uses the repo's mechanism, plus the `^:security` test that holds it, then re-run Step 3. For a PR, offer to post the findings as inline comments (`gh api repos/{owner}/{repo}/pulls/<n>/reviews` with `event: COMMENT`), and never post without the user's go-ahead.
+When the scope is the developer's own uncommitted work, offer to fix each finding now: the fix that uses the repo's mechanism, plus the `^:security` test that holds it, then re-run Step 3. For a PR, offer to post the findings as inline comments (`gh api repos/{owner}/{repo}/pulls/<n>/reviews` with `event: COMMENT`), and never post without the user's go-ahead.
 
 ## Notes
 
