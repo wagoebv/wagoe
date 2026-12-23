@@ -298,7 +298,7 @@
  :user/button-manage-sessions             "Manage Sessions"
 
  :user/page-welcome-title      "Welcome"
- :user/page-welcome-heading    "Welcome to Wagoe"
+ :user/page-welcome-heading    "Welcome to {app}"
  :user/page-welcome-description "Manage your users, sessions and audit trail."
 
  ;; Profile

@@ -340,8 +340,8 @@
           (keyword (str/replace lower #"\s+" "-"))))))
 
 (defn- page-opts
-  "What a page needs besides its data: the user, the flash, and the admin's
-   :logo-url. `admin` is {:logo-url}, or nil when the admin module is off."
+  "What a page needs besides its data: the user, the flash, and the :logo-url
+   in `admin`, for these pages alone; nil for the app's brand."
   [request admin]
   {:user     (:user request)
    :flash    (:flash request)
@@ -464,7 +464,7 @@
      store        - IWorkflowStore
      registry     - IWorkflowRegistry
      user-service - IUserService (for authentication middleware)
-     admin        - {:logo-url} for the admin shell, or nil"
+     admin        - {:logo-url} for these pages alone, or nil for the app's brand"
   [store registry user-service admin]
   (let [middleware [(user-middleware/flexible-authentication-middleware user-service) (admin-only admin)]]
     [["/workflows"

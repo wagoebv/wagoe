@@ -85,19 +85,31 @@
   (when-let [{:keys [groups uri]} nav/*nav*]
     (nav/for-user (force groups) uri user)))
 
+(defn app-brand
+  "The app's `{:name :logo-url}` for a page, each nil when not set. A page's
+   own `:logo-url` in `opts` wins; one that is no http(s) URL or path on this
+   site is none (BOU-1212)."
+  [opts]
+  (let [{:keys [name logo-url]} (:brand nav/*nav*)]
+    {:name name :logo-url (user-menu/safe-src (or (:logo-url opts) logo-url))}))
+
+(defn monogram
+  "The mark of an app with a name and no logo: its first letter."
+  [name]
+  [:span.sidebar-brand-monogram {:aria-hidden "true"}
+   ;; By code point, so a name starting with an emoji keeps it whole
+   (text/upper-case (subs name 0 (Character/charCount (.codePointAt ^String name 0))))])
+
 (defn- brand
   "The sidebar's mark and name: the app's logo, else its name with its first
-   letter as the mark, else Wagoe's (BOU-886). A page's `:logo-url` wins."
+   letter as the mark, else Wagoe's (BOU-886)."
   [opts]
-  (let [{:keys [name logo-url]} (:brand nav/*nav*)
-        logo (user-menu/safe-src (or (:logo-url opts) logo-url))]
-    (if logo
+  (let [{:keys [name logo-url]} (app-brand opts)]
+    (if logo-url
       ;; The link's only content: its alt is its name
-      [:img.sidebar-brand-logo {:src logo :alt (or name [:t :admin/sidebar-dashboard])}]
+      [:img.sidebar-brand-logo {:src logo-url :alt (or name [:t :admin/sidebar-dashboard])}]
       (list (if name
-              ;; By code point, so a name starting with an emoji keeps it whole
-              [:span.sidebar-brand-monogram {:aria-hidden "true"}
-               (text/upper-case (subs name 0 (Character/charCount (.codePointAt ^String name 0))))]
+              (monogram name)
               (icons/brand-logo {:size 48 :variant :icon :class "sidebar-brand-mark"}))
             [:span {:class "nav-text sidebar-wordmark"} (or name "wagoe")]))))
 

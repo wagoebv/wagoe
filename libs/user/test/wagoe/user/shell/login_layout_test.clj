@@ -3,6 +3,7 @@
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [wagoe.platform.core.csrf :as csrf]
+            [wagoe.platform.core.http.nav :as nav]
             [wagoe.shared.ui.core.icons :as icons]
             [wagoe.shared.ui.core.layout :as layout]
             [wagoe.user.core.ui :as user-ui]
@@ -59,6 +60,43 @@
       (is (str/includes? body "csrf-token-123"))
       (is (not (str/includes? body "Ministerie"))))))
 
+(deftest ^:unit the-sign-in-pages-wear-the-apps-brand
+  ;; BOU-1212: the brand the platform binds per request, as in the shell
+  (let [tenants [{:id 1 :name "North"} {:id 2 :name "South"}]
+        pages   {"login"         #(body-of ((web-handlers/login-page-handler {}) {}))
+                 "register"      #(body-of ((web-handlers/register-page-handler {}) {}))
+                 "landing"       #(body-of ((web-handlers/web-root-page-handler nil {}) {}))
+                 "tenant choice" #(pr-str (user-ui/tenant-choice-page {:email "a@b.nl"} tenants {}))}
+        render  (fn [page brand] (binding [nav/*nav* {:brand brand}] (with-token page)))]
+    (doseq [[what page] pages]
+      (testing what
+        (let [plain (render page nil)
+              named (render page {:name "Acme"})
+              logo  (render page {:name "Acme" :logo-url "/img/acme.svg"})]
+          (is (str/includes? plain "auth-mark") "Wagoe's mark, by default")
+          (is (str/includes? plain "app-name") "and its name")
+          (is (= plain (with-token page)) "outside a request too")
+          (is (str/includes? named "sidebar-brand-monogram"))
+          (is (str/includes? named "Acme"))
+          (is (not (re-find #"auth-mark|app-name" named)) "nothing of Wagoe's left")
+          (is (str/includes? logo "/img/acme.svg"))
+          (is (not (re-find #"auth-mark|monogram" logo))))))
+    (testing "a page's own :logo-url wins"
+      (binding [nav/*nav* {:brand {:logo-url "/img/acme.svg"}}]
+        (let [page (pr-str (user-ui/login-page {} {} {:logo-url "/img/own.svg"}))]
+          (is (str/includes? page "/img/own.svg"))
+          (is (not (str/includes? page "/img/acme.svg"))))))
+    (testing "an app's own layout gets the brand's logo"
+      (render #((web-handlers/login-page-handler config) {}) {:logo-url "/img/acme.svg"})
+      (is (= "/img/acme.svg" (:logo-url @seen))))))
+
+(deftest ^:unit ^:security the-brand-cannot-inject-into-the-sign-in-page
+  (let [body (binding [nav/*nav* {:brand {:name "<script>x</script>" :logo-url "javascript:alert(1)"}}]
+               (body-of (with-token #((web-handlers/login-page-handler {}) {}))))]
+    (is (not (str/includes? body "javascript:alert")) "only an http(s) URL or a path on this site")
+    (is (not (str/includes? body "<script>x")))
+    (is (str/includes? body "&lt;script&gt;x"))))
+
 (deftest ^:unit the-app-layout-wraps-the-login-form
   (let [body (body-of (with-token #((web-handlers/login-page-handler config)
                                     {:query-params {"return-to" "/web/y"}})))]
@@ -76,8 +114,8 @@
 
 (deftest ^:unit errors-render-inside-the-app-layout
   (let [svc      #_{:clj-kondo/ignore [:missing-protocol-method]}
-                 (reify ports/IUserService
-                   (authenticate-user [_ _] {:authenticated false :reason :invalid-credentials}))
+        (reify ports/IUserService
+          (authenticate-user [_ _] {:authenticated false :reason :invalid-credentials}))
         response (submit svc config {"email" "a@b.nl" "password" "wrong-password"})]
     (is (= 401 (:status response)))
     (is (str/includes? (body-of response) "Invalid email or password"))
@@ -93,11 +131,11 @@
 
 (deftest ^:unit the-mfa-step-uses-the-app-layout
   (let [svc      #_{:clj-kondo/ignore [:missing-protocol-method]}
-                 (reify ports/IUserService
-                   (authenticate-user [_ creds]
-                     (if (:mfa-code creds)
-                       {:authenticated false :reason :mfa-verification-failed}
-                       {:requires-mfa? true})))
+        (reify ports/IUserService
+          (authenticate-user [_ creds]
+            (if (:mfa-code creds)
+              {:authenticated false :reason :mfa-verification-failed}
+              {:requires-mfa? true})))
         asked    (submit svc config {"email" "a@b.nl" "password" "password123"})]
     (is (= 200 (:status asked)))
     (is (str/includes? (body-of asked) "name=\"mfa-code\""))

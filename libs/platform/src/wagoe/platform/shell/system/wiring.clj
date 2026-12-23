@@ -278,10 +278,14 @@
   (not-empty (apply merge-with into {} (keep :shell-assets contributions))))
 
 (defn shell-brand
-  "The first contribution's `:shell-brand`, `{:name .. :logo-url ..}`: one
-   app, one brand, not a mix of two modules' (BOU-886)."
-  [contributions]
-  (first (keep :shell-brand contributions)))
+  "The app's `{:name .. :logo-url ..}`: `configured`, `:wagoe/settings :brand`,
+   when it sets anything, else the first contribution's `:shell-brand`, such as
+   the admin's `:theme`. One app, one brand, never a mix of two (BOU-886,
+   BOU-1212). A blank name or logo is none."
+  ([contributions] (shell-brand contributions nil))
+  ([contributions configured]
+   (or (not-empty (into {} (remove (comp str/blank? val)) (select-keys configured [:name :logo-url])))
+       (first (keep :shell-brand contributions)))))
 
 (defn module-route-contributions
   "Fold every module's routes into {:static [..] :web [..] :api [..]}.
@@ -750,7 +754,8 @@
                          final-handler
                          (if (some fn? contributions) collect (constantly (collect)))
                          (shell-assets (keep tagged-contribution module-routes))
-                         (shell-brand (keep tagged-contribution module-routes))))
+                         (shell-brand (keep tagged-contribution module-routes)
+                                      (get-in config [:active :wagoe/settings :brand]))))
         ;; Outermost, so everything downstream reads the same client address.
         final-handler (http-interceptors/wrap-client-ip final-handler trusted-proxies)]
 

@@ -31,23 +31,26 @@
 
 (defn- auth-shell
   "`main` beside the brand panel, in the admin's stylesheet: the sign-in
-   pages and the landing page. `subtitle`, a translation key, may be nil."
+   pages and the landing page. The panel wears the app's brand, else Wagoe's.
+   `subtitle`, a translation key, may be nil."
   [title subtitle main opts]
-  (layout/admin-pilot-page-layout
-   title
-   [:div.auth-shell
-    [:aside.auth-brand
-     (if-let [logo-url (:logo-url opts)]
-       [:img.auth-logo {:src logo-url :alt ""}]
-       [:img.auth-mark {:src "/assets/wagoe-dark-512-icon.png" :alt ""}])
-     [:div.auth-brand-copy
-      [:h1 [:t :wagoe/app-name]]
-      (when subtitle [:p [:t subtitle]])]]
-    [:div.auth-main
-     [:div.auth-toolbar (icons/theme-toggle-button)]
-     main]]
-   ;; Pilot's scripts: no admin keyboard shortcuts on a sign-in form
-   (assoc opts :skip-header true :js layout/pilot-js)))
+  (let [{:keys [name logo-url]} (shell/app-brand opts)]
+    (layout/admin-pilot-page-layout
+     title
+     [:div.auth-shell
+      [:aside.auth-brand
+       (cond
+         logo-url [:img.auth-logo {:src logo-url :alt ""}]
+         name     (shell/monogram name)
+         :else    [:img.auth-mark {:src "/assets/wagoe-dark-512-icon.png" :alt ""}])
+       [:div.auth-brand-copy
+        [:h1 (or name [:t :wagoe/app-name])]
+        (when subtitle [:p [:t subtitle]])]]
+      [:div.auth-main
+       [:div.auth-toolbar (icons/theme-toggle-button)]
+       main]]
+     ;; Pilot's scripts: no admin keyboard shortcuts on a sign-in form
+     (assoc opts :skip-header true :js layout/pilot-js))))
 
 (defn- auth-page
   "A sign-in page: `content` beside Wagoe's brand panel, or, when opts carry
@@ -57,7 +60,7 @@
   (if-let [app-layout (:login-layout opts)]
     (app-layout title
                 (into [page-class] content)
-                (-> opts (dissoc :login-layout) (assoc :page page)))
+                (-> opts (dissoc :login-layout) (assoc :page page :logo-url (:logo-url (shell/app-brand opts)))))
     (auth-shell title subtitle (into [page-class] content) opts)))
 
 ;; =============================================================================
@@ -676,7 +679,8 @@
    [:div.auth-page
     [:div {:class "auth-card ui-card"}
      [:div.card-body
-      [:h2.auth-title [:t :user/page-welcome-heading]]
+      [:h2.auth-title [:t :user/page-welcome-heading
+                       {:app (or (:name (shell/app-brand opts)) [:t :wagoe/app-name])}]]
       [:p.auth-subtitle [:t :user/page-welcome-description]]
       [:a.button.primary {:href "/web/login"}
        (icons/icon :log-in {:size 18})

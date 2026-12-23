@@ -3296,7 +3296,7 @@ button.htmx-request::after,
   justify-content: center;
   flex: none;
   height: calc(var(--topbar-height) - 20px);
-  aspect-ratio: 1;
+  width: calc(var(--topbar-height) - 20px);
   border-radius: var(--radius-box);
   background: var(--color-primary);
   color: var(--color-primary-content);
@@ -4611,6 +4611,8 @@ time.tone-danger  { color: var(--tone-danger-fg);  font-weight: 600; }
   opacity: 0.04;
   pointer-events: none;
 }
+/* An app's own brand has no Wagoe mark behind it (BOU-1212) */
+.auth-shell .auth-brand:not(:has(> .auth-mark))::after { display: none; }
 .auth-shell .auth-mark { display: block; width: 64px; height: 64px; margin: -12px 0 0 -12px; }
 .auth-shell .auth-logo { display: block; height: 40px; width: auto; max-width: 200px; }
 

@@ -296,7 +296,7 @@
  :user/button-manage-sessions             "Sessies beheren"
 
  :user/page-welcome-title      "Welkom"
- :user/page-welcome-heading    "Welkom bij Wagoe"
+ :user/page-welcome-heading    "Welkom bij {app}"
  :user/page-welcome-description "Uw gebruikers, sessies en audittrail."
 
  ;; Profiel

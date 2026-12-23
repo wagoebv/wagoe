@@ -16,6 +16,7 @@
             [wagoe.email.ports :as email-ports]
             [wagoe.i18n.shell.middleware :as i18n-middleware]
             [wagoe.i18n.shell.catalogue :as catalogue]
+            [wagoe.platform.core.http.nav :as nav]
             [clojure.test :refer [deftest testing is]]
             [clojure.tools.logging.test :as log-test]
             [cheshire.core :as json]
@@ -316,16 +317,16 @@
           handler (web-handlers/web-root-page-handler service {})
           request {:i18n/t (fn
                              ([k] (case k
-                                    :user/page-welcome-heading "Welcome"
                                     :user/page-welcome-description "Sign in to continue"
                                     :user/link-signin "Sign in"
                                     (name k)))
-                             ([k _params] (name k))
+                             ([k params] (if (= :user/page-welcome-heading k) (str "Welcome to " (:app params)) (name k)))
                              ([k _params _n] (name k)))}
           response (handler request)]
       (is (= 200 (:status response)))
       (is (= "text/html; charset=utf-8" (get-in response [:headers "Content-Type"])))
-      (is (html-contains? response "Welcome"))
+      (is (html-contains? response "Welcome to app-name") "Wagoe's name, by default")
+      (is (html-contains? (binding [nav/*nav* {:brand {:name "Acme"}}] (handler request)) "Welcome to Acme"))
       (is (html-contains? response "Sign in to continue"))
       (is (html-contains? response "/web/login"))))
 

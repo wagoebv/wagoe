@@ -293,7 +293,8 @@ that does not resolve stops it.
 
 == Login page layout
 
-The login, MFA and registration pages use Wagoe's layout and header. An application
+The login, MFA and registration pages use Wagoe's layout, with your app's name and
+logo when it sets xref:libraries:platform.adoc#brand[a brand]. An application
 with its own look sets `:login-layout`, a function of `title`, `body` and `opts` that
 returns the whole page:
 
@@ -318,7 +319,8 @@ returns the whole page:
 Wagoe's, so the layout cannot weaken them. Wagoe's logo and subtitle are left out.
 `title` is a `[:t …]` marker, translated with the rest of the page. `opts` has `:page`
 (`:login`, `:mfa`, `:oidc-mfa`, `:oidc-continue`, `:register` or `:mfa-enrolment`), the Ring `:request`
-(without the password and MFA code), `:user`, `:flash`, `:return-to` and `:logo-url`. An application
+(without the password and MFA code), `:user`, `:flash`, `:return-to` and `:logo-url`, the
+brand's logo. An application
 module can contribute it as `:auth {:login-layout (ig/ref …)}`, a function or a
 `wagoe.user.ports/ILoginLayout`. Without it the pages are unchanged.
 
