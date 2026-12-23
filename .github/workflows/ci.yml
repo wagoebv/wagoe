@@ -1778,6 +1778,7 @@ jobs:
           echo "  - check:hygiene (no tracked backup/cruft files)"
           echo "  - check:doc-counts (documented library counts match all-libs)"
           echo "  - check:roadmap (one roadmap, planning nothing already shipped)"
+          echo "  - check:tier (stable libraries meet the stability checklist)"
           echo "  - check:poms (published POMs carry inter-Wagoe deps)"
           echo "  - check:agents (AGENTS.md in sync with the generator)"
           echo "  - check:no-boundary (no residual boundary tokens)"

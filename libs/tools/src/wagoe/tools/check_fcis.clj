@@ -721,6 +721,11 @@
 
 (def ^:private sql-require? parsing/sql-require?)
 
+(defn sql-name?
+  "Whether `req`, a namespace or class a finding names, is SQL."
+  [req]
+  (boolean (or (sql-require? req) (re-find sql-type-pattern req))))
+
 (def ^:private project-root
   (delay (str (str/replace (.getCanonicalPath (io/file (System/getProperty "user.dir"))) "\\" "/") "/")))
 
@@ -783,7 +788,9 @@
 
 (def ^:private sql-kinds #{:sql-require :sql-signature :sql-doc})
 
-(defn- sql-allowed? [config finding]
+(defn sql-allowed?
+  "Whether an `:allow-sql` entry covers `finding`."
+  [config finding]
   (and (sql-kinds (:kind finding))
        (some #(covers? % finding) (:allow-sql config))))
 

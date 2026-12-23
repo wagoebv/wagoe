@@ -148,6 +148,7 @@ bb check:placeholder-tests                         # Detect (is true) placeholde
 bb check:deps                                      # Declared wagoe deps = used ones, both ways; cycles; undeclared third-party deps
 bb check:ports                                     # Hexagonal: modules must define ports.clj; shell/web must not bypass protocols
 bb check:ports-diff                                # A stable library's protocols gained, lost or moved no method since the last release (Convention 5)
+bb check:tier                                      # Stable libraries meet the stability checklist; prints what incubating ones still miss
 bb check:poms                                      # Published POMs must carry inter-Wagoe deps (build-shared rewrite + pom-basis)
 bb check:roadmap                                   # One roadmap, and it may not plan what scaling.adoc marks shipped
 bb check:vulns                                     # Known vulnerabilities in every deps.edn, aliases included (needs GITHUB_TOKEN; weekly in CI)

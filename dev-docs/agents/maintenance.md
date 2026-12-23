@@ -117,6 +117,7 @@ Also add the lib's `:id` test suite to `tests.edn` and its source/test paths to 
 | `wagoe.tools.check-tests` | `bb check:placeholder-tests` — placeholder assertion detection |
 | `wagoe.tools.check-deps` | `bb check:deps` — declared wagoe deps = used ones, cycle detection, third-party declaration completeness |
 | `wagoe.tools.check-ports` | `bb check:ports` — hexagonal boundary enforcement (ports.clj presence + protocol usage) |
+| `wagoe.tools.check-tier` | `bb check:tier` — a stable library meets the stability checklist |
 | `wagoe.tools.check-poms` | `bb check:poms` — published-POM dependency completeness (build-shared rewrite + pom-basis usage + publishable deps) |
 | `wagoe.tools.check-roadmap` | `bb check:roadmap` — one roadmap, and it may not plan what `scaling.adoc` marks shipped |
 | `wagoe.tools.check-branch-protection` | `bb check:branch-protection` — the one required status check must cover every job |

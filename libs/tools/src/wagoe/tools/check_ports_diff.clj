@@ -63,7 +63,8 @@
                 (some #{"ports" "protocols"}
                       (map #(str/replace % #"\.clj[cs]?$" "") (str/split path #"/"))))))
 
-(defn- parse-forms
+(defn parse-forms
+  "`raw` as data, metadata and all."
   [raw]
   (e/parse-string-all raw
                       {:all          true

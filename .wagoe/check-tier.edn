@@ -1,0 +1,271 @@
+;; What stable libraries still miss of the checklist `bb check:tier` holds them to
+;; (BOU-888). This is a burn-down list from the day the gate started: fix the
+;; gap and remove the item. An item that is no longer missing fails the gate, as
+;; does an entry without a :why. A new port, key or library gets no entry here:
+;; write the suite, the schema or the page section.
+{:allow
+ [{:lib "admin" :rule :contract
+   :items ["IActionExecutor" "IAdminService on wagoe.admin.shell.scoped-service" "IChildLinks"
+           "IEntityCreator" "IEntitySchemas" "IEntityWorkflows" "IEntityWriter" "ILinks"
+           "IListOverview" "ISchemaProvider" "ISoftDeleted"]
+   :why   "The contract test covers only IAdminService, and only the unscoped service."}
+  {:lib "admin" :rule :docs
+   :items ["IActionExecutor" "IAdminService" "IChildLinks" "IEntityCreator" "IEntitySchemas"
+           "IEntityWriter" "ILinks" "IListOverview" "ISchemaProvider" "ISoftDeleted" "installation"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "admin" :rule :stable-deps
+   :items ["config"]
+   :why   "Reads its settings through config, which is incubating: too few tests for the boot path."}
+  {:lib "admin" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "cache" :rule :contract
+   :items ["IAtomicCache on wagoe.cache.shell.tenant-cache"
+           "IBatchCache on wagoe.cache.shell.tenant-cache"
+           "ICache on wagoe.cache.shell.tenant-cache"
+           "ICacheManagement on wagoe.cache.shell.tenant-cache"
+           "ICacheStats on wagoe.cache.shell.tenant-cache"
+           "INamespacedCache on wagoe.cache.shell.tenant-cache"
+           "IPatternCache on wagoe.cache.shell.tenant-cache"]
+   :why   "tenant-cache is a wrapper that prefixes keys, not a backend; the sweep covers Redis and in-memory."}
+  {:lib "cache" :rule :docs
+   :items ["installation"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "cache" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "calendar" :rule :contract
+   :items ["CalendarAdapterProtocol"]
+   :why   "One adapter; its tests call the functions behind the port."}
+  {:lib "calendar" :rule :config
+   :items [":wagoe/calendar"]
+   :why   "The page shows no example of it; `wagoe add` writes one."}
+  {:lib "calendar" :rule :docs
+   :items ["configuration" "installation"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "calendar" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "core" :rule :contract
+   :items ["IDataExport" "IDataExporter" "IEntityWorkflows" "IExportJobs" "IFileExporter"
+           "IRetentionPolicy"]
+   :why   "The contracts other libraries implement; core has no adapter to run a suite on."}
+  {:lib "core" :rule :docs
+   :items ["IDataExport" "IDataExporter" "IEntityWorkflows" "IExportJobs" "IFileExporter"
+           "IRetentionPolicy" "installation"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "core" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "email" :rule :contract
+   :items ["EmailQueueProtocol" "EmailSenderProtocol"]
+   :why   "The SMTP, logging and queue adapters are tested apart, with no shared suite."}
+  {:lib "email" :rule :config
+   :items [":wagoe/email"]
+   :why   "The page shows no example of it; `wagoe add` writes one."}
+  {:lib "email" :rule :docs
+   :items ["configuration" "installation"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "email" :rule :stable-deps
+   :items ["external"]
+   :why   "Its SMTP adapter sends through external, which is incubating."}
+  {:lib "email" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "events" :rule :contract
+   :items ["ITransactionalPublisher"]
+   :why   "One implementation, the outbox, covered by outbox_test."}
+  {:lib "events" :rule :schema
+   :items ["schema.clj"]
+   :why   "Its one shape, the event, has its Malli schema in core/event.clj."}
+  {:lib "events" :rule :docs
+   :items ["installation"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "events" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "i18n" :rule :contract
+   :items ["ICatalogue"]
+   :why   "One implementation, covered by catalogue_test."}
+  {:lib "i18n" :rule :docs
+   :items ["installation"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "i18n" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "jobs" :rule :deprecated
+   :items ["wagoe.jobs.shell.tenant-context/tenant-runner"]
+   :why   "Its changelog entry names the replacement, not the release that removes it."}
+  {:lib "jobs" :rule :contract
+   :items ["IJobStats" "IJobWorker" "ILeasedJobQueue" "ITransactionalJobQueue"]
+   :why   "Not in adapter_surface_test: these are the worker, or capabilities only some backends have."}
+  {:lib "jobs" :rule :docs
+   :items ["configuration" "installation"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "jobs" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "observability" :rule :contract
+   :items ["IAuditLogger" "IErrorContext" "IErrorContextReset" "IErrorContextScope" "IErrorFilter"
+           "IErrorReporter" "IErrorReportingConfig" "ILogger" "ILoggingConfig" "ILoggingContext"
+           "IMetricsConfig" "IMetricsEmitter" "IMetricsExporter" "IMetricsRegistry" "ITracer"]
+   :why   "The providers are tested one by one; nothing runs the same cases against all of them."}
+  {:lib "observability" :rule :config
+   :items [":wagoe/metrics"]
+   :why   "The page shows no example of it; `wagoe add` writes one."}
+  {:lib "observability" :rule :docs
+   :items ["IAuditLogger" "IErrorContext" "IErrorContextReset" "IErrorContextScope" "IErrorReporter"
+           "ILogger" "ILoggingConfig" "ILoggingContext" "IMetricsConfig" "IMetricsEmitter"
+           "IMetricsExporter" "IMetricsRegistry" "ITracer" "configuration" "installation"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "observability" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "payments" :rule :docs
+   :items ["installation"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "payments" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "platform" :rule :contract
+   :items ["IFileSystemAdapter" "IHttpServer" "IPermissionRegistry" "IRights"]
+   :why   "One implementation or none in this library, and no contract suite."}
+  {:lib "platform" :rule :config
+   :items [":wagoe/router"]
+   :why   "The page shows no example of it; `wagoe add` writes one."}
+  {:lib "platform" :rule :docs
+   :items ["IFileSystemAdapter" "IHttpServer" "IPermissionRegistry" "IRights" "configuration"
+           "installation"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "platform" :rule :stable-deps
+   :items ["config"]
+   :why   "Reads its settings through config, which is incubating: too few tests for the boot path."}
+  {:lib "platform" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "platform-sql" :rule :contract
+   :items ["KeyIntrospection" "ParamEncoder" "ResultDecoder"]
+   :why   "Added to DBAdapter's implementation later; the contract test does not call them yet."}
+  {:lib "platform-sql" :rule :schema
+   :items ["schema.clj"]
+   :why   "Its ports take database handles and plain maps; none has a Malli schema yet."}
+  {:lib "platform-sql" :rule :docs
+   :items ["EngineInfo" "KeyIntrospection" "LikeMatcher" "ParamEncoder" "ResultDecoder"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "platform-sql" :rule :stable-deps
+   :items ["config"]
+   :why   "Reads its settings through config, which is incubating: too few tests for the boot path."}
+  {:lib "platform-sql" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "push" :rule :contract
+   :items ["IAPNsProvider" "IDeviceLookup" "IDeviceRemoval" "IDeviceTokenStore" "IFCMProvider"
+           "IPerDeviceSend" "IPushAnalyticsStore" "IPushService" "IScopedTokenInvalidation"
+           "IWebPushProvider"]
+   :why   "The providers and stores are tested one by one, with no shared suite."}
+  {:lib "push" :rule :docs
+   :items ["IDeviceLookup" "IDeviceRemoval" "IPerDeviceSend" "IScopedTokenInvalidation"
+           "configuration" "installation"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "push" :rule :stable-deps
+   :items ["config"]
+   :why   "Reads its settings through config, which is incubating: too few tests for the boot path."}
+  {:lib "push" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "realtime" :rule :contract
+   :items ["IConnectionRegistry" "IIdentifiedConnections" "IJWTVerifier" "IMessageBus"
+           "IPubSubManager" "IRealtimeService" "IWebSocketConnection"]
+   :why   "The buses, pub/sub managers and connections are tested one by one, with no shared suite."}
+  {:lib "realtime" :rule :config
+   :items [":wagoe/realtime"]
+   :why   "The page shows no example of it; `wagoe add` writes one."}
+  {:lib "realtime" :rule :docs
+   :items ["configuration" "installation"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "realtime" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "search" :rule :contract
+   :items ["ISearchDefinitions" "ISearchEngine" "ISearchStore" "ISearchStoreTenantDeletion"
+           "ISearchTenantRemoval"]
+   :why   "One implementation each, covered by the service and persistence tests rather than a contract suite."}
+  {:lib "search" :rule :docs
+   :items ["ISearchStoreTenantDeletion" "ISearchTenantRemoval" "configuration" "installation"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "search" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "shared-ui" :rule :docs
+   :items ["AGENTS.md"]
+   :why   "Has a README and a library page, no AGENTS.md yet."}
+  {:lib "shared-ui" :rule :used-by
+   :items [":used-by"]
+   :why   "Not in the module catalogue, so there is nowhere to record it."}
+  {:lib "storage" :rule :contract
+   :items ["IExportJobStore" "IFileListing" "IFileStorage" "IFileStreams" "IImageProcessor"
+           "ISignedFileStreams" "ISignedFiles" "IStorageService" "IStreamingFileStorage"
+           "IUploadIndex" "IUploadLookup" "IUploadPages"]
+   :why   "local, S3 and GCS each have their own tests; nothing runs the same cases against all three."}
+  {:lib "storage" :rule :docs
+   :items ["IFileStreams" "IUploadLookup" "installation"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "storage" :rule :stable-deps
+   :items ["config"]
+   :why   "Reads its settings through config, which is incubating: too few tests for the boot path."}
+  {:lib "storage" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "tenant" :rule :contract
+   :items ["ITenantAuditRepository" "ITenantInviteAcceptanceService" "ITenantInviteRepository"
+           "ITenantInviteService" "ITenantMembers" "ITenantMembershipDeletion"
+           "ITenantMembershipRepository" "ITenantMembershipService" "ITenantMembershipsByKeyset"
+           "ITenantMembershipsOfUser" "ITenantPurge" "ITenantRepository" "ITenantSchemaProvider"
+           "ITenantService"]
+   :why   "One implementation each and no contract suite."}
+  {:lib "tenant" :rule :config
+   :items [":wagoe/tenant"]
+   :why   "The page shows no example of it; `wagoe add` writes one."}
+  {:lib "tenant" :rule :docs
+   :items ["ITenantInviteAcceptanceService" "ITenantInviteRepository" "ITenantInviteService"
+           "ITenantMembershipDeletion" "ITenantMembershipRepository" "ITenantMembershipService"
+           "ITenantMembershipsByKeyset" "ITenantMembershipsOfUser" "ITenantPurge" "configuration"
+           "installation"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "tenant" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "ui-style" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}
+  {:lib "user" :rule :contract
+   :items ["IAccessExplain" "IAdminLock" "IAllAssignments" "IBackupCodes" "IGrantGroup"
+           "IGrantOptions" "IGroupMembership" "IJwtSessions" "ILoginAttempts" "ILoginLayout"
+           "ILoginRedirect" "IMembershipExpiry" "IMfaPolicy" "IProfileLayout" "IRightsPreview"
+           "IRightsTimeline" "IRoleAssignments" "ISessionViewAs" "ISharedPreferences"
+           "ITenantAccountLookup" "ITenantAccounts" "ITenantGroups" "ITimeBoundAccess" "ITotpSteps"
+           "IUserAccountRecovery" "IUserAuditActions" "IUserAuditRepository" "IUserAuditRetention"
+           "IUserDeletion" "IUserGroupService" "IUserPreferences" "IUserService"
+           "IUserSessionInvalidation" "IUserSessionRevocation" "IViewAs"]
+   :why   "The contract tests cover the user, session, group and identity repositories; the other ports have none."}
+  {:lib "user" :rule :config
+   :items [":wagoe/user"]
+   :why   "The page shows no example of it; `wagoe add` writes one."}
+  {:lib "user" :rule :docs
+   :items ["IAccessExpiry" "IAccessExplain" "IAdminLock" "IAllAssignments" "IBackupCodes"
+           "IExpiredAccess" "IGrantGroup" "IGrantOptions" "IGroupMembership" "IJwtSessions"
+           "ILoginAttempts" "ILoginLayout" "ILoginRedirect" "IMembershipEnd" "IMembershipExpiry"
+           "IMfaPolicy" "IProfileLayout" "IRightsPreview" "IRightsTimeline" "IRoleAssignments"
+           "ISessionViewAs" "ISharedPreferences" "ITenantAccountLookup" "ITenantAccounts"
+           "ITenantGroups" "ITimeBoundAccess" "ITotpSteps" "IUserAccountRecovery"
+           "IUserAuditActions" "IUserAuditRepository" "IUserAuditRetention" "IUserDeletion"
+           "IUserGroupRepository" "IUserGroupService" "IUserIdentityRepository" "IUserPreferences"
+           "IUserRepository" "IUserService" "IUserSessionInvalidation" "IUserSessionRepository"
+           "IUserSessionRevocation" "IViewAs" "configuration" "example" "installation"]
+   :why   "The page predates this checklist and lacks these."}
+  {:lib "user" :rule :stable-deps
+   :items ["config"]
+   :why   "Reads its settings through config, which is incubating: too few tests for the boot path."}
+  {:lib "user" :rule :used-by
+   :items [":used-by"]
+   :why   "Not recorded yet: only a maintainer knows which app runs it in production."}]}
