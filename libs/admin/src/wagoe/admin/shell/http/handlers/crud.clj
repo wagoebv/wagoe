@@ -333,7 +333,7 @@
           _             (if id
                           (shell-permissions/assert-can-edit-entity! user entity-name entity-config)
                           (shell-permissions/assert-can-create-entity! user entity-name entity-config))
-          form-cfg      (cond-> entity-config (nil? id) introspection/for-create)
+          form-cfg      ((if id introspection/for-edit introspection/for-create) entity-config)
           field-name    (get submitted "__field")
           field         (some #(when (= (name %) field-name) %) (:editable-fields form-cfg))
           _             (when-not field

@@ -100,7 +100,7 @@
         widget-type (:widget field-config :text-input)
         label (:label field-config (text/capitalize (name field-name)))
         ;; Never on a checkbox: there :required means "must be ticked", so a
-        ;; NOT NULL boolean could not be saved unticked. It always sends a value.
+        ;; NOT NULL boolean could not be saved unticked.
         required? (and (:required field-config false) (not= widget-type :checkbox))
         readonly? (:readonly field-config false)
         placeholder (:placeholder field-config)
@@ -188,7 +188,8 @@
        (= widget-type :checkbox)
        (list
         (ui/checkbox field-name value {:disabled readonly?
-                                       :class "checkbox checkbox-sm"})
+                                       :class "checkbox checkbox-sm"
+                                       :send-unchecked? (not (and (:keep-null? field-config) (nil? value)))})
         (when help-text
           [:span.help-text help-text]))
 
@@ -816,7 +817,7 @@
   [relationship index id values errors display]
   (let [{:keys [delete? link? fields]} (:manage relationship)
         ;; A new child as the create form has it: a column with a default may be left empty
-        child-cfg (cond-> (:entity-config relationship) (nil? id) introspection/for-create)
+        child-cfg ((if id introspection/keep-nulls introspection/for-create) (:entity-config relationship))
         child     (:entity relationship)
         swap      {:hx-target (str "#" (panel-id relationship)) :hx-swap "outerHTML"}
         singular  (introspection/singular-label child-cfg child)]

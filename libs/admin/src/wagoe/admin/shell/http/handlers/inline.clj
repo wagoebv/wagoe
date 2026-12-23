@@ -2,6 +2,7 @@
   "Inline editing handlers (Week 2): per-field edit widget, update, cancel."
   (:require
    [wagoe.admin.core.display :as display]
+   [wagoe.admin.core.schema-introspection :as introspection]
    [wagoe.admin.ports :as ports]
    [wagoe.admin.core.ui :as admin-ui]
    [wagoe.admin.core.permissions :as permissions]
@@ -81,6 +82,18 @@
                              (admin-ui/render-inline-edit-form entity-name id field current-value field-config
                                                             (support/display-options config request))))))
 
+(defn- untouched-null?
+  "Whether the form sent nothing for a checkbox it showed for a NULL, so the
+   value stays (BOU-1222). A field the user may not see or change goes on to
+   the service, which refuses it."
+  [entity-config field params]
+  (let [cfg (get-in entity-config [:fields field])]
+    (and (= :checkbox (:widget cfg))
+         (not (contains? params (name field)))
+         (introspection/keeps-null? cfg nil)
+         (not (:readonly cfg))
+         (not-any? #{field} (concat (:readonly-fields entity-config) (display/unshown-fields entity-config))))))
+
 (defn update-field-handler
   "Handler for PATCH /:entity/:id/:field - updates single field.
 
@@ -133,7 +146,11 @@
             (in-the-cell))
       (try
         ; Update single field
-        (let [updated (ports/update-entity-field admin-service entity-name id field parsed-value)
+        (let [updated (if (untouched-null? entity-config field params)
+                        (or (ports/get-entity admin-service entity-name id)
+                            (throw (ex-info "Entity not found"
+                                            {:type :not-found :entity-name entity-name :id id})))
+                        (ports/update-entity-field admin-service entity-name id field parsed-value))
               record  (if (map? updated) updated (ports/get-entity admin-service entity-name id))]
           (-> (support/html-response request
                                      (list-cell admin-service config request user entity-name entity-config record field))
