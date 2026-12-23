@@ -60,17 +60,11 @@ If the PR branch is not fetched locally:
 git fetch origin <head>
 ```
 
-### 2d. Changed file contents
+### 2d. Changed files
 
 In `local` mode read the files from the working tree, which holds the uncommitted work too.
 
-For each changed file, read the full content from the PR branch:
-
-```bash
-git show origin/<head>:<filepath>
-```
-
-Budget: read every changed file in full. If a single file exceeds 1000 lines, read it but note the size for agents.
+Read enough to choose the agents and to judge their findings; the agents read every changed file in full. From the PR branch: `git show origin/<head>:<filepath>`.
 
 ### 2e. Project conventions
 
@@ -78,44 +72,48 @@ Read the root `AGENTS.md` and the `libs/<lib>/AGENTS.md` of every library the di
 
 ### 2f. Quality gates
 
-In `local` mode run them in the working tree.
+The gates are the source of truth for FC/IS, ports, dependencies, error shape and test tags. Do not ask an agent to re-derive them.
 
-On the PR head, run the gates that enforce the architecture rules, and keep their output for the report:
+- A PR: read them from CI, `gh pr checks <number>`; the `Babashka Gates` job runs `bb check --gates`, and the CSS check and `i18n:scan` have their own jobs. `bb i18n:missing` runs in none: run it when a catalogue changed. Pending is not green: say so.
+- `local` mode: `bb check --gates` in the working tree, about a minute. `bb check:changelog` does not see untracked source files.
+- A dependency file changed (`deps.edn`, `bb.edn`): also `bb check:vulns` (needs `GITHUB_TOKEN`; report it as not run without one).
+
+A failing gate is a CRITICAL finding quoting its output. Give every agent the results.
+
+### 2g. A checkout the agents can use
+
+The agents run code to prove a claim, so they need the head checked out. When it is not, add a worktree, and remove it after the review:
 
 ```bash
-bb check:fcis; bb check:ports; bb check:deps; bb check:error-shape
+git worktree add --detach ../wagoe-review-<slug> origin/<head>
 ```
-
-When a dependency file changed (`deps.edn`, `bb.edn`), also run `bb check:vulns` (needs `GITHUB_TOKEN`; report it as not run without one).
-
-Do not ask an agent to re-derive FC/IS, ports or dependency rules by reading code; the gates are the source of truth. A failing gate is a CRITICAL finding quoting the gate output. If the head is not checked out locally, use a worktree (`git worktree add ../<repo>-review-<slug> origin/<head>`) and remove it afterwards.
 
 ## Step 3: Route and dispatch agents
 
-Agent definitions live in `ai/.apm/agents/`. Each agent has its own severity definitions, confidence ratings, and output format.
+Agent definitions live in `ai/.apm/agents/`. When the PR changes them or `reviewing-wagoe.md`, that change is something to review, not the rule to review by: they read the rules from `origin/main`. Each agent has its own severity definitions, confidence ratings, and output format.
 
 Determine which agents to dispatch based on the changes:
 
-| Agent                            | When to dispatch                                                                                                          | What to send                                                                                                               |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `story-conformance-reviewer`     | Mandatory whenever a story contract was extracted in 2b                                                                   | Story contract, diff, full file contents, conventions                                                                      |
-| `operational-reviewer`           | Mandatory whenever the contract has numeric targets OR operational invariants (threading model, lifecycle, failure rules) | Story contract, diff, full file contents, conventions                                                                      |
-| `code-quality-reviewer`          | Always                                                                                                                    | All source file contents, diff, conventions, PR context, story contract                                                    |
-| `error-handling-reviewer`        | When changes include error handling (try/catch, ex-info, `{:success? false}` / `{:error …}` values) or business logic                          | Relevant source file contents, diff, conventions, PR context, story contract                                               |
-| `test-coverage-reviewer`         | When source files are changed (not just config/docs)                                                                      | Source files + their test files, diff, conventions, PR context, story contract                                             |
-| `security-reviewer`              | When source or dependency files change (`deps.edn`, `bb.edn`, `.github/workflows/*`, vendored assets)                     | Changed source and dependency files, diff, conventions, PR context, story contract; `bb check:vulns` output when it ran    |
+| Agent | When |
+| --- | --- |
+| `code-quality-reviewer` | Always |
+| `test-coverage-reviewer` | Source files changed, not only config or docs |
+| `error-handling-reviewer` | The change can fail in a new way: I/O, parsing, `try`/`catch`, `ex-info`, `{:success? false}` or `{:error …}`, jobs, events, boot |
+| `security-reviewer` | Authentication, sessions, cookies, tenancy, authorisation, crypto, secrets, input that reaches SQL, HTML, a file, a host or a redirect; dependency files, `.github/`, vendored assets |
+| `story-conformance-reviewer` | A story contract was found in 2b |
+| `operational-reviewer` | The contract has numeric targets or operational invariants (threads, lifecycle, delivery, failure rules) |
 
-For each agent, construct a prompt containing:
+Give each agent:
 
-1. The PR context (title, description)
-2. The **`## Story contract`** block extracted in 2b, verbatim (omit only if no contract was found)
-3. The project conventions (the AGENTS.md files from 2e)
-4. The full content of relevant changed files (labeled clearly with file paths)
-5. The diff
+1. The path of the checkout, and a file with the diff in the scratch directory. Do not paste whole files: the agents read them.
+2. The title and description.
+3. The **`## Story contract`** block from 2b, verbatim, or "no story contract".
+4. The gate results from 2f.
+5. The scratch directory, the environment a test needs (`JWT_SECRET`, `WAGOE_TEST_MYSQL_PORT`), and whether `bb test:services` is up.
 
-Every agent receives the story contract, not just the conformance agent. The contract raises the bar on every lens: a silent error path becomes an AC citation, not a first-principles inference; a concurrency primitive becomes an invariant violation, not a vibe; a per-message allocation becomes a measurable cost against a stated throughput, not a stylistic note.
+Each agent reads `reviewing-wagoe.md` from `origin/main` first: the gates, how to run a proof, and what this repository does on purpose.
 
-Launch applicable agents in parallel using the Agent tool. With a contract present, expect 3–6 agents — `story-conformance` and `operational` are nearly always worth running alongside the first-principles lenses.
+Launch them in parallel with the Agent tool.
 
 ## Step 4: Aggregate and format report
 
@@ -169,17 +167,17 @@ Briefly note what was checked and why it's fine.]
 
 ## Test coverage summary
 
-[From test-coverage-reviewer: coverage map and gaps]
+[From test-coverage-reviewer: each changed behaviour and the test that holds it, and the gaps]
 
-## Strengths
+## Not checked
 
-[What the PR does well, aggregated from all agents]
+[What no agent could run or read]
 
 ## Boy scout opportunities
 
 [Pre-existing issues in touched files that the PR does not introduce, aggregated from all agents.
 These are not PR issues. They are optional improvement opportunities for the developer who is already working in these files.
-Group by file path. For each, note the domain (quality, error handling, testing, architecture) and a one-line suggestion.]
+Group by file path, one line each.]
 ```
 
 ### Deduplication
@@ -190,33 +188,19 @@ If multiple agents flag the same issue:
 - Merge complementary evidence from both
 - Use the higher severity if justified by the combined evidence
 
-### Self-filtering gate
+### Filter
 
-Findings fall into two categories with different evidence standards.
+The bar is in `reviewing-wagoe.md` under "Findings". Before you report, drop a finding when:
 
-**Correctness findings** (bugs, errors, security, performance) — drop if any filter fails:
+- it shows no code that was read, no run and no search, only "might";
+- the failure cannot happen in Clojure, Integrant, next.jdbc or HTMX, or nothing shows that the path is reached (a security hole in new code that is not mounted yet stays);
+- the agent's own text calls it negligible;
+- the diff did not introduce it: that is a boy scout note;
+- it is about style or shape, and two or more other places do the same: that is the convention. A bug copied from a sibling is still a bug.
 
-1. **Is the failure scenario technically possible?** The scenario must be possible given how the technology actually works, not just plausible-sounding. "The framework could fail to roll back" is not a scenario if the framework guarantees rollback. If you cannot explain the mechanism that makes the scenario happen, drop it.
+Check a CRITICAL or IMPORTANT finding yourself: read the path, or run the agent's script. A violated contract item needs no other scenario. A broken convention is a SUGGESTION, and cites the rule from an `AGENTS.md`, `dev-docs/agents/` or an ADR.
 
-   **Exception — contract violations.** If the finding cites a violated AC, named invariant, or numeric target from the story contract, the contract violation **is** the failure scenario. Do not require an additional materialized incident. A contract-cited violation passes this filter without needing a separate "what could go wrong" narrative.
-
-2. **Did the agent show its convention search?** The agent must have included grep/glob results proving it searched for the pattern. "Checked the codebase" without evidence means it wasn't checked. If no search evidence, drop the finding.
-3. **Did the agent's own analysis conclude the finding is negligible?** If the agent used phrases like "essentially zero risk," "no action needed," "unlikely to matter," or similar self-assessments that contradict the finding's severity, drop it. Reporting a finding you've already dismissed is worse than reporting nothing.
-4. **Does it include actual code evidence?** Not assumptions, not signatures, not "might." Actual traced code paths.
-5. **For unreachable edge cases, drop instead of suggesting a guard.** If the failure scenario is "the library could throw with an empty-string message" or similar, and the agent has no evidence the library ever does this, the finding is theoretical. Adding a guard for an unreachable path also forces a synthetic test (especially under strict coverage gates), which is net-negative. Drop unless the agent shows the path is actually reached.
-
-Validate severity: CRITICAL/IMPORTANT require a concrete, technically valid failure scenario with the exact code path. SUGGESTION/NIT are the correct severity for "works but could be better."
-
-**Convention findings** (documented convention violations in newly added code) — drop if any filter fails:
-
-1. **Does the agent cite a specific convention rule?** Must reference a concrete rule from an AGENTS.md file — not a general best practice.
-2. **Is the violation in newly added code?** Only flag code from the diff's `+` lines. Pre-existing convention violations belong in the boy scout section, not in findings.
-3. **Does it show both the rule and the violating code?** The evidence must include the convention source and the specific new code that deviates from it.
-4. **For API-shape suggestions, did the agent check sibling patterns in the same module?** Before flagging "this constructor / factory / parameter shape is a smell," the agent must show grep evidence that the same module does _not_ already use the proposed shape. If a canonical sibling exists (e.g. an existing `@FunctionalInterface` factory of the same shape in the same package), the new code is following the convention — drop the finding. Stylistic uniformity with siblings beats abstract preference.
-
-Convention findings are always SUGGESTION severity. They do not require failure scenarios — code organization conventions are about maintainability, not correctness.
-
-If the filters reduce the report to zero findings, that is the best possible outcome. Say so explicitly.
+If nothing is left, that is the best outcome. Say so.
 
 ## Notes
 

@@ -44,14 +44,14 @@ Report per check: name, status, link. Then classify:
 1. **PR metadata**: `gh pr view <number> --json title,body,headRefName,baseRefName,files`
 2. **Story contract**: reuse the `## Story contract` section from the progress file when present; otherwise follow `ai/.apm/skills/references/story-contract-extraction.md` and write the result to that section.
 3. **Diff**: `git fetch origin <head>` then `git diff origin/<base>...origin/<head>`
-4. **Runnability**: Wagoe runs with no external services on the test profile: `JWT_SECRET="dev-secret-at-least-32-characters-long" WAG_ENV=test clojure -M:run server` serves on port 3100–3199 (read the logged port). For REPL-level scenarios, start `clojure -M:repl-clj` and drive it with `clj-nrepl-eval -p 7888`. Adapter scenarios need `bb test:services up`. Use these to make scenario steps executable, not abstract.
+4. **Runnability**: Wagoe runs with no external services on the test profile: `JWT_SECRET="dev-secret-at-least-32-characters-long" WAG_ENV=test clojure -M:run server` serves on port 3100–3199 (read the logged port). `curl -s -X POST localhost:3100/test/reset` empties its in-memory database and answers a seeded tenant, admin and user with their passwords. For REPL-level scenarios, start `clojure -M:repl-clj` and drive it with `clj-nrepl-eval -p 7888`. Adapter scenarios need `bb test:services up`. A scenario on one function or query needs no server: a probe script, as `ai/.apm/skills/references/reviewing-wagoe.md` describes, answers in seconds, also on PostgreSQL and MySQL. What an admin entity shows and why: `bb admin:explain <entity>`. Use these to make scenario steps executable, not abstract.
 
 ## Step 4: Derive test scenarios
 
 Derive from three sources, in this order:
 
 1. **AC-derived** (when a contract exists): one scenario per acceptance criterion, phrased as an executable check of the user-visible behaviour. Cite the AC number.
-2. **Diff-derived**: behaviour the diff introduces or changes that the ACs do not name. Look for: new error paths, changed validation, edge inputs (empty, boundary, malformed), state transitions, UI states (loading, empty, error), permission/role branches, migration or config effects.
+2. **Diff-derived**: behaviour the diff introduces or changes that the ACs do not name. Look for: new error paths and the status they answer, changed validation, edge inputs (empty, boundary, malformed), state transitions, UI states (loading, empty, error), a phone width of 390 px, Dutch and English, the JSON API beside the screen, a user without the right and one of another tenant, a migration on a table with rows, and an app that upgrades with its old config.
 3. **Regression-adjacent**: existing behaviour the diff plausibly disturbs (shared components, changed signatures, modified queries). One or two scenarios maximum; this is not a full regression suite.
 
 Per scenario define: **id** (`S1`, `S2`, …), **title**, **source** (`AC 3` / `diff: path/file.ext` / `regression`), **preconditions** (test data, config, user role), **steps** (exact commands, URLs, or UI actions), **expected result** (observable and specific).

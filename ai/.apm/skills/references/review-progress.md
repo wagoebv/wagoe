@@ -16,7 +16,7 @@ Shared on-disk state for the PR review chain (`understand-pr`, `verify-pr`). One
 pr: 123                     # omit in branch mode (no PR)
 branch: feat/something
 base: main
-ticket: ABC-456             # omit if none
+ticket: BOU-456             # omit if none
 phase: understanding        # briefing | understanding | reviewing | verifying | done
 worktree: ../repo-verify-feat-something   # omit if none
 updated: 2026-07-20
@@ -33,22 +33,22 @@ whichever skill runs first, reused by every later one instead of
 re-fetching Linear]
 
 ## Clusters
-- [x] 1. Config wiring
-- [ ] 2. Token bucket enforcement   ← current
+- [x] 1. The invoice port and schema
+- [ ] 2. Refusing a duplicate number   ← current
 
 ## Scrutiny points
-- [ ] refill() uses wall-clock instead of monotonic time (cluster 2)
-- [x] Retry-After unit checked: seconds
+- [ ] The number is checked before the insert, without a unique key (cluster 2)
+- [x] A refused number answers 409, not 400
 
 ## Verification scenarios
 
-### S1 — Requests over the limit get 429 [AC 1]
+### S1 — A duplicate invoice number is refused [AC 1]
 - **Status:** pass            # open | pass | fail | blocked | skipped
-- **Preconditions:** app running from worktree on :8080, limit 10/min
+- **Preconditions:** app running from the worktree on :3100 (`WAG_ENV=test`), a bearer token in `$TOKEN`
 - **Steps:**
-  1. `for i in $(seq 1 12); do curl -s -o /dev/null -w "%{http_code}\n" localhost:8080/ingest -d @sample.json; done`
-- **Expected:** first 10 return 202, requests 11-12 return 429 with `Retry-After` header
-- **Actual:** 10× 202, 2× 429, Retry-After: 42
+  1. `for i in 1 2; do curl -s -w "%{http_code}\n" localhost:3100/api/v1/invoices -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d @invoice.json; done`
+- **Expected:** first 201, second 409 with `{"error": {"type": "conflict", …}}`
+- **Actual:** 201, 409 `conflict`
 - **Evidence:** curl output captured 2026-07-20 14:32
 
 ## Report
