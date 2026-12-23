@@ -122,7 +122,7 @@
 
 (deftest ^:unit plan-runs-everything-on-main-and-the-fast-layer-on-a-pull-request
   (let [ci (jobs (str "jobs:\n"
-                        "  test-geo:\n    if: contains(format(' {0} ', needs.changes.outputs.libs), ' geo ')\n"
+                      "  test-geo:\n    if: contains(format(' {0} ', needs.changes.outputs.libs), ' geo ')\n"
                       "  test-search:\n    if: contains(format(' {0} ', needs.changes.outputs.libs), ' search ')\n"
                       "  test-mysql-suites:\n    if: needs.changes.outputs.mysql == 'true'\n"
                       "    steps:\n      - run: clojure -M:test:test/pg :geo\n"
@@ -156,11 +156,23 @@
                "libs/user/resources/wagoe/user/migrations/x.up.sql"
                "libs/jobs/src/wagoe/jobs/shell/deleted.clj"
                "libs/platform-sql/src/wagoe/platform/shell/database/x.clj"
+               "libs/admin/src/wagoe/admin/shell/schema_repository.clj"
+               "libs/user/src/wagoe/user/shell/service.clj"
+               "resources/migrations/x.up.sql" "test/support/mysql.clj" "test/support/embedded_pg.clj"
                "test/support/test_db.clj" "deps.edn" ".github/workflows/ci.yml"]]
       (is (runs? p) p))
     (doseq [p ["libs/admin/src/wagoe/admin/core/ui/cells.clj" "libs/geo/src/wagoe/geo/shell/deleted.clj"
                "libs/user/README.md" "CHANGELOG.md" "AGENTS.md"]]
-      (is (not (runs? p)) p))))
+      (is (not (runs? p)) p))
+    (testing "a required database namespace counts, a comment naming one does not"
+      (doseq [n ["honey.sql" "next.jdbc" "support.test-db" "wagoe.platform.database.x"
+                 "wagoe.platform.shell.database.x" "wagoe.platform.ports.database"
+                 "wagoe.platform.shell.adapters.database.x"]]
+        (is (sut/touches-sql? #{"user"} (constantly (str "(:require [" n " :as x])")) ["libs/user/src/x.clj"]) n)
+        (is (not (sut/touches-sql? #{"user"} (constantly (str ";; as " n " does")) ["libs/user/src/x.clj"])) n)))
+    (testing "the job reads the output the classifier writes"
+      (is (= "${{ steps.classify.outputs.mysql }}" (get-in ci [:changes :outputs :mysql])))
+      (is (= "needs.changes.outputs.mysql == 'true'" (get-in ci [:test-mysql-suites :if]))))))
 
 (deftest ^:unit green-moves-only-after-a-green-push-to-main
   ;; `green` is the newest commit on main whose CI passed (BOU-1028).

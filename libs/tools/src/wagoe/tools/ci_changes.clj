@@ -157,10 +157,11 @@
   (map first (jobs-gated-on jobs "full")))
 
 (def ^:private sql-code
-  #"honey\.sql|next\.jdbc|wagoe\.platform\.(shell\.)?database|support\.test-db")
+  ;; After [ or ' only: a comment that mentions next.jdbc is no SQL.
+  #"[\['](honey\.sql|next\.jdbc|wagoe\.platform\.([a-z.-]+\.)?database|support\.test-db)")
 
 (def ^:private shared-sql-path
-  #"^(deps\.edn|\.github/workflows/ci\.yml|test/support/test_db\.clj|resources/migrations/.*|libs/platform-sql/(src|resources)/.*)$")
+  #"^(deps\.edn|\.github/workflows/ci\.yml|test/support/(test_db|mysql|embedded_pg)\.clj|resources/migrations/.*|libs/platform-sql/(src|resources)/.*)$")
 
 (defn mysql-libs
   "The libraries `test-mysql-suites` runs, read from its own commands."
@@ -186,7 +187,7 @@
 
 (defn- changed-files [base-ref]
   (let [{:keys [exit out err]} (process/shell {:out :string :err :string :continue true}
-                                              "git" "diff" "--name-only" (str "origin/" base-ref "...HEAD"))]
+                                              "git" "-c" "core.quotePath=false" "diff" "--name-only" (str "origin/" base-ref "...HEAD"))]
     (when-not (zero? exit)
       (throw (ex-info (str "git diff against " base-ref " failed: " err) {:type :internal-error})))
     (remove str/blank? (str/split-lines out))))
