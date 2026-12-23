@@ -24,6 +24,7 @@
    [wagoe.platform.ports.database :as db-protocols]
    [wagoe.core.utils.case-conversion :as case-conv]
    [wagoe.shared.ui.core.form :as form]
+   [malli.core :as m]
    [clojure.string :as str]
    [clojure.tools.logging :as log]))
 
@@ -43,12 +44,15 @@
         nil))))
 
 (defn schema-field-config
-  "Per field, what `malli-schema` tells the admin: enum options, and the
-   bounds, pattern and widget its form attributes imply."
+  "Per field, what `malli-schema` tells the admin: its type, enum options, and
+   the bounds, pattern and widget its form attributes imply."
   [entity-name malli-schema]
-  (merge-with merge
-              (malli-constraints entity-name malli-schema)
-              (introspection/extract-enum-fields-from-malli-schema malli-schema)))
+  ;; As data: predicates by name, and a compiled schema read like a written one
+  (let [form (try (some-> malli-schema m/form) (catch Exception _ malli-schema))]
+    (merge-with merge
+                (malli-constraints entity-name form)
+                (introspection/types-from-malli-schema form)
+                (introspection/extract-enum-fields-from-malli-schema form))))
 
 (defn- unique-keys
   "The unique keys of `table-name` as sets of fields, which tell a join table
@@ -74,11 +78,11 @@
    Process:
    1. Fetch table metadata from database
    2. Parse metadata into auto-detected configuration
-   3. Enrich fields with enum info from registered Malli schemas (if any)
+   3. Enrich fields from the entity's registered Malli schema (if any)
    4. Get manual config overrides from admin config (if any)
    5. Merge auto-detected with manual overrides
    6. Inject effective UI config (admin global + entity override)
-   7. Apply field ordering if :field-order is specified
+   7. Apply field ordering: :field-groups, then :field-order
    8. Return complete entity configuration"
   [repo entity-name]
   (let [{:keys [config malli-schemas]} repo
@@ -107,21 +111,12 @@
                             (update :detail-fields into new-editable)))
                       auto-config)
 
-        ;; Enrich auto-detected fields from the Malli schema: enum options, and
-        ;; the bounds, pattern and widget its form attributes imply
-        malli-schema (get malli-schemas entity-name)
-        malli-overrides (schema-field-config entity-name malli-schema)
-        enriched-auto-config (if (seq malli-overrides)
-                               (update auto-config :fields
-                                       (fn [fields]
-                                         (reduce-kv
-                                          (fn [acc field-name malli-cfg]
-                                            (if (contains? acc field-name)
-                                              (update acc field-name merge malli-cfg)
-                                              acc))
-                                          fields
-                                          malli-overrides)))
-                               auto-config)
+        ;; Enrich auto-detected fields from the Malli schema: type, enum
+        ;; options, and the bounds, pattern and widget its form attributes imply
+        malli-overrides (introspection/applicable-schema-config
+                         (:fields auto-config)
+                         (schema-field-config entity-name (get malli-schemas entity-name)))
+        enriched-auto-config (update auto-config :fields introspection/merge-fields-config malli-overrides)
         manual-config (get-in config [:entities entity-name])
         merged-config (introspection/build-entity-config enriched-auto-config manual-config)
         ;; Compute effective UI config: entity overrides admin global
@@ -134,7 +129,8 @@
                          (assoc :field-grouping effective-field-grouping))
         config-with-ui (assoc merged-config :ui effective-ui)
         ;; Apply field ordering if specified
-        ordered-config (introspection/apply-field-order-to-config config-with-ui)
+        ordered-config (introspection/apply-field-order-to-config
+                        (introspection/with-grouped-order config-with-ui manual-config))
         ;; Logged by get-entity-config; the create form refuses on it (BOU-494).
         create-errors (introspection/create-form-column-errors entity-name merged-config table-metadata)]
     (cond-> (introspection/detect-relationships ordered-config)
@@ -294,10 +290,32 @@
 ;; Factory Function
 ;; =============================================================================
 
+(defn- resolve-symbol
+  "The value of the var the entity key `k` names as `sym`. Throws
+   :configuration-error on a symbol that resolves to nothing."
+  [k sym]
+  (let [refuse #(ex-info (str "Admin entity " k " names " sym ", which resolves to nothing")
+                         {:type :configuration-error :symbol sym} %)]
+    ;; A namespace that fails to load says why, as the cause
+    (or (some-> (try (requiring-resolve sym) (catch Exception e (throw (refuse e)))) deref)
+        (throw (refuse nil)))))
+
+(defn with-owner
+  "An entity's `config` over the one its `:owner` symbol names, when it names one."
+  [{:keys [owner] :as config}]
+  (cond-> config
+    (symbol? owner) (->> (introspection/owned-config (resolve-symbol :owner owner)))))
+
+(defn with-owners
+  "The admin `config` with every entity's `:owner` read (`with-owner`)."
+  [config]
+  (cond-> config
+    (map? (:entities config))
+    (update :entities update-vals #(cond-> % (map? %) with-owner))))
+
 (defn- resolve-detail-tabs
   "`config` with each entity's `:detail-tabs` symbol resolved to its var's
-   value: the module owning the pages keeps the one list of them. Throws
-   :configuration-error on a symbol that resolves to nothing."
+   value: the module owning the pages keeps the one list of them."
   [config]
   (cond-> config
     (map? (:entities config))
@@ -305,13 +323,7 @@
             (fn [entity]
               (let [tabs (:detail-tabs entity)]
                 (cond-> entity
-                  (symbol? tabs)
-                  (assoc :detail-tabs
-                         (let [refuse #(ex-info (str "Admin entity :detail-tabs names " tabs ", which resolves to nothing")
-                                                {:type :configuration-error :symbol tabs} %)]
-                           ;; A namespace that fails to load says why, as the cause
-                           (or (some-> (try (requiring-resolve tabs) (catch Exception e (throw (refuse e)))) deref)
-                               (throw (refuse nil)))))))))))
+                  (symbol? tabs) (assoc :detail-tabs (resolve-symbol :detail-tabs tabs))))))))
 
 (defn create-schema-repository
   "Create new SchemaRepository instance.
@@ -320,8 +332,8 @@
      db-ctx: Database context map with :adapter and :datasource
      config: Admin configuration map with :entity-discovery and :entities
      malli-schemas: Optional map of entity-name → Malli schema.
-                    When provided, enum fields are auto-detected from the schema
-                    and rendered as select widgets without manual config.
+                    When provided, each field's type, options, bounds and
+                    pattern come from it, unless the config sets them.
 
    Returns:
      SchemaRepository instance implementing ISchemaProvider.
@@ -344,11 +356,12 @@
    (when-let [missing (get-in config [:entities :aero/missing-include])]
      (throw (ex-info (str "Admin entity config: include not found: " missing)
                      {:type :configuration-error :missing-include missing})))
-   (when-let [errors (seq (admin-schema/entity-config-errors config))]
-     (throw (ex-info (str "Admin entity config: "
-                          (str/join "; " (map #(str (:problem %) " at " (pr-str (:path %))) errors)))
-                     {:type :configuration-error :errors (vec errors)})))
-   (->SchemaRepository db-ctx (resolve-detail-tabs config) (or malli-schemas {}) (atom {}))))
+   (let [config (with-owners config)]
+     (when-let [errors (seq (admin-schema/entity-config-errors config))]
+       (throw (ex-info (str "Admin entity config: "
+                            (str/join "; " (map #(str (:problem %) " at " (pr-str (:path %))) errors)))
+                       {:type :configuration-error :errors (vec errors)})))
+     (->SchemaRepository db-ctx (resolve-detail-tabs config) (or malli-schemas {}) (atom {})))))
 
 (defn reset-cache!
   "Clear the repository's cached entity configurations.

@@ -12,6 +12,7 @@
             [clojure.string :as str]
             [malli.core :as m]
             [wagoe.admin.core.lint :as lint]
+            [wagoe.admin.shell.schema-repository :as schema-repo]
             [wagoe.config :as config]
             [wagoe.config.secrets :as secrets]
             [wagoe.core.utils.text :as text]
@@ -85,11 +86,18 @@
                                                      (not (:generated c)) (not (:primary-key c))))}]))]))
       (finally (factory/close-db-context! ctx)))))
 
-(defn- resolving-tabs [entities]
-  (set (for [{tabs :detail-tabs} (vals entities)
-             :when (and (symbol? tabs)
-                        (try (requiring-resolve tabs) (catch Exception _ nil)))]
-         tabs)))
+(defn- resolving-symbols [entities]
+  (set (for [config (vals entities)
+             sym    ((juxt :detail-tabs :owner) config)
+             :when (and (symbol? sym)
+                        (try (requiring-resolve sym) (catch Exception _ nil)))]
+         sym)))
+
+(defn- owned
+  "`entities` over their owners' configs. One whose :owner does not resolve
+   stays as written, and ADM-008 says so."
+  [entities]
+  (update-vals entities #(try (schema-repo/with-owner %) (catch Exception _ %))))
 
 (defn- translations
   "{locale #{key}} of the app's i18n catalogues, or nil without i18n."
@@ -141,16 +149,17 @@
   [profile]
   (let [{:keys [resource active]} (read-profile profile)
         admin    (:wagoe/admin active)
-        from     (file-facts (.getParentFile (io/file resource)) (slurp resource) (:entities admin))
+        from     (file-facts (.getParentFile (io/file resource)) (slurp resource) (owned (:entities admin)))
         opts     (settings)
         ;; Only the enabled modules' tables, as at boot
         info     (migrated-columns (table-keys (:entities from)) (registry/enabled-libraries active))]
     (assoc from
+           :written         (:entities admin)
            :allowlist       (when (= :allowlist (get-in admin [:entity-discovery :mode]))
                               (set (get-in admin [:entity-discovery :allowlist])))
            :columns         (update-vals info (comp set keys))
            :column-info     info
-           :resolves?       (resolving-tabs (:entities from))
+           :resolves?       (resolving-symbols (:entities from))
            :schemas         (schemas (:schemas opts))
            :translations    (translations (:wagoe/i18n active))
            :secret-patterns (map re-pattern (:secret-patterns opts)))))

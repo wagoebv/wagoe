@@ -21,7 +21,8 @@
 (defn- explained
   "The lines for `entity`, read from a migrated in-memory H2."
   [active admin entity]
-  (let [malli  (check/schemas (:schemas (check/settings)))
+  (let [admin  (schema-repo/with-owners admin)
+        malli  (check/schemas (:schemas (check/settings)))
         manual (get-in admin [:entities entity])
         ctx    (check/migrated-db (registry/enabled-libraries active))]
     (try
@@ -32,9 +33,8 @@
                            (explain/entity-rows effective manual)
                            (explain/field-rows
                             {:config    (:fields manual)
-                             ;; The admin enriches only the table's fields from the schema
-                             :schema    (select-keys (schema-repo/schema-field-config entity (get malli entity))
-                                                     (keys database))
+                             :schema    (introspection/applicable-schema-config
+                                         database (schema-repo/schema-field-config entity (get malli entity)))
                              :database  database
                              :effective (:fields effective)})
                            (explain/schema-forms (get malli entity)))))

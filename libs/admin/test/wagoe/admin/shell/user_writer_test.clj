@@ -18,6 +18,7 @@
             [wagoe.test.logging :refer [with-silent-logging]]
             [wagoe.user.ports :as user-ports]
             [wagoe.user.schema :as user-schema]
+            [wagoe.user.shell.admin-entity :as admin-entity]
             [wagoe.user.shell.persistence :as persistence]
             [wagoe.user.shell.service :as user-service])
   (:import [java.time Instant]
@@ -137,7 +138,7 @@
 (deftest ^:integration fields-the-user-module-writes-are-read-only
   (let [{:keys [admin repo] :as sys} (system)
         u (user! sys "u@example.com" :user)]
-    (is (every? (:readonly-fields (:users shipped)) [:tenant-id :login-count :last-login]))
+    (is (every? (:readonly-fields admin-entity/users) [:tenant-id :login-count :last-login]))
     (ports/update-entity admin :users (:id u) {:name "Renamed" :login-count 99})
     (let [stored (.find-user-by-id repo (:id u))]
       (is (= "Renamed" (:name stored)))

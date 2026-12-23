@@ -22,7 +22,7 @@ Two commands help while you write one:
 
 * `bb check:admin` lints every file against the columns the migrations create:
   a secret column not hidden, a field that is no column, a file nothing
-  includes. It runs in `bb check`.
+  includes, a type the schema already says. It runs in `bb check`.
 * `bb admin:explain <entity>` prints the config the admin ends up with, and
   where each field's type, label and options come from: your file, the
   module's schema, or the table.
@@ -106,35 +106,63 @@ writes and a tenant's own admin sees read-only.
 `:scope`:: A tenant's admin sees only the row whose `id` is their tenant.
 
 `:fields`:: Per field, what the column cannot say: a label, that `status` is an
-enum with three values, that it belongs in the filter.
+enum with three values, that it belongs in the filter. An entity whose Malli
+schema the app hands the admin needs no `:type` or `:options` here; tenants has
+none registered.
 
-`:field-groups`:: The sections of the edit page, in order.
+`:field-groups`:: The sections of the edit page, in order. The drawer follows
+them too, so `:field-order` names only the fields in no group.
 
 == The hard case: users
 
 Users belong to the user module, which stores each user over two tables:
 `auth_users` holds what signing in needs (the email, the password hash, whether
-the account is active, MFA), and `users` holds the profile. Every special key
-in `admin/users.edn` says how the admin should work with that module.
+the account is active, MFA), and `users` holds the profile. That storage is the
+module's business, so the module owns the entity: `:owner` in
+`admin/users.edn` names the var that holds its half of the config, and the file
+says what the screen looks like.
 
 [source,clojure]
 ----
 {:users
- {:label          [:t :admin.users/title]
+ {:owner          wagoe.user.shell.admin-entity/users
+  :label          [:t :admin.users/title]
   :label-singular [:t :admin.users/title-singular]
-  :table-name     :users
+  :list-fields    [:email :name :role :active :created-at]
+  :scope          {:tenant-id :tenant-id}
+  :list-url       "/web/users"
+  :fields
+  {:active {:label [:t :admin.users/field-active] :filterable true}
+   :theme  {:label [:t :admin.users/field-theme]
+            :options [[:light [:t :admin.users/theme-light]] ...]}
+   ...}
+  ...}}
+----
+
+The keys in the file win over the module's, map by map. A set only grows: the
+file can hide more fields, never show one the module hides. Only
+`:language` and `:timezone` say their `:type`, since the module's Malli schema
+calls both plain strings; the other types come from that schema. `:options` are
+there for their translated labels.
+
+The module's half:
+
+[source,clojure]
+----
+(ns wagoe.user.shell.admin-entity)
+
+(def users
+ {:table-name     :users
   :soft-delete    true
   :hide-fields    #{:password-hash :mfa-secret :mfa-backup-codes
                     :mfa-backup-codes-used :preferences :deleted-at}
   :readonly-fields #{:id :mfa-enabled :created-at :updated-at
                      :tenant-id :login-count :last-login}
   :writer         :user
-  :scope          {:tenant-id :tenant-id}
   :split-table-update {:secondary-table :auth_users
                        :secondary-fields #{:email :active}}
   :create-redirect-url "/web/users/new"
-  :list-url       "/web/users"
-  :detail-tabs    wagoe.user.core.rights-ui/detail-tabs
+  :detail-tabs    'wagoe.user.core.rights-ui/detail-tabs
   :query-overrides
   {:from   [[:auth_users :a]]
    :join   [[:users :u] [:= :a.id :u.id]]
@@ -142,8 +170,7 @@ in `admin/users.edn` says how the admin should work with that module.
    :field-aliases {:id :a.id :email :a.email :active :a.active
                    :deleted-at :a.deleted_at :created-at :a.created_at
                    :name :u.name :role :u.role}
-   :soft-delete-table :auth_users}
-  ...}}
+   :soft-delete-table :auth_users}})
 ----
 
 image::admin/user-edit.png[A user's edit page: identity, access, preferences and notifications sections, with the user module's Sessions and Rights tabs]
@@ -175,9 +202,8 @@ last login and tenant are the user module's to write.
 
 `:scope`:: A tenant's admin sees and changes only their tenant's users.
 
-Most of these keys describe the user module's storage rather than the screen. A
-later release lets the module own the entity, so the file shrinks to what the
-screen looks like.
+A module of your own does the same: put its half in a var and name that var as
+`:owner`.
 
 == Writes through your own service
 
@@ -276,14 +302,14 @@ field shows no badge, and `bb check:admin` fails on it (ADM-013).
 [source]
 ----
   :role  schema: [:maybe [:enum :admin]]
-    :type :enum  (config; database says :string)
+    :type :enum  (schema; database says :string)
     :label [:t :admin.users/field-role]  (config; database says "Role")
-    :widget :select  (derived; database says :text-input)
-    :options [[:admin [:t :common/role-admin]] [:user [:t :common/role-user]]]  (config)
+    :widget :select  (schema; database says :text-input)
+    :options [[:admin [:t :common/role-admin]] [:user [:t :common/role-user]]]  (config; schema says [[:admin "Admin"]])
     :required true  (database)
 ----
 
 The options come from the file, and the schema allows only `:admin`: the file
 still offers the old `:user`, which the user module stores as no role.
-`bb check:admin` warns about `:type` and `:options` that only repeat the
-schema (ADM-009).
+`bb check:admin` fails on `:type` and `:options` that only repeat the schema
+(ADM-009); options with labels of their own say more.

@@ -255,3 +255,15 @@
     (try
       (is (identical? (::stub-writer system) (get-in system [:wagoe/admin-service :writers :accounts])))
       (finally (ig/halt! system)))))
+
+(def owned-orders
+  "A module's half of the orders entity."
+  {:scope {:tenant-id :tenant-id} :fields {:status {:default-value "open"}}})
+
+(deftest ^:unit an-owners-config-reaches-every-component
+  ;; The create form's defaults and the scopes are read from the settings, not
+  ;; the schema provider (BOU-1217)
+  (let [components (:components (wiring/ig-config {:entities {:orders {:owner `owned-orders :label "Orders"}}} {}))]
+    (doseq [k [:wagoe/admin-schema-provider :wagoe/admin-service :wagoe/admin-routes]]
+      (is (= (assoc owned-orders :owner `owned-orders :label "Orders")
+             (get-in components [k :config :entities :orders])) (str k)))))

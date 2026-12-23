@@ -5,7 +5,7 @@
             [wagoe.admin.core.lint :as lint]
             [wagoe.admin.shell.check :as sut]))
 
-(deftest ^:integration the-framework-admin-config-passes-with-warnings
+(deftest ^:integration the-framework-admin-config-passes
   ;; Columns come from a migrated H2, so a secret column is seen without a
   ;; database running (BOU-905).
   (let [facts (sut/facts :dev)]
@@ -13,15 +13,11 @@
     (is (= #{:users :tenants} (set (keys (:entities facts)))))
     (is (= (:included facts) (set (keys (:files facts)))) "every admin file is included")
     (is (= 0 (sut/exit-code (lint/lint facts))))
-    (testing "and warns exactly what BOU-904 removes: repeats of the schema, a :field-order the groups say, storage overrides"
-      (is (= (into (sorted-set)
-                   (concat (for [f [:active :created-at :date-format :name :notifications-email :notifications-push
-                                    :notifications-sms :role :theme :time-format :timezone]]
-                             [:ADM-009 :users [:fields f :type]])
-                           (for [f [:date-format :theme :time-format]] [:ADM-009 :users [:fields f :options]])
-                           [[:ADM-010 :tenants [:field-order]] [:ADM-010 :users [:field-order]]
-                            [:ADM-012 :users [:query-overrides]] [:ADM-012 :users [:split-table-update]]]))
-             (into (sorted-set) (map (juxt :rule :entity :path)) (lint/lint facts)))))
+    (is (empty? (lint/lint facts)) "the module and the schema say what the files once repeated (BOU-1217)")
+    (testing "storage the user module owns, written in the app's file again"
+      (is (= [[:ADM-012 [:query-overrides]]]
+             (map (juxt :rule :path)
+                  (lint/lint (assoc-in facts [:written :users :query-overrides] {:from [[:users :u]]}))))))
     (testing "with each column's type and whether a create must set it"
       (is (= {:type "character varying" :required? true} (get-in facts [:column-info :users :name])))
       (is (false? (get-in facts [:column-info :users :id :required?])) "the primary key")
@@ -58,6 +54,15 @@
       (testing "so a file nothing includes is found"
         (is (= [:ADM-002] (map :rule (lint/lint (assoc facts :columns {:users #{:id}}))))))
       (finally (doseq [f (reverse (file-seq dir))] (.delete f))))))
+
+(deftest ^:unit an-owner-that-does-not-resolve-is-a-finding
+  ;; Not an exception: the check names every problem (BOU-1217)
+  (let [entities (#'sut/owned {:orders {:owner 'no.such/orders :label "Orders"}
+                               :users  {:owner 'wagoe.user.shell.admin-entity/users}})]
+    (is (= {:owner 'no.such/orders :label "Orders"} (:orders entities)))
+    (is (= :users (get-in entities [:users :table-name])))
+    (is (= '#{wagoe.user.shell.admin-entity/users wagoe.user.core.rights-ui/detail-tabs}
+           (#'sut/resolving-symbols entities)))))
 
 (deftest ^:unit only-a-fail-fails-the-check
   (is (= 0 (sut/exit-code [])))

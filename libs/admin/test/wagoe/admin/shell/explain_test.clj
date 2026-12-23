@@ -16,14 +16,17 @@
     (testing "the role's options come from the config, not the schema, which allows only :admin"
       (is (some #{"  :role  schema: [:maybe [:enum :admin]]"} lines))
       (is (some #(and (str/starts-with? % "    :options [[:admin [:t :common/role-admin]] [:user")
-                      (str/ends-with? % "(config)"))
+                      (str/ends-with? % "(config; schema says [[:admin \"Admin\"]])"))
                 (after "  :role  schema: [:maybe [:enum :admin]]")))
-      (is (some #{"    :type :enum  (config; database says :string)"}
+      (is (some #{"    :type :enum  (schema; database says :string)"}
                 (after "  :role  schema: [:maybe [:enum :admin]]"))))
+    (testing "the module's half of the config counts as config"
+      (is (some #{"  :owner wagoe.user.shell.admin-entity/users  (config)"} lines))
+      (is (some #{"  :soft-delete true  (config)"} lines)))
     (testing "a field of the second table is read from that table"
       (let [email (take-while #(str/starts-with? % "    ")
                               (rest (drop-while #(not (str/starts-with? % "  :email ")) lines)))]
-        (is (some #{"    :type :string  (database)"} email))
+        (is (some #{"    :type :string  (schema)"} email))
         (is (some #{"    :widget :email-input  (schema)"} email) "the schema's widget")))
     (testing "a schema's enum sets the widget, its options lose to the config's"
       (let [theme (after "  :theme  schema: [:enum :light :dark :auto]")]

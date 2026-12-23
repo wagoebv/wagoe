@@ -6,13 +6,14 @@
    so `wagoe upgrade` can reuse them. The facts are plain data the shell
    gathers:
 
-     :entities  {entity-key config}, as the app loads them
+     :entities  {entity-key config}, as the app loads them, over their :owner's
+     :written   {entity-key config}, as the app's files say, without the owner's
      :files     {file-name #{entity-key}}, each admin/*.edn by what it defines
      :included  #{file-name}, the files config.edn includes
      :allowlist #{entity-key}, or nil without an allowlist; an entity it
               names needs no file
      :columns   {table-key #{column-key}}, kebab-case, of a migrated database
-     :resolves? #{symbol}, the :detail-tabs symbols that resolve
+     :resolves? #{symbol}, the :detail-tabs and :owner symbols that resolve
      :column-info {table-key {column-key {:type \"VARCHAR\" :required? bool}}},
               :required? when an INSERT must name it (not null, no default)
      :schemas   {entity-key malli-form}, the schemas the app names
@@ -149,60 +150,14 @@
         :when problem]
     (finding :ADM-007 entity [:has-many i] problem "fix :entity, :table or :foreign-key")))
 
-(defn- unresolved-tabs [{:keys [entities resolves?]}]
-  (for [[entity {tabs :detail-tabs}] entities
-        :when (and (symbol? tabs) (not (contains? resolves? tabs)))]
-    (finding :ADM-008 entity [:detail-tabs]
-             (str tabs " does not resolve")
-             "fix the symbol, or put its namespace on the classpath")))
-
-(defn- unwrap
-  "A Malli form without its :maybe."
-  [s]
-  (if (and (vector? s) (= :maybe (first s))) (recur (second s)) s))
-
-(defn- schema-entries
-  "{field child-form} of a [:map ...] form."
-  [form]
-  (when (and (vector? form) (= :map (first form)))
-    (into {} (for [e (rest form) :when (vector? e)] [(first e) (last e)]))))
-
-(defn- schema-type
-  "The admin field type a Malli form says, or nil."
-  [s]
-  (let [s (unwrap s)]
-    (case (if (vector? s) (first s) s)
-      (:string :re) :string
-      :boolean      :boolean
-      :int          :int
-      :uuid         :uuid
-      (inst? :inst) :instant
-      :enum         :enum
-      nil)))
-
-(defn- written-twice?
-  "Whether a field config's `k` says what schema form `s` says."
-  [k field s]
-  (case k
-    :type    (= (:type field) (schema-type s))
-    :options (and (= :enum (schema-type s))
-                  (= (set (map #(if (vector? %) (first %) %) (:options field)))
-                     (set (remove map? (rest (unwrap s))))))))
-
-(defn- schema-repeats
-  "A :type or :options the entity's Malli schema already says (BOU-904 reads it)."
-  [{:keys [entities schemas]}]
+(defn- unresolved-symbols [{:keys [entities resolves?]}]
   (for [[entity config] entities
-        :let  [entries (schema-entries (get schemas entity))]
-        :when entries
-        [f field] (sort-by key (:fields config))
-        :let  [s (get entries f)]
-        :when s
-        k     [:type :options]
-        :when (and (contains? field k) (written-twice? k field s))]
-    (finding :ADM-009 entity [:fields f k]
-             (str f " " k " repeats the schema's " (pr-str s))
-             (str "drop " k " once the admin reads the schema (BOU-904)"))))
+        k     [:detail-tabs :owner]
+        :let  [sym (get config k)]
+        :when (and (symbol? sym) (not (contains? resolves? sym)))]
+    (finding :ADM-008 entity [k]
+             (str sym " does not resolve")
+             "fix the symbol, or put its namespace on the classpath")))
 
 (defn- column-info
   "The database's view of `field`: primary table first, then the split one."
@@ -210,6 +165,37 @@
   (or (get-in column-info [(table-of entity config) field])
       (some-> (get-in config [:split-table-update :secondary-table]) kebab
               (#(get-in column-info [% field])))))
+
+(defn- written-twice?
+  "Whether dropping `k` from a field's config changes nothing: the admin
+   derives the same from schema form `s` and the column. Own labels on the
+   options say more than the schema, so they are no repeat."
+  [k field column-type s]
+  (case k
+    :type    (let [t (introspection/schema-type s)]
+               (and t (= (:type field) t (introspection/refined-type column-type t))))
+    :options (let [derived (get-in (introspection/extract-enum-fields-from-malli-schema [:map [:f s]]) [:f :options])
+                   options (:options field)]
+               (and derived
+                    (= (count derived) (count options))
+                    (every? true? (map (fn [o [v :as d]] (= o (if (vector? o) d v))) options derived))))))
+
+(defn- schema-repeats
+  "A :type or :options the admin takes from the entity's Malli schema."
+  [{:keys [entities schemas] :as facts}]
+  (for [[entity config] entities
+        :let  [entries (introspection/schema-entries (get schemas entity))]
+        :when entries
+        [f field] (sort-by key (:fields config))
+        :let  [s      (get entries f)
+               column (some-> (:type (column-info facts entity config f)) (introspection/infer-field-type f))]
+        ;; A secret-looking field keeps its column's type, so there a :type says more
+        :when (and s (not (introspection/should-be-hidden? f)))
+        k     [:type :options]
+        :when (and (contains? field k) (written-twice? k field column s))]
+    (finding :ADM-009 entity [:fields f k]
+             (str f " " k " repeats the schema's " (pr-str s))
+             (str "drop " k ": the admin reads the schema"))))
 
 (defn- creatable? [config]
   (not (or (:create-redirect-url config) (false? (get-in config [:permissions :create])))))
@@ -220,13 +206,14 @@
   (let [grouped (vec (mapcat :fields (:field-groups config)))
         ordered (filterv (set grouped) (:field-order config))]
     (cond
-      (or (empty? grouped) (empty? ordered)) nil
+      ;; :detail-fields orders the drawer itself, and :field-order then applies
+      (or (empty? grouped) (empty? ordered) (contains? config :detail-fields)) nil
       (= ordered grouped)
       ["orders the grouped fields as :field-groups does"
-       "drop them from :field-order once the drawer follows :field-groups (BOU-904)"]
+       "drop them from :field-order: the form and the drawer follow :field-groups"]
       (not= ordered (filterv (set ordered) grouped))
-      ["orders the grouped fields unlike :field-groups: the form follows the groups, the drawer :field-order"
-       "make them agree"])))
+      ["orders the grouped fields unlike :field-groups, which the form and the drawer follow"
+       "drop them from :field-order, and order them in :field-groups"])))
 
 (defn- contradictions
   "Config that says two things: grouped yet hidden, readonly yet needed on
@@ -300,15 +287,18 @@
                 "use a [:t key] marker")))))
 
 (defn- legacy
-  "Storage overrides on an entity a module writes: that module can own it."
-  [{:keys [entities]}]
+  "Storage overrides the app writes on an entity a module writes: that module
+   can own them."
+  [{:keys [entities written]}]
   (for [[entity config] entities
         :when (:writer config)
         k     [:query-overrides :split-table-update]
-        :when (some? (get config k))]
+        :when (some? (get-in (or written entities) [entity k]))]
     (finding :ADM-012 entity [k]
-             (str k " beside :writer " (:writer config) ": the module can own this entity")
-             "move it to the module once :owner exists (BOU-904)")))
+             (str k " beside :writer " (:writer config) ": the module owns this entity's storage")
+             (if (= :user (:writer config))
+               (str "set :owner wagoe.user.shell.admin-entity/users and drop " k)
+               "move it to a var in the module, and name that as :owner"))))
 
 (defn- loaded-fields
   "The fields the admin loads for an entity: the table's columns, the split
@@ -342,18 +332,18 @@
 
 (def rules
   "Every rule, in id order. :fail rules fail `bb check:admin`; :warn rules
-   become :fail once BOU-904 lands."
+   only print."
   [{:id :ADM-001 :severity :fail :doc "A secret-looking column is not hidden" :check secrets-shown}
    {:id :ADM-002 :severity :fail :doc "An admin/*.edn nothing includes" :check dead-files}
    {:id :ADM-004 :severity :fail :doc "An entity defined in two files" :check defined-twice}
    {:id :ADM-005 :severity :fail :doc "A field that is no column" :check dangling-fields}
    {:id :ADM-006 :severity :fail :doc "An entity whose table does not exist" :check unknown-tables}
    {:id :ADM-007 :severity :fail :doc ":has-many to no entity or no column" :check has-many-gaps}
-   {:id :ADM-008 :severity :fail :doc ":detail-tabs that does not resolve" :check unresolved-tabs}
-   {:id :ADM-009 :severity :warn :doc ":type or :options the schema says" :check schema-repeats}
-   {:id :ADM-010 :severity :warn :doc "Config that contradicts itself" :check contradictions}
-   {:id :ADM-011 :severity :warn :doc "A label without a translation" :check untranslated}
-   {:id :ADM-012 :severity :warn :doc "Storage overrides beside a :writer" :check legacy}
+   {:id :ADM-008 :severity :fail :doc ":detail-tabs or :owner that does not resolve" :check unresolved-symbols}
+   {:id :ADM-009 :severity :fail :doc ":type or :options the schema says" :check schema-repeats}
+   {:id :ADM-010 :severity :fail :doc "Config that contradicts itself" :check contradictions}
+   {:id :ADM-011 :severity :fail :doc "A label without a translation" :check untranslated}
+   {:id :ADM-012 :severity :fail :doc "Storage overrides beside a :writer, not in its :owner" :check legacy}
    {:id :ADM-013 :severity :fail :doc "A :nav-badge :where the list cannot filter on" :check unfilterable-badges}])
 
 (defn- ignored?

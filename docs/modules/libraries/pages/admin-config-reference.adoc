@@ -64,13 +64,13 @@ Every key an entity may set under `:wagoe/admin :entities`, generated from the s
 |===
 |Key |Type |Meaning
 
-|`:detail-fields` |`+any+` |Fields of the drawer, in order (default: every shown field)
+|`:detail-fields` |`+any+` |Fields of the drawer, in order (default: every shown field, ordered as :field-groups)
 |`:editable-fields` |`+any+` |Fields the form edits (default: every field not read-only)
 |`:hide-fields` |`+any+` |Fields never shown and never written, such as a password hash; a hidden NOT NULL column needs a default
 |`:readonly-fields` |`+any+` |Fields shown but never edited
 |`:write-only-fields` |`+any+` |Secrets, such as a signing key, the form sets but no list, record, export or API shows; left blank on edit, the stored value stays
-|`:field-order` |`+any+` |Order of the form, the drawer and the record summary; fields not named keep their order after these
-|`:field-groups` |`+[map]+` |Sections of the edit page, in order; fields in none go under Other
+|`:field-order` |`+any+` |Order of the fields :field-groups leaves out, in the form, the drawer and the record summary; fields not named come after these
+|`:field-groups` |`+[map]+` |Sections of the edit page, in order; fields in none go under Other. The drawer follows it, unless :detail-fields is set
 |`:detail-tabs` |`+symbol or [map]+` |Links beside the edit page, as tabs; \{id} in :href is the record's key. A symbol names a var that holds them, in the module that owns the pages
 |`:create-redirect-url` |`+any+` |Where New goes, for an entity another page creates
 |===
@@ -114,7 +114,7 @@ Every key an entity may set under `:wagoe/admin :entities`, generated from the s
 
 |`:name` |`+any+` |The column this field reads; defaults to the key
 |`:label` |`+any+` |Label in forms, lists and filters; a string or a [:t key] marker
-|`:type` |`+any+` |Logical type, when the column's type guesses wrong (:string :text :int :decimal :boolean :instant :date :time :uuid :json :binary :enum)
+|`:type` |`+any+` |Logical type, when the Malli schema and the column's type guess wrong (:string :text :int :decimal :boolean :instant :date :time :uuid :json :binary :enum)
 |`:widget` |`+any+` |Form input, when the type's default is wrong (:text-input :textarea :select :checkbox :file-input ...)
 |`:required` |`+any+` |true: the form refuses an empty value; defaults to the column's NOT NULL
 |`:readonly` |`+any+` |true: shown, never edited
@@ -124,7 +124,7 @@ Every key an entity may set under `:wagoe/admin :entities`, generated from the s
 |`:filterable` |`+any+` |false: left out of the filter, for a field the search box covers
 |`:primary-key` |`+any+` |true: this field is the record's key
 |`:default-value` |`+any+` |Starts the create form when set here; a database default makes the field not required, and an empty value is left to the database
-|`:options` |`+any+` |[[value label] ...] for an :enum field
+|`:options` |`+any+` |[[value label] ...] for an :enum field (default: the Malli schema's values, humanised)
 |`:min` |`+any+` |Smallest number, or shortest string
 |`:max` |`+any+` |Largest number, or longest string
 |`:pattern` |`+any+` |Regex the value must match
@@ -221,6 +221,7 @@ Every key an entity may set under `:wagoe/admin :entities`, generated from the s
 |`:table-name` |`+any+` |Table, when it differs from the entity key
 |`:primary-key` |`+any+` |Key column (default: the table's primary key, else :id)
 |`:soft-delete` |`+any+` |true: delete sets deleted_at; the record stays
+|`:owner` |`+qualified-symbol+` |A symbol naming a var in the module that owns the entity, holding its config; the keys here go over it, but its :hide-fields and other sets stay
 |`:writer` |`+keyword+` |Saves and deletes through this IEntityWriter, and creates when it is also an IEntityCreator, not SQL
 |`:query-overrides` |`+map+` |The SELECT for an entity over more than one table
 |`:split-table-update` |`+map+` |Writes some fields to a second table

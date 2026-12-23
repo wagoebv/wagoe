@@ -350,7 +350,7 @@
   (closed-map
    [:name "The column this field reads; defaults to the key"]
    [:label "Label in forms, lists and filters; a string or a [:t key] marker"]
-   [:type "Logical type, when the column's type guesses wrong (:string :text :int :decimal :boolean :instant :date :time :uuid :json :binary :enum)"]
+   [:type "Logical type, when the Malli schema and the column's type guess wrong (:string :text :int :decimal :boolean :instant :date :time :uuid :json :binary :enum)"]
    [:widget "Form input, when the type's default is wrong (:text-input :textarea :select :checkbox :file-input ...)"]
    [:required "true: the form refuses an empty value; defaults to the column's NOT NULL"]
    [:readonly "true: shown, never edited"]
@@ -360,7 +360,7 @@
    [:filterable "false: left out of the filter, for a field the search box covers"]
    [:primary-key "true: this field is the record's key"]
    [:default-value "Starts the create form when set here; a database default makes the field not required, and an empty value is left to the database"]
-   [:options "[[value label] ...] for an :enum field"]
+   [:options "[[value label] ...] for an :enum field (default: the Malli schema's values, humanised)"]
    [:min "Smallest number, or shortest string"]
    [:max "Largest number, or longest string"]
    [:pattern "Regex the value must match"]
@@ -415,13 +415,13 @@
    [:table-name "Table, when it differs from the entity key"]
    [:primary-key "Key column (default: the table's primary key, else :id)"]
    [:list-fields "Columns of the list, in order (default: every shown field)"]
-   [:detail-fields "Fields of the drawer, in order (default: every shown field)"]
+   [:detail-fields "Fields of the drawer, in order (default: every shown field, ordered as :field-groups)"]
    [:search-fields "Fields the search box searches"]
    [:editable-fields "Fields the form edits (default: every field not read-only)"]
    [:hide-fields "Fields never shown and never written, such as a password hash; a hidden NOT NULL column needs a default"]
    [:readonly-fields "Fields shown but never edited"]
    [:write-only-fields "Secrets, such as a signing key, the form sets but no list, record, export or API shows; left blank on edit, the stored value stays"]
-   [:field-order "Order of the form, the drawer and the record summary; fields not named keep their order after these"]
+   [:field-order "Order of the fields :field-groups leaves out, in the form, the drawer and the record summary; fields not named come after these"]
    [:default-sort "Field the list sorts on (default: the primary key)"]
    [:default-sort-dir ":asc (default) or :desc"]
    [:refresh-on "A document event, such as monitoring:refresh, on which an open list reloads, keeping its search, sort, filters and page"
@@ -430,6 +430,8 @@
    [:soft-delete "true: delete sets deleted_at; the record stays"]
    [:create-redirect-url "Where New goes, for an entity another page creates"]
    [:list-url "A module's own list page: the admin's list redirects there with its query" :string]
+   [:owner "A symbol naming a var in the module that owns the entity, holding its config; the keys here go over it, but its :hide-fields and other sets stay"
+    :qualified-symbol]
    [:writer "Saves and deletes through this IEntityWriter, and creates when it is also an IEntityCreator, not SQL" :keyword]
    [:detail-tabs "Links beside the edit page, as tabs; {id} in :href is the record's key. A symbol names a var that holds them, in the module that owns the pages"
     [:or :symbol [:sequential [:map {:closed true}
@@ -439,7 +441,7 @@
    [:module "Sidebar group the entity sits in" [:or :keyword :string]]
    [:join-table "true: a join table whatever its keys and columns; false: never one" :boolean]
    [:fields "Per field: what the columns don't say" [:map-of :keyword FieldOverride]]
-   [:field-groups "Sections of the edit page, in order; fields in none go under Other"
+   [:field-groups "Sections of the edit page, in order; fields in none go under Other. The drawer follows it, unless :detail-fields is set"
     [:sequential (closed-map [:id "Group id"]
                              [:label "Section heading; a string or a [:t key] marker"]
                              [:fields "Fields in the section, in order"])]]
@@ -478,7 +480,7 @@
                             :write-only-fields :field-order :field-groups :detail-tabs :create-redirect-url]]
    ["Fields" [:fields]]
    ["Relations" [:has-many :parent-context :join-table]]
-   ["Persistence" [:table-name :primary-key :soft-delete :writer :query-overrides :split-table-update]]
+   ["Persistence" [:table-name :primary-key :soft-delete :owner :writer :query-overrides :split-table-update]]
    ["Access" [:permissions :platform-fields :scope]]
    ["Integration" [:workflow]]
    ["UI" [:ui]]])

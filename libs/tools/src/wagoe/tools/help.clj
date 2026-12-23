@@ -173,18 +173,18 @@
   (println "  bb check:admin [profile]                              # Lint against a migrated H2")
   (println "  bb admin:explain <entity> [profile]                   # Effective config, and where each field's type, label and options come from")
   (println)
-  (println (cyan "Rules (FAIL fails the check; warn becomes FAIL with BOU-904):"))
+  (println (cyan "Rules (a finding fails the check):"))
   (doseq [{:keys [id doc]} [{:id "ADM-001" :doc "A secret column not in :hide-fields, or a hidden one listed or searched"}
                             {:id "ADM-002" :doc "An admin/*.edn config.edn does not include"}
                             {:id "ADM-004" :doc "An entity defined in two files"}
                             {:id "ADM-005" :doc "A field that is no column, count, link or alias of the entity"}
                             {:id "ADM-006" :doc "A table no migration creates"}
                             {:id "ADM-007" :doc ":has-many to no entity, or on no column"}
-                            {:id "ADM-008" :doc ":detail-tabs that does not resolve"}
-                            {:id "ADM-009" :doc "warn: :type or :options the entity's Malli schema already says"}
-                            {:id "ADM-010" :doc "warn: grouped and hidden, readonly yet needed on create, a non-text search field, :field-order beside :field-groups"}
-                            {:id "ADM-011" :doc "warn: a [:t key] missing in a locale, or a string :label beside [:t] ones"}
-                            {:id "ADM-012" :doc "warn: :query-overrides or :split-table-update beside a :writer"}
+                            {:id "ADM-008" :doc ":detail-tabs or :owner that does not resolve"}
+                            {:id "ADM-009" :doc ":type or :options the entity's Malli schema already says"}
+                            {:id "ADM-010" :doc "Grouped and hidden, readonly yet needed on create, a non-text search field, :field-order naming what :field-groups orders"}
+                            {:id "ADM-011" :doc "A [:t key] missing in a locale, or a string :label beside [:t] ones"}
+                            {:id "ADM-012" :doc ":query-overrides or :split-table-update beside a :writer, not in its module's :owner"}
                             {:id "ADM-013" :doc ":nav-badge :where on a field the list cannot filter: no badge shows"}]]
     (println (str "  " id "  " doc)))
   (println)

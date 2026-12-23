@@ -458,7 +458,7 @@ Output ONLY valid EDN with this structure:
                 :options [[:active \"Active\"] [:archived \"Archived\"]]
                 :filterable true}
    :created-at {:type :instant :label \"Created\" :filterable true}}
-  :field-order [:field1 :field2 :status :created-at :updated-at]
+  :field-order [:created-at :updated-at]
   :field-groups
   [{:id :identity :label \"Identity\" :fields [:field1 :field2]}
    {:id :state    :label \"State\"    :fields [:status]}]
@@ -501,7 +501,8 @@ Rules:
 - Use only the keys shown here; the admin refuses an unknown key at startup
 - A date without a time of day (issue date, due date, birthday) is :date; :instant is a timestamp
 - Quantities, counts and amounts in cents are :int; :decimal is for fractional amounts
-- Group related fields logically into :field-groups
+- Group related fields logically into :field-groups; it orders the form and the drawer, so
+  :field-order names only fields no group has
 - Child records go in a top-level :has-many vector of {:entity :table :foreign-key :label :fields};
   :table is the snake_case table name, :foreign-key the kebab-case column on the child pointing
   here. Omit :has-many when the description names no child records
