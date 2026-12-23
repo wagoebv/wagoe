@@ -63,7 +63,7 @@ Review every changed `deps.edn` (root, `libs/*`, aliases), `bb.edn`, and any ven
 
 Drop a finding when:
 
-1. **There is no exploit path.** The input cannot reach the sink, or a mechanism upstream already stops it. Trace it before reporting.
+1. **There is no exploit path.** The input cannot reach the sink (code that is not mounted yet does not count as that), or a mechanism upstream already stops it. Trace it before reporting.
 2. **You did not search.** Show the grep that proves the repo's mechanism is not used here, and for "this is how the repo does it" claims, show where it does.
 3. **It is a pre-existing weakness the diff does not touch.** Put it under boy scout opportunities.
 

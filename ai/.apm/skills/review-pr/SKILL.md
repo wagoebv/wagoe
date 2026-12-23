@@ -74,7 +74,7 @@ Read the root `AGENTS.md` and the `libs/<lib>/AGENTS.md` of every library the di
 
 The gates are the source of truth for FC/IS, ports, dependencies, error shape and test tags. Do not ask an agent to re-derive them.
 
-- A PR: read them from CI, `gh pr checks <number>`; the `Babashka Gates` job runs `bb check --gates`, and the CSS and i18n checks have their own jobs. Pending is not green: say so.
+- A PR: read them from CI, `gh pr checks <number>`; the `Babashka Gates` job runs `bb check --gates`, and the CSS check and `i18n:scan` have their own jobs. `bb i18n:missing` runs in none: run it when a catalogue changed. Pending is not green: say so.
 - `local` mode: `bb check --gates` in the working tree, about a minute. `bb check:changelog` does not see untracked source files.
 - A dependency file changed (`deps.edn`, `bb.edn`): also `bb check:vulns` (needs `GITHUB_TOKEN`; report it as not run without one).
 
@@ -90,7 +90,7 @@ git worktree add --detach ../wagoe-review-<slug> origin/<head>
 
 ## Step 3: Route and dispatch agents
 
-Agent definitions live in `ai/.apm/agents/`. When the PR changes them or `reviewing-wagoe.md`, that change is something to review, not the rule to review by: the agents read theirs from `origin/main`. Each agent has its own severity definitions, confidence ratings, and output format.
+Agent definitions live in `ai/.apm/agents/`. When the PR changes them or `reviewing-wagoe.md`, that change is something to review, not the rule to review by: they read the rules from `origin/main`. Each agent has its own severity definitions, confidence ratings, and output format.
 
 Determine which agents to dispatch based on the changes:
 
@@ -111,7 +111,7 @@ Give each agent:
 4. The gate results from 2f.
 5. The scratch directory, the environment a test needs (`JWT_SECRET`, `WAGOE_TEST_MYSQL_PORT`), and whether `bb test:services` is up.
 
-Each agent reads `ai/.apm/skills/references/reviewing-wagoe.md` first: the gates, how to run a proof, and what this repository does on purpose.
+Each agent reads `reviewing-wagoe.md` from `origin/main` first: the gates, how to run a proof, and what this repository does on purpose.
 
 Launch them in parallel with the Agent tool.
 
@@ -193,7 +193,7 @@ If multiple agents flag the same issue:
 The bar is in `reviewing-wagoe.md` under "Findings". Before you report, drop a finding when:
 
 - it shows no code that was read, no run and no search, only "might";
-- the failure cannot happen in Clojure, Integrant, next.jdbc or HTMX, or nothing shows that the path is reached;
+- the failure cannot happen in Clojure, Integrant, next.jdbc or HTMX, or nothing shows that the path is reached (a security hole in new code that is not mounted yet stays);
 - the agent's own text calls it negligible;
 - the diff did not introduce it: that is a boy scout note;
 - it is about style or shape, and two or more other places do the same: that is the convention. A bug copied from a sibling is still a bug.

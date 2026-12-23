@@ -26,7 +26,7 @@ If the diff is empty, say so and stop.
    - **Dependencies**: any `deps.edn`, `bb.edn`, `.github/workflows/*`, vendored or CDN-loaded JS/CSS.
    - **Tests and docs**: read for context; not reviewed for security on their own.
 2. **Ticket**: a Linear key (`BOU-\d+`) in the branch, title or commits → fetch it. ACs about access, tenancy or data exposure go to the reviewer verbatim (see `ai/.apm/skills/references/story-contract-extraction.md`).
-3. **Conventions**: `ai/.apm/skills/references/reviewing-wagoe.md`, the root `AGENTS.md` and the `libs/<lib>/AGENTS.md` of each library touched.
+3. **Conventions**: `git show origin/main:ai/.apm/skills/references/reviewing-wagoe.md`, the root `AGENTS.md` and the `libs/<lib>/AGENTS.md` of each library touched.
 
 ## Step 3: Automated checks
 

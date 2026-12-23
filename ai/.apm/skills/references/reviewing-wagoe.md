@@ -21,7 +21,7 @@ Do not re-derive these by reading. Run the ones that fit the diff and have no re
 | `bb check:deps`, `bb check:isolation` | Library dependencies are declared, used and acyclic | Whether the dependency should exist |
 | `bb check:placeholder-tests`, `bb check:test-tags`, `bb check:test-meta` | Every `deftest` asserts something and has one of `^:unit`, `^:integration`, `^:contract` | Whether the assertion would notice the bug; a missing `^:security` |
 | `bb check:lint` | clj-kondo on every path CI lints | |
-| `bb check:admin`, `bb i18n:scan`, `bb i18n:missing` | Admin entity configs hold; capitalised text in `core/ui` of six libraries is a key; a key has both English and Dutch | Text in shell handlers, other libraries or lowercase; whether the text is right |
+| `bb check:admin`, `bb i18n:scan`, `bb i18n:missing` | Admin entity configs hold; capitalised text in `core/ui` of six libraries is a key; an English key has a Dutch one | Text in shell handlers, other libraries or lowercase; whether the text is right |
 | `bb check:css` | The committed CSS bundles match their sources; needs `npm ci` | How it looks, and at 390 px |
 | `bb check:changelog` | A shipped change has a `changes/` entry | Whether the entry names what a user must do |
 
