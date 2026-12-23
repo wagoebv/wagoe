@@ -3,7 +3,8 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [wagoe.admin.core.lint :as lint]
-            [wagoe.admin.shell.check :as sut]))
+            [wagoe.admin.shell.check :as sut]
+            [wagoe.i18n.shell.catalogue :as catalogue]))
 
 (deftest ^:integration the-framework-admin-config-passes
   ;; Columns come from a migrated H2, so a secret column is seen without a
@@ -14,10 +15,10 @@
     (is (= (:included facts) (set (keys (:files facts)))) "every admin file is included")
     (is (= 0 (sut/exit-code (lint/lint facts))))
     (is (empty? (lint/lint facts)) "the module and the schema say what the files once repeated (BOU-1217)")
-    (testing "storage the user module owns, written in the app's file again"
-      (is (= [[:ADM-012 [:query-overrides]]]
+    (testing "storage the user module owns, in an app's file without the :owner"
+      (is (= [[:ADM-012 [:query-overrides]] [:ADM-012 [:split-table-update]]]
              (map (juxt :rule :path)
-                  (lint/lint (assoc-in facts [:written :users :query-overrides] {:from [[:users :u]]}))))))
+                  (lint/lint (update-in facts [:entities :users] dissoc :owner))))))
     (testing "with each column's type and whether a create must set it"
       (is (= {:type "character varying" :required? true} (get-in facts [:column-info :users :name])))
       (is (false? (get-in facts [:column-info :users :id :required?])) "the primary key")
@@ -82,4 +83,9 @@
   (is (= {} (#'sut/schemas nil)))
   (is (= {} (#'sut/schemas {:x 'clojure.core/inc})) "a var that is no schema")
   (is (nil? (#'sut/translations {})) "no i18n")
-  (is (= #{:en :nl} (set (keys (#'sut/translations {:catalogue-paths ["wagoe/i18n/translations"]}))))))
+  (is (= #{:en :nl} (set (keys (#'sut/translations {:catalogue-paths ["wagoe/i18n/translations"]})))))
+  (testing "an app with only English owes no Dutch"
+    (with-redefs [catalogue/load-catalogue
+                  (fn [paths] (cond-> {} (some #{"wagoe/i18n/translations"} paths) (assoc :en {:a "A"} :nl {:a "A"})
+                                      (some #{"app/i18n"} paths) (assoc-in [:en :b] "B")))]
+      (is (= {:en #{:a :b}} (#'sut/translations {:catalogue-paths ["wagoe/i18n/translations" "app/i18n"]}))))))

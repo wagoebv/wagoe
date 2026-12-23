@@ -34,7 +34,8 @@
                            (explain/field-rows
                             {:config    (:fields manual)
                              :schema    (introspection/applicable-schema-config
-                                         database (schema-repo/schema-field-config entity (get malli entity)))
+                                         database (schema-repo/schema-field-config entity (get malli entity))
+                                         (schema-repo/int-booleans? ctx))
                              :database  database
                              :effective (:fields effective)})
                            (explain/schema-forms (get malli entity)))))

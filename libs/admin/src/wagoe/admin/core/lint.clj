@@ -7,7 +7,6 @@
    gathers:
 
      :entities  {entity-key config}, as the app loads them, over their :owner's
-     :written   {entity-key config}, as the app's files say, without the owner's
      :files     {file-name #{entity-key}}, each admin/*.edn by what it defines
      :included  #{file-name}, the files config.edn includes
      :allowlist #{entity-key}, or nil without an allowlist; an entity it
@@ -173,7 +172,8 @@
   [k field column-type s]
   (case k
     :type    (let [t (introspection/schema-type s)]
-               (and t (= (:type field) t (introspection/refined-type column-type t))))
+               ;; The columns are H2's, where an integer is no boolean
+               (and t (= (:type field) t (introspection/refined-type column-type t false))))
     :options (let [derived (get-in (introspection/extract-enum-fields-from-malli-schema [:map [:f s]]) [:f :options])
                    options (:options field)]
                (and derived
@@ -288,12 +288,12 @@
 
 (defn- legacy
   "Storage overrides the app writes on an entity a module writes: that module
-   can own them."
-  [{:keys [entities written]}]
+   can own them. Beside an :owner they extend the module's on purpose."
+  [{:keys [entities]}]
   (for [[entity config] entities
-        :when (:writer config)
+        :when (and (:writer config) (not (:owner config)))
         k     [:query-overrides :split-table-update]
-        :when (some? (get-in (or written entities) [entity k]))]
+        :when (some? (get config k))]
     (finding :ADM-012 entity [k]
              (str k " beside :writer " (:writer config) ": the module owns this entity's storage")
              (if (= :user (:writer config))
@@ -343,7 +343,7 @@
    {:id :ADM-009 :severity :fail :doc ":type or :options the schema says" :check schema-repeats}
    {:id :ADM-010 :severity :fail :doc "Config that contradicts itself" :check contradictions}
    {:id :ADM-011 :severity :fail :doc "A label without a translation" :check untranslated}
-   {:id :ADM-012 :severity :fail :doc "Storage overrides beside a :writer, not in its :owner" :check legacy}
+   {:id :ADM-012 :severity :fail :doc "Storage overrides beside a :writer, without its :owner" :check legacy}
    {:id :ADM-013 :severity :fail :doc "A :nav-badge :where the list cannot filter on" :check unfilterable-badges}])
 
 (defn- ignored?

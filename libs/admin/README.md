@@ -367,7 +367,7 @@ Register an entity's Malli schema with the admin schema provider, and each field
 ```
 
 - The table still says which fields there are. A schema key without a column adds none, and a hidden or secret field stays hidden.
-- The schema decides where the column is vague: a boolean in an `INTEGER`, a UUID, timestamp or short string (`:max` up to 255, or a regex) in a `TEXT`, an enum in any column. Elsewhere the column's own type stays, as a write must fit it. A `:string` without `:max` in a `TEXT` stays a long text.
+- The schema decides where the column is vague: a boolean in an `INTEGER` on SQLite and MySQL, which store booleans as numbers, a UUID, timestamp or short string (`:max` up to 255, or a regex) in a `TEXT`, an enum in any column. Elsewhere the column's own type stays, as a write must fit it. H2 reports `TEXT` as a short string, so there a timestamp or date in one needs a `:type`. A `:string` without `:max` in a `TEXT` stays a long text.
 - Enum labels are the values humanised, in English. Write `:options` for your own or translated labels.
 - The config wins over the schema. `bb check:admin` fails on a `:type` or `:options` that only repeats it (ADM-009).
 

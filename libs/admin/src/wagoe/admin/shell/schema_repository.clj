@@ -54,6 +54,11 @@
                 (introspection/types-from-malli-schema form)
                 (introspection/extract-enum-fields-from-malli-schema form))))
 
+(defn int-booleans?
+  "Whether the database of `db-ctx` stores booleans as numbers."
+  [db-ctx]
+  (number? (db-protocols/boolean->db (:adapter db-ctx) true)))
+
 (defn- unique-keys
   "The unique keys of `table-name` as sets of fields, which tell a join table
    (`introspection/join-keys`). None when the database cannot say: the table
@@ -115,7 +120,8 @@
         ;; options, and the bounds, pattern and widget its form attributes imply
         malli-overrides (introspection/applicable-schema-config
                          (:fields auto-config)
-                         (schema-field-config entity-name (get malli-schemas entity-name)))
+                         (schema-field-config entity-name (get malli-schemas entity-name))
+                         (int-booleans? (:db-ctx repo)))
         enriched-auto-config (update auto-config :fields introspection/merge-fields-config malli-overrides)
         manual-config (get-in config [:entities entity-name])
         merged-config (introspection/build-entity-config enriched-auto-config manual-config)

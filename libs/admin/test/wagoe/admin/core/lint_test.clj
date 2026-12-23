@@ -242,8 +242,8 @@
            (set (map :path (found (assoc-in facts [:entities :users :writer] :user) :ADM-012)))))
     (is (empty? (found (-> facts
                            (assoc-in [:entities :users :writer] :user)
-                           (assoc :written {:users {:label "Users"}})) :ADM-012))
-        "the module's own, read through :owner")))
+                           (assoc-in [:entities :users :owner] 'my.app/users)) :ADM-012))
+        "with an :owner they are the module's, or extend it")))
 
 (deftest ^:unit adm-013-a-nav-badge-on-a-field-the-list-cannot-filter
   (let [badge (fn [where] (assoc-in clean [:entities :users :nav-badge] {:where where}))]

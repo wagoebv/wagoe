@@ -23,7 +23,8 @@ says: `:query-overrides`, `:split-table-update`, `:writer`, `:table-name`,
 [the shipped one](libs/tools/resources/wagoe/tools/admin/users.edn). In every
 entity, drop each `:type` and `:options` the check names, which the Malli
 schema says, and the grouped fields from `:field-order`: the drawer now follows
-`:field-groups`. Not now? Skip a rule for one entity with a reason, as
+`:field-groups`. A `[:t key]` label must exist in every locale your app has a
+catalogue for, and string labels beside translated ones become keys. Not now? Skip a rule for one entity with a reason, as
 `bb guide admin` shows.
 
 ## 1.3.x → 1.4.0

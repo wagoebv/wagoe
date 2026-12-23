@@ -99,11 +99,19 @@
   [entities]
   (update-vals entities #(try (schema-repo/with-owner %) (catch Exception _ %))))
 
+(def ^:private framework-catalogue "wagoe/i18n/translations")
+
 (defn- translations
-  "{locale #{key}} of the app's i18n catalogues, or nil without i18n."
+  "{locale #{key}} of the app's i18n catalogues, or nil without i18n. Only the
+   locales the app has a catalogue of its own for: the framework's Dutch does
+   not make an English app owe Dutch."
   [{:keys [catalogue-path catalogue-paths]}]
-  (when-let [paths (or catalogue-paths (some-> catalogue-path vector))]
-    (update-vals (catalogue/load-catalogue paths) (comp set keys))))
+  (when-let [paths (if (string? catalogue-paths)
+                     [catalogue-paths]
+                     (or (seq catalogue-paths) (some-> catalogue-path vector)))]
+    (let [all (catalogue/load-catalogue (vec paths))
+          own (keys (catalogue/load-catalogue (vec (remove #{framework-catalogue} paths))))]
+      (update-vals (if own (select-keys all own) all) (comp set keys)))))
 
 (defn file-facts
   "What the admin/ files beside config.edn say: each file's entities, which
@@ -154,7 +162,6 @@
         ;; Only the enabled modules' tables, as at boot
         info     (migrated-columns (table-keys (:entities from)) (registry/enabled-libraries active))]
     (assoc from
-           :written         (:entities admin)
            :allowlist       (when (= :allowlist (get-in admin [:entity-discovery :mode]))
                               (set (get-in admin [:entity-discovery :allowlist])))
            :columns         (update-vals info (comp set keys))

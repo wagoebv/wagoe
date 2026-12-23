@@ -1048,16 +1048,18 @@
    type itself stores it so. Any other column keeps its own type, since a
    write must fit the column."
   {:string #{:uuid}
-   :text   #{:string :uuid :instant :date}
-   :int    #{:boolean}})
+   :text   #{:string :uuid :instant :date}})
 
 (defn refined-type
   "The type of a field whose column reads as `column-type` (nil: unknown) and
-   whose schema says `schema-type`."
-  [column-type schema-type]
+   whose schema says `schema-type`. An integer column holds a boolean only when
+   the database stores booleans as numbers (`int-booleans?`): PostgreSQL and H2
+   refuse one there."
+  [column-type schema-type int-booleans?]
   (if (and schema-type
            (or (nil? column-type)
                (= :enum schema-type)
+               (and int-booleans? (= [:int :boolean] [column-type schema-type]))
                (contains? (schema-refines column-type) schema-type)))
     schema-type
     column-type))
@@ -1067,12 +1069,12 @@
    table's: nothing for a field the table lacks, and no :type the column does
    not hold. A hidden field keeps its column's type, which decides whether a
    config may show it (`forced-hidden`)."
-  [fields schema-config]
+  [fields schema-config int-booleans?]
   (into {} (for [[field {:keys [type] :as config}] schema-config
                  :let [column (get fields field)]
                  :when column]
              [field (cond-> config
-                      (not= type (if (:hidden column) (:type column) (refined-type (:type column) type)))
+                      (not= type (if (:hidden column) (:type column) (refined-type (:type column) type int-booleans?)))
                       (dissoc :type))])))
 
 (defn constraints-from-input-attrs

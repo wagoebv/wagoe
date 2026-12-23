@@ -8,7 +8,8 @@
   {:table-name :users
    :soft-delete true
 
-   ;; Secrets and internals. The app can hide more, not fewer.
+   ;; Secrets and internals. The app can hide more, not fewer, but one it
+   ;; names in :write-only-fields gets a form input that never shows the value.
    :hide-fields #{:password-hash :mfa-secret :mfa-backup-codes :mfa-backup-codes-used
                   :preferences :deleted-at}
 

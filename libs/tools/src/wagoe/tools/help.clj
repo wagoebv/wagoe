@@ -183,8 +183,8 @@
                             {:id "ADM-008" :doc ":detail-tabs or :owner that does not resolve"}
                             {:id "ADM-009" :doc ":type or :options the entity's Malli schema already says"}
                             {:id "ADM-010" :doc "Grouped and hidden, readonly yet needed on create, a non-text search field, :field-order naming what :field-groups orders"}
-                            {:id "ADM-011" :doc "A [:t key] missing in a locale, or a string :label beside [:t] ones"}
-                            {:id "ADM-012" :doc ":query-overrides or :split-table-update beside a :writer, not in its module's :owner"}
+                            {:id "ADM-011" :doc "A [:t key] missing in a locale the app has a catalogue for, or a string :label beside [:t] ones"}
+                            {:id "ADM-012" :doc ":query-overrides or :split-table-update beside a :writer, without its module's :owner"}
                             {:id "ADM-013" :doc ":nav-badge :where on a field the list cannot filter: no badge shows"}]]
     (println (str "  " id "  " doc)))
   (println)

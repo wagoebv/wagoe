@@ -10,6 +10,7 @@
             [wagoe.admin.core.ui.drawer :as drawer]
             [wagoe.admin.shell.schema-repository :as schema-repo]
             [malli.core :as m]
+            [support.test-db :as test-db]
             [wagoe.platform.shell.adapters.database.factory :as db-factory]
             [wagoe.platform.database :as db]
             [wagoe.platform.core.http.errors :as errors]
@@ -609,6 +610,9 @@
                                               [:theme [:enum :light :dark]]])))
   (is (= {:seen {:type :instant}} (schema-repo/schema-field-config :x (m/schema [:map [:seen inst?]])))
       "a compiled schema, with a predicate for a type")
+  (testing "a select posts text, so an enum of other values is no select, and nil no option"
+    (is (nil? (:options (:n (schema-repo/schema-field-config :x [:map [:n [:enum 1 2]]])))))
+    (is (= [[:a "A"]] (:options (:n (schema-repo/schema-field-config :x [:map [:n [:enum nil :a]]]))))))
   (is (empty? (schema-repo/schema-field-config :x nil))))
 
 (def ^:private loose-schema
@@ -621,7 +625,7 @@
    [:opened [:maybe inst?]]
    [:enabled :boolean]
    [:mood {:optional true} [:maybe [:enum :happy :sad]]]
-   [:amount :string]
+   [:amount [:string {:max 9}]]
    [:password-hash [:string {:min 60 :max 60}]]
    [:api-key inst?]
    [:gateway-secret inst?]
@@ -671,6 +675,21 @@
     (is (= {:id :string :opened :text :enabled :int :mood :string}
            (update-vals (select-keys (:fields (loose-config {} nil)) [:id :opened :enabled :mood]) :type)))))
 
+(deftest ^:integration a-boolean-in-an-integer-is-one-only-where-booleans-are-numbers
+  ;; PostgreSQL and H2 refuse a boolean in an INTEGER, on a write and in a filter
+  (doseq [engine [:h2 :pg]]
+    (binding [test-db/engine engine]
+      (test-db/with-db "admin_int_flag"
+        (fn [ctx]
+          (db/execute-update! ctx {:raw "CREATE TABLE int_flag (id VARCHAR(36) PRIMARY KEY, flag INTEGER)"})
+          (is (= :int (-> (schema-repo/create-schema-repository
+                           ctx
+                           {:entity-discovery {:mode :allowlist :allowlist #{:int-flag}}}
+                           {:int-flag [:map [:id :uuid] [:flag :boolean]]})
+                          (ports/get-entity-config :int-flag)
+                          (get-in [:fields :flag :type])))
+              (name engine)))))))
+
 (defn- shown
   "Every field a list, search, drawer or form of `config` names."
   [config]
@@ -711,7 +730,7 @@
    :permissions     {:create false :delete :platform-admin}
    :fields          {:nickname {:label "Nick" :help-text "Short"}}})
 
-(deftest ^:integration a-module-owns-an-entity
+(deftest ^:integration ^:security a-module-owns-an-entity
   (let [config (loose-config {:owner       `owned-entity
                               :label       "Mine"
                               :hide-fields #{:story}
@@ -725,6 +744,11 @@
       (is (every? (:hide-fields config) [:code :story :password-hash]))
       (is (not-any? (shown config) [:code :story]))
       (is (not-any? #{:enabled} (:editable-fields config)))))
+  (testing "nor does an app that empties the sets undo them"
+    (doseq [none [nil [] #{}]
+            :let [config (loose-config {:owner `owned-entity :hide-fields none :readonly-fields none} loose-schema)]]
+      (is (not (contains? (shown config) :code)) (pr-str none))
+      (is (not-any? #{:enabled} (:editable-fields config)) (pr-str none))))
   (testing "a module's config is checked like the app's, and must be there"
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"resolves to nothing" (loose-config {:owner 'no.such/entity} nil)))
     (is (thrown-with-msg? clojure.lang.ExceptionInfo #"unknown key" (loose-config {:owner `misspelled} nil)))))
