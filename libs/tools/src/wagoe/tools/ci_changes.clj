@@ -3,7 +3,8 @@
    $GITHUB_OUTPUT: `code`, false when only docs no code test reads changed
    (BOU-615); `libs`, the libraries whose tests run; `full`: true for a
    merge-queue group or a push to main the queue did not already test
-   (BOU-1026, BOU-1117); `skip-jobs`, the jobs that therefore do not run."
+   (BOU-1026, BOU-1117); `mysql`, whether the MySQL suites run (BOU-1232);
+   `skip-jobs`, the jobs that therefore do not run."
   (:require [babashka.fs :as fs]
             [babashka.process :as process]
             [clj-yaml.core :as yaml]
@@ -155,6 +156,34 @@
   [jobs]
   (map first (jobs-gated-on jobs "full")))
 
+(def ^:private sql-code
+  #"honey\.sql|next\.jdbc|wagoe\.platform\.(shell\.)?database|support\.test-db")
+
+(def ^:private shared-sql-path
+  #"^(deps\.edn|\.github/workflows/ci\.yml|test/support/test_db\.clj|resources/migrations/.*|libs/platform-sql/(src|resources)/.*)$")
+
+(defn mysql-libs
+  "The libraries `test-mysql-suites` runs, read from its own commands."
+  [jobs libs]
+  (->> (get-in jobs [:test-mysql-suites :steps])
+       (mapcat #(re-seq #"\s:([a-z0-9-]+)" (str (:run %))))
+       (map second) (filter (set libs)) set))
+
+(defn touches-sql?
+  "Whether `paths` change SQL the MySQL suites run: a migration, or a file that
+   names a database namespace, in one of `libs`; or what they all share.
+   `read-file` returns a file's text, nil once deleted, which counts as SQL."
+  [libs read-file paths]
+  (boolean
+   (some (fn [p]
+           (or (re-find shared-sql-path p)
+               (and (libs (lib-of p))
+                    (or (str/includes? p "/migrations/")
+                        (and (re-find #"\.cljc?$" p)
+                             (let [text (read-file p)]
+                               (or (nil? text) (re-find sql-code text))))))))
+         paths)))
+
 (defn- changed-files [base-ref]
   (let [{:keys [exit out err]} (process/shell {:out :string :err :string :continue true}
                                               "git" "diff" "--name-only" (str "origin/" base-ref "...HEAD"))]
@@ -163,31 +192,36 @@
     (remove str/blank? (str/split-lines out))))
 
 (defn plan
-  "{:code :libs :full :skip-jobs} for `paths`, the files a pull request
+  "{:code :libs :full :mysql :skip-jobs} for `paths`, the files a pull request
    changes, or nil for a push to main or a merge-queue group, which runs
-   everything."
-  [graph jobs paths]
+   everything. `read-file` as in `touches-sql?`."
+  [graph jobs read-file paths]
   (let [libs  (set (keys graph))
         full? (nil? paths)
         code? (or full? (not (docs-only? paths)))
         run   (cond full? libs
                     code? (libs-to-test graph paths)
-                    :else #{})]
+                    :else #{})
+        mysql? (or (empty? paths) (touches-sql? (mysql-libs jobs libs) read-file paths))]
     {:code      code?
      :libs      run
      :full      full?
+     :mysql     mysql?
      :skip-jobs (cond-> (set (keep (fn [[job lib]] (when-not (run lib) job)) (gated-jobs jobs libs)))
-                  (not full?) (into (main-only-jobs jobs)))}))
+                  (not full?)  (into (main-only-jobs jobs))
+                  (not mysql?) (into (map first (jobs-gated-on jobs "mysql"))))}))
 
 (defn -main
   [& [base-ref]]
-  (let [{:keys [code libs full skip-jobs]}
+  (let [{:keys [code libs full mysql skip-jobs]}
         (plan (dependency-graph ".")
               (:jobs (yaml/parse-string (slurp ".github/workflows/ci.yml")))
+              #(when (fs/exists? %) (slurp %))
               (when-not (str/blank? base-ref) (changed-files base-ref)))
         lines [(str "code=" code)
                (str "libs=" (str/join " " (sort libs)))
                (str "full=" full)
+               (str "mysql=" mysql)
                (str "skip-jobs=" (str/join " " (sort skip-jobs)))]]
     (run! println lines)
     (when-let [out (System/getenv "GITHUB_OUTPUT")]

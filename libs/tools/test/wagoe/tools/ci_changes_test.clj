@@ -116,7 +116,7 @@
 
 (deftest ^:unit pull-requests-skip-the-main-only-jobs
   ;; A pull request runs the fast layer; the merge queue and main run these (BOU-1026).
-  (is (= #{"check-isolation-matrix" "example-smoke" "test-mysql-suites" "mysql-smoke"
+  (is (= #{"check-isolation-matrix" "example-smoke" "mysql-smoke"
            "web-crawl-smoke" "e2e" "build-uberjar" "first-run-smoke"}
          (set (sut/main-only-jobs (jobs (slurp (str root "/.github/workflows/ci.yml"))))))))
 
@@ -124,16 +124,43 @@
   (let [ci (jobs (str "jobs:\n"
                         "  test-geo:\n    if: contains(format(' {0} ', needs.changes.outputs.libs), ' geo ')\n"
                       "  test-search:\n    if: contains(format(' {0} ', needs.changes.outputs.libs), ' search ')\n"
-                      "  e2e:\n    if: needs.changes.outputs.full == 'true'\n"))]
+                      "  test-mysql-suites:\n    if: needs.changes.outputs.mysql == 'true'\n"
+                      "    steps:\n      - run: clojure -M:test:test/pg :geo\n"
+                      "  e2e:\n    if: needs.changes.outputs.full == 'true'\n"))
+        read-file {"libs/geo/src/x.clj" "(ns x)" "libs/geo/src/db.clj" "(ns db (:require [honey.sql]))"}]
     (testing "the merge queue or a push to main runs every library and skips nothing"
-      (is (= {:code true :libs (set (keys graph)) :full true :skip-jobs #{}}
-             (sut/plan graph ci nil))))
+      (is (= {:code true :libs (set (keys graph)) :full true :mysql true :skip-jobs #{}}
+             (sut/plan graph ci read-file nil))))
     (testing "a pull request skips the main-only jobs and the untouched libraries"
-      (is (= {:code true :libs #{"geo" "admin"} :full false :skip-jobs #{"e2e" "test-search"}}
-             (sut/plan graph ci ["libs/geo/src/x.clj"]))))
+      (is (= {:code true :libs #{"geo" "admin"} :full false :mysql false
+              :skip-jobs #{"e2e" "test-search" "test-mysql-suites"}}
+             (sut/plan graph ci read-file ["libs/geo/src/x.clj"]))))
+    (testing "an empty diff runs the MySQL suites rather than guess"
+      (is (:mysql (sut/plan graph ci read-file []))))
+    (testing "one that touches SQL runs the MySQL suites too"
+      (is (= {:code true :libs #{"geo" "admin"} :full false :mysql true :skip-jobs #{"e2e" "test-search"}}
+             (sut/plan graph ci read-file ["libs/geo/src/db.clj"]))))
     (testing "a docs-only pull request runs no library"
-      (is (= {:code false :libs #{} :full false :skip-jobs #{"e2e" "test-geo" "test-search"}}
-             (sut/plan graph ci ["CHANGELOG.md"]))))))
+      (is (= {:code false :libs #{} :full false :mysql false
+              :skip-jobs #{"e2e" "test-geo" "test-search" "test-mysql-suites"}}
+             (sut/plan graph ci read-file ["CHANGELOG.md"]))))))
+
+(deftest ^:unit the-mysql-suites-run-when-their-sql-changes
+  (let [ci    (jobs (slurp (str root "/.github/workflows/ci.yml")))
+        libs  (sut/mysql-libs ci (keys @repo-graph))
+        text  #(let [f (fs/file root %)] (when (fs/exists? f) (slurp f)))
+        runs? #(sut/touches-sql? libs text [%])]
+    (is (= #{"admin" "user" "workflow" "search" "push" "webhooks" "events" "jobs"} libs))
+    (doseq [p ["libs/admin/src/wagoe/admin/shell/service.clj"
+               "libs/admin/test/wagoe/admin/shell/array_columns_test.clj"
+               "libs/user/resources/wagoe/user/migrations/x.up.sql"
+               "libs/jobs/src/wagoe/jobs/shell/deleted.clj"
+               "libs/platform-sql/src/wagoe/platform/shell/database/x.clj"
+               "test/support/test_db.clj" "deps.edn" ".github/workflows/ci.yml"]]
+      (is (runs? p) p))
+    (doseq [p ["libs/admin/src/wagoe/admin/core/ui/cells.clj" "libs/geo/src/wagoe/geo/shell/deleted.clj"
+               "libs/user/README.md" "CHANGELOG.md" "AGENTS.md"]]
+      (is (not (runs? p)) p))))
 
 (deftest ^:unit green-moves-only-after-a-green-push-to-main
   ;; `green` is the newest commit on main whose CI passed (BOU-1028).
