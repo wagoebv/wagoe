@@ -31,10 +31,15 @@ generates.
 | `wagoe.config` | `load-config` and the typed accessors |
 | `wagoe.config.secrets` | `#secret` reader, `ISecretSource`, `redact` / `unredact` |
 
+The contract is the functions `docs/modules/libraries/pages/config.adoc` names,
+plus `ISecretSource`; add only, as for a port. `declared-secret-sources` and
+`db-spec-for-adapter` are public for other Wagoe code, not part of it.
+
 ## Accessors
 
 | Function | Reads |
 |----------|-------|
+| `active-profile` / `named-profile` / `normalize-env` / `dev-like?` | The profile: `:profile`, else `WAG_ENV`, else dev |
 | `db-adapter` / `db-spec` | Active database; one of `:wagoe/sqlite`, `:wagoe/h2`, `:wagoe/postgresql`, `:wagoe/mysql` |
 | `http-config` | Port, host, server settings |
 | `app-config` / `default-tenant-id` | Application identity, development tenant |

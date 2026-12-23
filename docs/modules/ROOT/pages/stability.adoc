@@ -155,7 +155,7 @@ that.
 
 === Where the seam is not a single `ports.clj`
 
-Most libraries put their protocols in one `wagoe.<lib>.ports`. Four deviate by
+Most libraries put their protocols in one `wagoe.<lib>.ports`. Five deviate by
 design, and the rule above still applies — only the file layout differs.
 
 [cols="1,3",options="header"]
@@ -183,9 +183,13 @@ design, and the rule above still applies — only the file layout differs.
   the public surface is the functions in `wagoe.shared.ui.core.*` themselves.
   Treat those the way you would a port; they do not follow the "`core/` is
   internal" rule, because for this library there is nothing else.
+
+| `config`
+| The functions its xref:libraries:config.adoc[page] names, and `ISecretSource`
+  in `wagoe.config.secrets`. It has no `core/`, `shell/` or ports.
 |===
 
-`wagoe-mcp` is a fifth deviation, but only in naming: its sources live under
+`wagoe-mcp` is a sixth deviation, but only in naming: its sources live under
 `wagoe/mcp/` (namespaces `wagoe.mcp.*`) while the directory is `libs/wagoe-mcp`.
 Its `ports` namespace is where you would expect.
 
@@ -275,7 +279,7 @@ version bump for a fix we could see coming.
 | Library | Why
 
 | `config`
-| 263 lines of source against 37 of test, on the boot path of every application
+| Tested and documented; stable once an application is known to run it in production
 
 | `ai`
 | Five providers, no sweep proving they answer alike
@@ -304,10 +308,11 @@ and `wagoe-mcp` are tooling and carry no tier — see _What is not covered_ belo
 `wagoe-test` is test-only and not in the catalogue; treat its one namespace,
 `wagoe.test`, as incubating.
 
-*A library is promoted when two things are true:* every port with more than one
-adapter has a sweep that runs the same assertions against each of them, and its
+*A library is promoted when three things are true:* every port with more than one
+adapter has a sweep that runs the same assertions against each of them; its
 documentation matches what it does — a README, a page on this site, and an
-`AGENTS.md` that is not describing an older shape. Promotion is not a breaking
+`AGENTS.md` that is not describing an older shape; and an application is known to
+run it in production. Promotion is not a breaking
 change and can happen in any release; demotion cannot happen at all, because a
 stable library that turns out to need a break gets the major version instead.
 

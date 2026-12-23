@@ -29,6 +29,15 @@
       (is (nil? (user-ports/get-user-by-email (:wagoe/user-service b) "only-in-a@example.com"))
           "two test systems share a database"))))
 
+(deftest ^:unit a-nil-profile-is-the-test-profile
+  ;; load-config reads nil as WAG_ENV, else dev: a test would boot on the dev database.
+  (doseq [opts [{} {:profile nil}]]
+    (is (= :test (try (t/start-system (assoc opts
+                                             :ig-config app/ig-config
+                                             :config #(throw (ex-info "stop before booting" %))))
+                      (catch clojure.lang.ExceptionInfo e (:wagoe/profile (ex-data e)))))
+        (pr-str opts))))
+
 (deftest ^:integration signs-in-and-passes-csrf
   (t/with-test-system [sys {:ig-config app/ig-config
                             :config #(-> %

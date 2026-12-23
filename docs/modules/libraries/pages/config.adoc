@@ -27,6 +27,10 @@ application's job, not this library's.
   that displays config.
 |===
 
+The functions on this page are the library's contract. It has no `ports.clj`:
+`ISecretSource` is its only protocol, and the rest is functions over a config
+map. A public function this page does not name is internal.
+
 == Usage
 
 [source,clojure]
@@ -39,8 +43,83 @@ application's job, not this library's.
 (config/logging-config cfg)
 ----
 
-`load-config` resolves the profile from `WAG_ENV`, accepting both the long and
-short spellings — `production` and `prod` name the same directory.
+== Profiles
+
+The profile picks the file, `conf/<profile>/config.edn`, and what `#profile`
+selects inside it. `load-config` takes the first of these that is set:
+
+. `:profile` in its options, a keyword or a string;
+. the `WAG_ENV` environment variable;
+. `dev`.
+
+A nil or blank value counts as not set. Case and surrounding spaces are
+ignored, and the long names are aliases: `development`, `testing`, `acceptance`
+and `production` read `dev`, `test`, `acc` and `prod`. Any other name is used as
+it is, so an app may add its own `conf/staging/config.edn`. The loaded config
+holds the profile under `:wagoe/profile`.
+
+A profile without a file fails with a `:configuration-error` whose
+`:available-profiles` lists the ones on the classpath.
+
+[cols="1,3",options="header"]
+|===
+| Function | Answers
+
+| `active-profile`
+| The profile `load-config` uses when it is given none.
+
+| `named-profile`
+| The profile a string such as `WAG_ENV` names, or nil when it is blank. For code that must not
+  fall back to `dev`.
+
+| `normalize-env`
+| The short name for such a string, as a string.
+
+| `dev-like?`
+| Whether a profile is one people develop against: `dev`, `test` or `local`.
+|===
+
+`bb db:reset` does not use the `dev` fallback. It runs only when `--env` or
+`WAG_ENV` names `dev`, `test` or `acc`; see
+xref:guides:migrations.adoc[Migrations].
+
+== Tags in config.edn
+
+[cols="1,3",options="header"]
+|===
+| Tag | Value
+
+| `#env NAME`
+| The environment variable, or nil when it is not set.
+
+| `#secret "NAME"`
+| A secret, through a secret source. Fails when it is missing; see <<_secrets>>.
+
+| `#include "file.edn"`
+| Another file, next to the one that includes it, also inside an uberjar. A
+  missing file fails the load with a `:configuration-error` naming it.
+
+| `#profile {:prod 1 :default 2}`
+| The value for the active profile.
+
+| `#or [a b]`
+| The first value that is neither nil nor false.
+
+| `#long`, `#double`, `#keyword`, `#boolean`
+| A string, such as an environment variable, converted.
+
+| `#join [a b]`, `#merge [m n]`, `#ref [:path :to :value]`
+| Strings joined, maps merged, a value from elsewhere in the file.
+|===
+
+`#secret` is the only tag Wagoe adds. The others are
+https://github.com/juxt/aero[Aero]'s, and its remaining tags work too. Of
+Aero's own behaviour, Wagoe changes only `#include`: how it finds its file, and
+that a missing one fails.
+
+To read a config file from another place, pass its URL and the profile to
+`read-config-resource`. It handles tags as `load-config` does, but takes the
+profile's short keyword, such as `:prod`: it does not know the aliases.
 
 == Accessors
 
@@ -55,7 +134,8 @@ short spellings — `production` and `prod` name the same directory.
   nobody chose.
 
 | `http-config`
-| Port, host and server settings.
+| Port, host and server settings, with defaults: port 3000, host `0.0.0.0`, 30
+  seconds to drain requests on stop.
 
 | `app-config` / `default-tenant-id`
 | Application identity and the development tenant.
@@ -66,7 +146,13 @@ short spellings — `production` and `prod` name the same directory.
 | `logging-config` / `metrics-config` / `tracing-config` / `error-reporting-config`
 | Observability adapters. Each defaults rather than throwing — an absent
   optional section is normal.
+
+| `resolve-symbol`
+| The value of the var a config names by symbol. Fails with a
+  `:configuration-error` when there is none.
 |===
+
+Every error above has `:type :configuration-error` in its `ex-data`.
 
 == Secrets
 
