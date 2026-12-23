@@ -375,11 +375,22 @@ fi
 # a fresh machine the wagoe wrapper and the PATH line went to a directory bbin
 # does not use, while anything `bbin install` put down landed somewhere this
 # script never added to PATH (BOU-476). Its warnings go to stderr and the path
-# to stdout, so 2>/dev/null leaves just the path.
-BBIN_BIN="$(bbin bin 2>/dev/null | tail -1)"
-if [[ -z "$BBIN_BIN" ]]; then
-  fail "\`bbin bin\` named no directory. Check \`bbin version\` and re-run."
-fi
+# to stdout; stderr is shown only when bbin fails.
+find_bbin_bin() {
+  local err
+  err="$(mktemp)"
+  if ! BBIN_BIN="$(bbin bin 2>"$err")"; then
+    [[ -z "$BBIN_BIN" ]] || echo "$BBIN_BIN" >&2
+    cat "$err" >&2
+    rm -f "$err"
+    fail "\`bbin bin\` failed; its output is above. Check \`bbin version\` and re-run."
+  fi
+  rm -f "$err"
+  BBIN_BIN="$(tail -1 <<<"$BBIN_BIN")"
+  [[ -n "$BBIN_BIN" ]] \
+    || fail "\`bbin bin\` named no directory. Check \`bbin version\` and re-run."
+}
+find_bbin_bin
 
 # Pick the file the user's shell actually reads, and the syntax it actually
 # understands. Defaulting every non-bash shell to ~/.zshrc sent fish users'
