@@ -105,6 +105,14 @@ id. Remove these yourself:
     (jdbc/execute! tx ["SELECT * FROM orders"])))
 ----
 
+== A request is one transaction
+
+A request in a tenant's schema runs in one transaction, on PostgreSQL.
+
+* An exception answered with a 4xx or 5xx rolls back all it wrote, and its `after-commit!` hooks don't run.
+* An exception with `:keep-writes? true` in its ex-data commits: a refusal that counts an attempt, for example.
+* A returned response commits, a 4xx or 5xx too. `wagoe.platform.database/in-savepoint` undoes a part of the request.
+
 == HTTP API
 
 [source,bash]

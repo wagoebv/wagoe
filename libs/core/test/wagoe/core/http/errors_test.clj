@@ -16,6 +16,10 @@
     (is (= "internal-error" (sut/type-name nil)))
     (is (= "An error occurred" (get-in (sut/body :x nil) [:error :message])))))
 
+(deftest ^:unit the-transactions-flag-is-not-the-clients
+  (is (= {:left 2} (get-in (sut/body :unauthorized "Wrong code" {:details {:left 2 :keep-writes? true}}) [:error :details])))
+  (is (not (contains? (:error (sut/body :unauthorized "Wrong code" {:details {:keep-writes? true}})) :details))))
+
 (deftest ^:unit the-response-is-a-map-for-the-router-to-encode
   (let [r (sut/response 404 :not-found "Gone" {:correlation-id "c-2"})]
     (is (= 404 (:status r)))

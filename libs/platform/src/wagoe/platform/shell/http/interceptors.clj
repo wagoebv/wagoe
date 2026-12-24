@@ -59,6 +59,7 @@
             [wagoe.platform.core.http.nav :as nav]
             [wagoe.platform.core.http.pages :as pages]
             [wagoe.platform.core.http.problem-details :as problem-details]
+            [wagoe.platform.database :as db]
             [wagoe.platform.shell.http.pages :as shell-pages]
             [wagoe.platform.shell.reported-errors :as reported-errors]
             [buddy.core.nonce :as nonce]
@@ -1276,10 +1277,14 @@
         full-pipeline (conj (vec interceptors) handler-interceptor)
 
         ;; Run the interceptor pipeline
-        final-ctx (interceptor/run-pipeline initial-ctx full-pipeline)]
-
-    ;; Extract and return the Ring response
-    (extract-response final-ctx)))
+        final-ctx (interceptor/run-pipeline initial-ctx full-pipeline)
+        response  (extract-response final-ctx)
+        exception (:exception final-ctx)]
+    ;; A tenant request's transaction is open around this and sees an answer,
+    ;; not the exception: what the handler wrote would be committed (BOU-1248).
+    (when (and exception (>= (:status response 500) 400))
+      (db/roll-back-for! exception))
+    response))
 
 (defn run-http-interceptors
   "Runs an HTTP interceptor pipeline around a Ring handler.

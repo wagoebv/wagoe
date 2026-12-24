@@ -48,6 +48,28 @@
             (db/execute-update! tx {:insert-into :ac :values [{:k "c"}]}))
           (is (= [:kept] @seen)))
 
+        (testing "an exception answered inside, in a nested transaction too, undoes all of it (BOU-1248)"
+          (reset! seen [])
+          (is (= :answer (db/with-transaction [tx ctx]
+                           (db/after-commit! #(swap! seen conj :ran))
+                           (db/execute-update! tx {:insert-into :ac :values [{:k "x"}]})
+                           (db/with-transaction [inner tx]
+                             (db/execute-update! inner {:insert-into :ac :values [{:k "y"}]})
+                             (db/roll-back-for! (ex-info "boom" {:type :conflict})))
+                           (is (= ["a" "b" "c" "x" "y"] (committed-keys tx)) "not before it ends")
+                           :answer)))
+          (is (empty? @seen))
+          (is (= ["a" "b" "c"] (committed-keys ctx))))
+
+        (testing "one that asks to keep its writes does not, nor one without a transaction"
+          (db/roll-back-for! (ex-info "boom" {:type :conflict}))
+          (db/with-transaction [tx ctx]
+            (db/after-commit! #(swap! seen conj :kept))
+            (db/execute-update! tx {:insert-into :ac :values [{:k "z"}]})
+            (db/roll-back-for! (ex-info "wrong code" {:type :unauthorized :keep-writes? true})))
+          (is (= [:kept] @seen))
+          (is (= ["a" "b" "c" "z"] (committed-keys ctx))))
+
         (testing "a failing hook does not stop the next, nor fail the commit"
           (reset! seen [])
           (is (= :done (db/with-transaction [_tx ctx]

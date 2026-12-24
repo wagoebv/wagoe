@@ -470,7 +470,9 @@
                 :authenticated? true
                 :auth-result auth-result}
                (throw (ex-info "Existing account could not be verified"
+                               ;; The counted attempt outlives the refusal
                                {:type :unauthorized
+                                :keep-writes? true
                                 :email (:email existing-user)}))))
            (let [_ (.register-user ^wagoe.user.ports.IUserService service user-data)
                  auth-result (.authenticate-user ^wagoe.user.ports.IUserService service
@@ -482,7 +484,9 @@
                                                         login-context))]
              (when (= :mfa-enrolment-required (:reason auth-result))
                (throw (ex-info (:message auth-result)
+                               ;; The account stays, to enrol with
                                {:type :forbidden :reason :mfa-enrolment-required
+                                :keep-writes? true
                                 :email (:email user-data)})))
              (when-not (:authenticated auth-result)
                (throw (ex-info "Authentication failed after creating account"
@@ -861,6 +865,7 @@
            (when-not (auth-shell/verify-password current-password (:password-hash user))
              (throw (ex-info "Current password is incorrect"
                              {:type :invalid-current-password
+                              :keep-writes? true
                               :user-id user-id}))))
 
          ;; 4. Hash new password

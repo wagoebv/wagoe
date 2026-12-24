@@ -315,6 +315,11 @@
    
    If no tenant is in request, the database schema is NOT changed (remains public).
    
+   The request is one transaction. An exception answered with a 4xx or 5xx
+   rolls it back and drops its `after-commit!` hooks (BOU-1248), unless its
+   ex-data says `:keep-writes? true`. A returned response commits, whatever its
+   status; `db/in-savepoint` undoes a part of it.
+   
    Args:
      handler: Ring handler function
      db-context: Database context with connection pool
