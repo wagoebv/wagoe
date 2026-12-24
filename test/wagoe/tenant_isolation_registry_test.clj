@@ -151,7 +151,8 @@
                                 ["in-tenant-scope" "tenant-admin"]}}
    "observability" {:carries "puts the tenant id on logs, metrics and error context"}
    "platform"      {:carries "binds the request's tenant for the layers below"}
-   "platform-sql"  {:carries "holds the bound tenant id and schema for a transaction"}})
+   "platform-sql"  {:carries "holds the bound tenant id and schema for a transaction"}
+   "test"          {:carries "`wagoe prove` makes two tenants in databases of its own and tells their rows apart"}})
 
 (defn- files-under [dir pred]
   (filter #(and (.isFile ^java.io.File %) (pred (.getName ^java.io.File %)))

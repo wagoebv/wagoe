@@ -394,6 +394,9 @@ request for. Help it with a `prove.edn`:
               [{:name "nightly invoices" :run (fn [{:keys [system]}] (invoices/run! system))}])})
 ----
 
+Work that takes an id names it under `:with`: `{:name "send" :with {:id (str id)}
+:run (fn [{:keys [system with]}] ...)}` runs once with your id and once with B's.
+
 A clean report covers the requests that were tried. It is no mathematical proof
 and no penetration test: sign-in, servers, the browser and response times are out
 of its reach.

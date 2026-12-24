@@ -180,7 +180,7 @@
     (walk/postwalk #(do (when (string? %) (vswap! found conj %)) %) x)
     (distinct @found)))
 
-(def ^:private spoken [:path :query :body])
+(def ^:private spoken [:path :query :body :with])
 
 (defn- swap-text
   "`s` with each [ours theirs] of `pairs` replaced, whole path segments decoded alike."
@@ -202,6 +202,15 @@
         theirs (cond->> (columns (column k)) (= :get (:method probe)) (take 1))
         :when (not= v theirs)]
     (assoc-in probe [part k] theirs)))
+
+(defn- inside
+  "`probe` with the pairs swapped in one nested part of its body only: a child
+   row that names their tenant below a parent that names ours."
+  [pairs {:keys [body] :as probe}]
+  (when (map? body)
+    (for [[k v] body :when (and (coll? v) (seq v))
+          swaps (conj (mapv vector pairs) pairs)]
+      (assoc-in probe [:body k] (:with (swapped swaps {:with v}))))))
 
 (defn instead
   "`probe` with each [ours other] of `pairs` it names swapped, one version each."
@@ -227,9 +236,20 @@
              (for [pair pairs] (assoc (swapped [pair] probe) :aim :named))
              (when (next pairs) [(assoc (swapped pairs probe) :aim :named)])
              (when (seq pairs) [(assoc (swapped pairs here) :aim :named)])
-             (map #(assoc % :aim :named) (renamed columns probe))
+             (map #(assoc % :aim :named) (concat (inside pairs probe) (renamed columns probe)))
              [(assoc there :aim :header)
               (assoc (swapped pairs there) :aim :header)]
              (when (and (map? (:body probe)) (not= :get (:method probe)))
                [(assoc (update probe :body assoc "tenant-id" theirs "tenant_id" theirs "tenantId" theirs)
                        :aim :smuggled)])))))
+
+(defn work-attacks
+  "Work without a request that names what it works on under `:with`: as it is,
+   and naming theirs. Work that names nothing is itself."
+  [{:keys [counterparts]} act]
+  (if-not (:with act)
+    [act]
+    (let [said (str/join "\n" (leaves (:with act)))]
+      (cons (assoc act :aim :own)
+            (for [[a _ :as pair] counterparts :when (str/includes? said a)]
+              (assoc (swapped [pair] act) :aim :named))))))

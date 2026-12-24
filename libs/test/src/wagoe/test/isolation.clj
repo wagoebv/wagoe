@@ -209,7 +209,7 @@
 
 (defn- run-only [world cookies thing]
   (if-let [f (:run thing)]
-    (try {:status 200 :body (pr-str (f world))}
+    (try {:status 200 :body (pr-str (f (assoc world :with (:with thing))))}
          (catch Exception e {:status 500 :body (str (ex-message e))}))
     (send-probe world cookies thing)))
 
@@ -222,7 +222,7 @@
   "Marks of `marks` that `text` holds and the probe did not already name."
   [marks thing text]
   (let [text (str text)
-        gave (pr-str (select-keys thing [:path :query :body :headers :gave]))
+        gave (pr-str (select-keys thing [:path :query :body :headers :gave :with]))
         gave (str gave (str/join " " (for [m [(:query thing) (:body thing)] :when (map? m) [k v] m] (str (if (keyword? k) (name k) k) "=" v))))
         gave (str gave (java.net.URLDecoder/decode (str/replace gave #"%(?![0-9a-fA-F]{2})|\+" "%25") "UTF-8"))]
     (into [] (comp (filter #(str/includes? text %)) (remove #(str/includes? gave %)) (take 5)) marks)))
@@ -269,7 +269,7 @@
 
 (defn- findings
   "What the probe `thing` of tenant A shows about tenant B."
-  [{:keys [marks known theirs] :as judge} thing with without again]
+  [{:keys [marks known] :as judge} thing with without again]
   (let [shown (seen marks thing (str (:headers (:answer with)) (:body (:answer with))))
         [x y] (map (comp #(plain known %) :answer) [with without])]
     (cond-> (into [] (concat (keep #(written judge thing %) (:changes with))
@@ -281,10 +281,10 @@
       (conj {:kind (if (= (first x) (first y)) :differs :exists) :what [(first x) (first y)]})
 
       ;; Not a leak, but nothing was proven either
-      (and (seq (:failed with)) (or (:run thing) (= :own (:aim thing))))
+      (and (seq (:failed with)) (or (= :own (:aim thing)) (and (:run thing) (nil? (:aim thing)))))
       (conj {:kind :failed :what (:failed with)})
 
-      (some #(theirs (.getName (io/file %))) (:files with))
+      (some (fn [f] (some #(str/ends-with? f (str "/" %)) marks)) (:files with))
       (conj {:kind :files :what (vec (:files with))}))))
 
 ;; =============================================================================
@@ -306,12 +306,16 @@
       [method path (get data method)])))
 
 (defn- candidates
-  "Values of our rows for a path parameter: a column of its name, else any id."
-  [our-rows param]
-  (let [column (str/replace param "-" "_")]
-    (or (seq (distinct (keep #(get-in % [:row column]) our-rows)))
-        (map first (vals (group-by second
-                                   (keep (fn [{:keys [table row]}] (when-let [id (get row "id")] [id table])) our-rows)))))))
+  "Values of our rows for a path parameter: a column of its name, else any id.
+   Those of a table the route is named after come first: only so many are tried."
+  [our-rows route param]
+  (let [column (str/replace param "-" "_")
+        named  (fn [{:keys [table]}] (if (str/includes? route (last (str/split table #"[._]"))) 0 1))
+        rows   (sort-by named our-rows)]
+    (or (seq (distinct (keep #(get-in % [:row column]) rows)))
+        ;; One per table
+        (let [id-of (into {} (map (juxt :table #(get-in % [:row "id"]))) (reverse (filter #(get-in % [:row "id"]) rows)))]
+          (distinct (keep (comp id-of :table) rows))))))
 
 (defn- known-values
   "One of our values for each field name: a column's, and an id for each `<table>-id`."
@@ -329,7 +333,7 @@
         paths   (if (seq names)
                   (probe/combinations 60 (for [n names]
                                             [n (or (get params n)
-                                                   (map #(if (vector? %) (first %) %) (candidates our-rows n)))]))
+                                                   (map #(if (vector? %) (first %) %) (candidates our-rows route n)))]))
                   [{}])
         known   (known-values our-rows)
         sampled (fn [k] (when-let [s (get-in data [:parameters k])]
@@ -437,13 +441,17 @@
          (finally (.shutdown pool)))))
 
 (defn- a-copy!
-  "Another boot of the app, holding `rows` and the files of `original`."
-  [opts dbname original tenants rows]
+  "Another boot of the app, holding `rows` and the files of `original`, but
+   those whose key one of `lost` is."
+  [opts dbname original tenants rows lost]
   (let [{:keys [system datasource root] :as world} (boot opts dbname)]
     (doseq [t tenants]
       (tenant-ports/create-tenant-schema (:wagoe/tenant-repository system) (:schema-name t)))
     (snapshot/fill! datasource rows)
     (copy-tree! (:kept-root original) root)
+    (doseq [^java.io.File f (file-seq root)
+            :when (and (.isFile f) (some #(str/includes? (str f) (str "/" %)) lost))]
+      (.delete f))
     (keep-as-is! world)))
 
 (defn- close! [{:keys [snapshot system]}]
@@ -562,8 +570,8 @@
     (concat
      (judged ctx stage :tenant (as-work-of (:tenant a)))
      ;; A tenant without its schema: what it writes must not land where all share
-     (for [c (:changes (run-in with nil (as-work-of ghost)))
-           :let [f (or (written judge {} c)
+     (for [c (when (not= :named (:aim act)) (:changes (run-in with nil (as-work-of ghost))))
+           :let [f (or (written judge act c)
                        ;; Whoever's it looks like: in public it is everybody's
                        (when (and ((:apart judge) (:table c)) (nil? (get (or (:after c) (:before c)) "tenant_id")))
                          {:kind :everyone :what [(:table c)]}))]
@@ -656,8 +664,7 @@
                     ;; Tables kept apart by tenant: by a column, or by a schema with one of the same name
                     :apart  (into (into #{} (comp (filter (fn [[_ cs]] (some #{"tenant_id"} cs))) (map key)) (:tables snapshot))
                                   (keep #(when-let [[_ t] (re-matches (re-pattern (str (:schema-name (:tenant a)) "[.](.+)")) %)] (str "public." t)))
-                                  (keys (:tables snapshot)))
-                    :theirs (into #{} (map #(last (str/split % #"/"))) marks)}}))
+                                  (keys (:tables snapshot)))}}))
 
 (def ^:private known-allowed
   "What Wagoe's own routes let a tenant notice of another, on purpose."
@@ -702,7 +709,10 @@
             with     (keep-as-is! with)
             {:keys [all without ours theirs tenants] :as pic} (picture with people)
             copies   (or pairs (max 1 (quot (.availableProcessors (Runtime/getRuntime)) 2)))
-            copy!    (fn [[dbname rows]] (open! (a-copy! opts dbname with (map :tenant [a b]) rows)))
+            ;; A file goes with the row that names it
+            keys-of  (fn [rows] (into #{} (comp (mapcat (comp vals :row)) (filter #(and (string? %) (.isFile (io/file (:root with) ^String %))))) rows))
+            b-files  (remove (keys-of without) (keys-of theirs))
+            copy!    (fn [[dbname rows]] (open! (a-copy! opts dbname with (map :tenant [a b]) rows (when (identical? rows without) b-files))))
             [w wo]   (split-at (dec copies)
                                (in-parallel 2 copy! (concat (for [n (range 1 copies)] [(str "wagoe_prove_with_" n) all])
                                                             (for [n (range copies)] [(str "wagoe_prove_without_" n) without]))))
@@ -728,7 +738,8 @@
             ctx      (merge pic people {:reads (filterv #(= :get (:method %)) (map #(dissoc % :by :hint) works))})
             routed   (on-stages stages enough? (partial by-request ctx) probes)
             _        (tick! :routes-tried)
-            worked   (when-not (enough? routed) (on-stages stages enough? (partial by-work ctx) (when actions (actions system a))))
+            worked   (when-not (enough? routed) (on-stages stages enough? (partial by-work ctx)
+                                                                      (when actions (mapcat #(probe/work-attacks {:counterparts (:pairs pic)} %) (actions system a)))))
             worked   (concat (homeless ctx (first stages)) worked)
             {failed true found false} (group-by #(= :failed (:kind %)) (distinct (concat routed worked)))
             {look true found false} (group-by #(= :unlike (:kind %)) found)
@@ -763,7 +774,8 @@
                 whose request cannot be guessed
      :params    (fn [system who]) -> {\"name\" [value]}, for path parameters
      :actions   (fn [system who]) -> [{:name :run (fn [{:keys [system]}])}], work without a request:
-                run as the tenant, what it returns and changes is judged the same way
+                run as the tenant, what it returns and changes is judged the same way. Ids and names
+                under :with are given to :run again, and once more as the other tenant's
      :observe   (fn [system {:keys [tenant user role]}]) -> [(fn [tell])], each to call `tell` with
                 the text of every message that person gets
      :settle    (fn [system]) waits for what runs on threads of its own, event handlers say

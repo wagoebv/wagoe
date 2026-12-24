@@ -17,13 +17,14 @@
    {:table "public.notes"     :row {"id" "nb" "project" "pb" "extra" "{\"quote\":\"bravo in json\"}"}}
    {:table "public.links"     :row {"id" "l" "x" "pa" "y" "pb"}}
    {:table "public.users"     :row {"id" "both-id" "tenant_id" "b"}}
-   {:table "tenant_b.flows"   :row {"id" "fb"}}])
+   {:table "tenant_b.flows"   :row {"id" "fb"}}
+   {:table "public.documents" :row {"id" "db" "filters" "{\"tenant_id\":\"b\"}"}}])
 
 (deftest ^:unit whose-a-row-is
   (let [owner-of (rows/ownership world all)
         owner    #(rows/owner world owner-of %)]
-    (is (= ["a" "b" "a" "b" "b" nil nil "b"] (map owner all))
-        "by its column, its schema or what it points at; nobody's when it points at both or is shared")))
+    (is (= ["a" "b" "a" "b" "b" nil nil "b" "b"] (map owner all))
+        "by its column, its schema, a JSON column or what it points at; nobody's when it points at both or is shared")))
 
 (deftest ^:unit what-only-one-tenant-says
   (let [marks (rows/marks world parse (rows/ownership world all) all "b")]

@@ -40,3 +40,14 @@
     (is (= {"number" "prove number" "amount" 1.5 "tenant-id" "t-1"}
            (:body (probe/corrected {"tenant-id" "t-1"} probe refusal))))
     (is (nil? (probe/corrected {} probe {"error" {"type" "forbidden"}})))))
+
+(deftest ^:unit one-child-names-the-other-below-a-parent-of-ours
+  (let [attacks (probe/attacks {:counterparts {"ta" "tb"} :columns {} :tenants ["ta" "tb"] :header "x-tenant-id"}
+                               {:method :post :path "/p" :body {"tenant-id" "ta" "children" {"lines" [{"tenant-id" "ta"}]}}})]
+    (is (some #(= {"tenant-id" "ta" "children" {"lines" [{"tenant-id" "tb"}]}} (:body %)) attacks))))
+
+(deftest ^:unit work-names-the-other-too
+  (let [work {:name "index" :with {:id "id-a"}}]
+    (is (= [(assoc work :aim :own) (assoc work :aim :named :with {:id "id-b"})]
+           (probe/work-attacks {:counterparts {"id-a" "id-b" "x-a" "x-b"}} work)))
+    (is (= [{:name "sweep"}] (probe/work-attacks {:counterparts {"id-a" "id-b"}} {:name "sweep"})) "work that names nothing is itself")))

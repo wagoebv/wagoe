@@ -3,6 +3,7 @@
    one tenant's data in every module, the requests nobody can guess, the work
    that has no route, and who listens."
   (:require [clojure.string :as str]
+            [integrant.core :as ig]
             [next.jdbc :as jdbc]
             [support.route-table :as rt]
             [wagoe.cache.ports :as cache]
@@ -42,7 +43,12 @@
                                   :list-fields [:name :code] :search-fields [:name :code]
                                   :has-many [{:entity :prove-tasks :table :prove_tasks :foreign-key :prove-project-id
                                               :label "Tasks" :fields [:title :tenant-id] :editable true}]})
-   :prove-tasks    (merge scoped {:label "Tasks" :title-field :title :list-fields [:title :prove-project-id]})})
+   :prove-tasks    (merge scoped {:label "Tasks" :title-field :title :list-fields [:title :prove-project-id]})
+   ;; Created with its lines, in one request
+   :prove-orders   (merge scoped {:label "Orders" :title-field :name :list-fields [:name]
+                                  :has-many [{:entity :prove-lines :table :prove_lines :foreign-key :prove-order-id
+                                              :label "Lines" :fields [:title :tenant-id] :editable true :min 1}]})
+   :prove-lines    (merge scoped {:label "Lines" :title-field :title :list-fields [:title :prove-order-id]})})
 
 (def ^:private index
   {:id :prove-notes :entity-type :note :api? true :filters [:tenant-id]
@@ -57,8 +63,31 @@
                                              name VARCHAR(80) NOT NULL, code VARCHAR(40), deleted_at TIMESTAMPTZ)"
                "CREATE TABLE prove_tasks (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id UUID NOT NULL,
                                           prove_project_id UUID REFERENCES prove_projects(id), title VARCHAR(80) NOT NULL)"
+               "CREATE TABLE prove_orders (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id UUID NOT NULL, name VARCHAR(80) NOT NULL)"
+               "CREATE TABLE prove_lines (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id UUID NOT NULL,
+                                          prove_order_id UUID NOT NULL REFERENCES prove_orders(id), title VARCHAR(80) NOT NULL)"
                "CREATE TABLE prove_work (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), tenant_id UUID, note VARCHAR(200))"]]
-    (jdbc/execute! datasource [sql])))
+    (jdbc/execute! datasource [sql]))
+  ;; And one in each tenant's own schema, as an app keeps its tables
+  (doseq [word ["alpha" "bravo"], sql ["CREATE SCHEMA tenant_%s_works"
+                                       "CREATE TABLE tenant_%s_works.prove_letters (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), title VARCHAR(80) NOT NULL)"]]
+    (jdbc/execute! datasource [(format sql word)])))
+
+(defmethod ig/init-key ::letters [_ {:keys [db-context]}]
+  ;; Routes of an app that leave the tenant to the framework: they ask nothing themselves
+  (let [answer (fn [row] (if row {:status 200 :body row} {:status 404 :body {}}))
+        id-of  #(parse-uuid (get-in % [:path-params :id]))]
+    {:api [["/prove/letters"
+            {:authorization :signed-in
+             :get  {:handler (fn [_] {:status 200 :body {:letters (db/execute-query! db-context ["SELECT * FROM prove_letters ORDER BY title"])}})}
+             :post {:parameters {:body [:map [:title :string]]}
+                    :handler (fn [request]
+                               (answer (db/execute-one! db-context ["INSERT INTO prove_letters (title) VALUES (?) RETURNING *"
+                                                                    (get-in request [:parameters :body :title])])))}}]
+           ["/prove/letters/:id"
+            {:authorization :signed-in
+             :get    {:handler (fn [request] (answer (db/execute-one! db-context ["SELECT * FROM prove_letters WHERE id = ?" (id-of request)])))}
+             :delete {:handler (fn [request] (answer (db/execute-one! db-context ["DELETE FROM prove_letters WHERE id = ? RETURNING *" (id-of request)])))}}]]}))
 
 (defn- config [_]
   (-> (#'rt/every-module-config "unused")
@@ -124,11 +153,15 @@
     ;; A phone both tenants know, from before a token was one tenant's (BOU-990)
     (one "INSERT INTO push_device_tokens (id, user_id, tenant_id, token, platform, app_id) VALUES (gen_random_uuid(), ?, ?, 'gone-phone', 'fcm', ?)"
          (:id member) tid (str "com." word))
-    (search/index-document! (:engine (:wagoe/search system)) :prove-notes (random-uuid)
-                            {:title (str "minutes of " word " meeting")} {:filter-values {:tenant-id tid}})
-    (let [file (storage/upload-file (:service (:wagoe/storage system) (:wagoe/storage system))
+    (let [noted {:id (random-uuid)}
+          _    (search/index-document! (:engine (:wagoe/search system)) :prove-notes (:id noted)
+                                       {:title (str "minutes of " word " meeting")} {:filter-values {:tenant-id tid}})
+          file (storage/upload-file (:service (:wagoe/storage system) (:wagoe/storage system))
                                     {:bytes (.getBytes (str word " contract")) :content-type "text/plain"}
                                     {:filename (str word ".txt") :owner {:user-id (:id member) :tenant-id tid}} {})
+          _    (storage/upload-file (:service (:wagoe/storage system) (:wagoe/storage system))
+                                    {:bytes (.getBytes (str word " plan")) :content-type "text/plain"}
+                                    {:filename "n.txt" :path (str "shared/" word) :owner {:user-id (:id member) :tenant-id tid}} {})
           hook (in #(webhooks/create-subscription! (:wagoe/webhooks system)
                                                    {:url (hook-url word) :event-pattern "prove/*" :tenant-id (str tid)}))
           flow (in #(workflow/start-workflow! (:engine (:wagoe/workflow system))
@@ -147,7 +180,7 @@
                                   {:id (random-uuid) :subject {:type :user :id (:id member)} :requested-by (:id member)
                                    :status :done :file-key (:key (:data file)) :created-at (java.time.Instant/now)
                                    :finished-at (java.time.Instant/now) :expires-at (.plusSeconds (java.time.Instant/now) 86400)})
-      {:project project :task task :loose loose :gone gone :spare spare :file file :hook hook :flow flow :mail mail :invited open})))
+      {:project project :task task :loose loose :gone gone :spare spare :file file :hook hook :flow flow :mail mail :invited open :noted noted})))
 
 (defn- hints [_system {:keys [member spare project task loose gone flow]}]
   (let [path  "prove-projects"
@@ -176,11 +209,14 @@
                                                           :filterValues {:tenant-id (str (:tenant-id project))}} :as :json}]
      [:post "/api/v1/storage/upload"]     [{:as :raw :body {:type "multipart/form-data; boundary=prove"
                                                             :text (str "--prove\r\nContent-Disposition: form-data; name=\"file\"; filename=\"n.txt\"\r\nContent-Type: text/plain\r\n\r\nhi\r\n"
-                                                                       "--prove\r\nContent-Disposition: form-data; name=\"path\"\r\n\r\nshared/alpha.txt\r\n--prove--\r\n")}}]
+                                                                       "--prove\r\nContent-Disposition: form-data; name=\"path\"\r\n\r\nshared/alpha\r\n--prove--\r\n")}}]
      [:post "/api/v1/audiences"]          [{:body {:id "alpha-people" :label "Alpha" :filters [{:type "demographic" :field "role" :op "=" :value "user"}]} :as :json}]
      [:post "/api/v1/admin/:entity"]      [{:params {"entity" path} :body (assoc form "tenant-id" (str (:tenant-id project))) :as :json}
                                            {:params {"entity" "prove-tasks"} :as :json
-                                            :body {"title" "alpha task" "tenant-id" (str (:tenant-id project)) "prove-project-id" id}}]
+                                            :body {"title" "alpha task" "tenant-id" (str (:tenant-id project)) "prove-project-id" id}}
+                                           {:params {"entity" "prove-orders"} :as :json
+                                            :body {"name" "alpha order" "tenant-id" (str (:tenant-id project))
+                                                   "children" {"prove-lines" [{"title" "alpha line" "tenant-id" (str (:tenant-id project))}]}}}]
      [:put "/api/v1/admin/:entity/:id"]   [{:params {"entity" path "id" id} :body form :as :json}
                                            {:params {"entity" "prove-tasks" "id" (str (:id task))} :as :json
                                             :body {"title" "alpha task" "prove-project-id" id}}
@@ -207,6 +243,8 @@
      [:post "/web/admin/:entity/validate-field"]
      [{:params {"entity" path} :body (assoc form "__field" "name" "__id" id) :as :form}
       {:params {"entity" "prove-tasks"} :body {"__field" "prove-project-id" "prove-project-id" id "title" "x"} :as :form}]
+     [:post "/web/admin/:entity"]         [{:params {"entity" path} :body (assoc form "tenant-id" (str (:tenant-id project))) :as :form}]
+     [:post "/web/admin/:entity/saved-filters"] [{:params {"entity" path} :body {"name" "alpha mine" "query" "q=alpha"} :as :form}]
      [:put "/web/admin/:entity/view"]     [{:params {"entity" path} :body {"view" "{\"density\":\"compact\"}"} :as :form}]
      [:post "/web/admin/roles/save"]      [{:body {"name" "alpha-clerk" "description" "x" "permissions" "admin.users/read"} :as :form}]
      [:post "/web/admin/roles/duplicate"] [{:body {"name" "alpha-clerk" "new-name" "alpha-typist"} :as :form}]
@@ -231,7 +269,7 @@
 ;; Work without a request
 ;; =============================================================================
 
-(defn- actions [_system {:keys [tenant admin member project task]}]
+(defn- actions [_system {:keys [tenant admin member project task noted]}]
   (let [realtime #(:service (:wagoe/realtime %) (:wagoe/realtime %))]
     [{:name "publish an event" :gave ["5"]
       :run  (fn [{:keys [system]}] (publisher/emit! (:wagoe/events system) topic :prove/ordered :prove {:n 5}) nil)}
@@ -246,6 +284,18 @@
      {:name "message a role"   :run (fn [{:keys [system]}] (realtime/send-to-role (realtime system) :admin {:type :note :text "alpha role"}) nil)}
      {:name "broadcast a message" :run (fn [{:keys [system]}] (realtime/broadcast (realtime system) {:type :note :text "alpha all"}) nil)}
      {:name "publish to a topic"  :run (fn [{:keys [system]}] (realtime/publish-to-topic (realtime system) "orders" {:type :note :text "alpha topic"}) nil)}
+     {:name "index a document" :with {:id (str (:id noted))}
+      :run  (fn [{:keys [system with]}]
+              (search/index-document! (:engine (:wagoe/search system)) :prove-notes (parse-uuid (:id with))
+                                      {:title "alpha again"} {:filter-values {:tenant-id (:id tenant)}})
+              nil)}
+     ;; The same phone under another app: a push to it must not ring for the other tenant
+     {:name "push to a phone just registered" :with {:token "alpha-device-one"}
+      :run  (fn [{:keys [system with]}]
+              (push/register-device! (:wagoe.push/device-store system) (:id admin)
+                                     {:token (:token with) :platform :fcm :app-id "com.other" :tenant-id (:id tenant)})
+              (push/broadcast! (:wagoe.push/service system) :prove-ping {} {:platform :fcm})
+              nil)}
      {:name "start a workflow"
       :run  (fn [{:keys [system]}]
               (workflow/start-workflow! (:engine (:wagoe/workflow system))
@@ -293,30 +343,50 @@
     (binding [db/*tenant-id* (:id tenant)]
       (events/subscribe! (:wagoe/events system) topic #(tell (pr-str (dissoc % :id :published-at)))))))
 
+(defn- phones
+  "The pushes that go to the phones of `tenant`: their tokens begin with its word."
+  [system {:keys [tenant as]}]
+  (fn [tell]
+    (when (= :admin as)
+      (swap! (:rings (meta (:fcm-provider (:wagoe.push/service system)))) conj
+             (fn [token]
+               (when (str/starts-with? (str token) (first (str/split (:slug tenant) #"-")))
+                 (tell (str "push to " token))))))))
+
 (defn- observe [system who]
-  [(stream system who) (subscription system who :admin) (subscription system who topic)])
+  [(phones system who) (stream system who) (subscription system who :admin) (subscription system who topic)])
 
 (defn- settle [system]
   (doseq [t [:admin topic]] (wt/drain-events! system t)))
 
 (defn- fcm-that-knows
-  "A provider that says a token beginning with `gone` is no longer registered."
+  "A provider that says a token beginning with `gone` is no longer registered,
+   and tells `:rings` in its metadata which phone a push went to."
   []
-  (let [mock (mock/->MockFCMProvider)
-        said (fn [token r] (cond-> r (str/starts-with? (str token) "gone")
-                                   (assoc :success? false :token-invalid? true :error {:type :provider-error :message "UNREGISTERED"})))]
-    (reify
-      push/IFCMProvider
-      (fcm-send! [_ payload] (let [r (push/fcm-send! mock payload)] (said (:device-token r) r)))
-      (fcm-send-multicast! [_ payload tokens] (mapv #(said (:device-token %) %) (push/fcm-send-multicast! mock payload tokens)))
-      (fcm-validate-token [_ token] (push/fcm-validate-token mock token)))))
+  (let [mock  (mock/->MockFCMProvider)
+        rings (atom [])
+        said  (fn [token r]
+                (doseq [ring @rings] (ring token))
+                (cond-> r (str/starts-with? (str token) "gone")
+                        (assoc :success? false :token-invalid? true :error {:type :provider-error :message "UNREGISTERED"})))]
+    (with-meta
+      (reify
+        push/IFCMProvider
+        (fcm-send! [_ payload] (let [r (push/fcm-send! mock payload)] (said (:device-token r) r)))
+        (fcm-send-multicast! [_ payload tokens] (mapv #(said (:device-token %) %) (push/fcm-send-multicast! mock payload tokens)))
+        (fcm-validate-token [_ token] (push/fcm-validate-token mock token)))
+      {:rings rings})))
 
 (defn options
   "For `prove`, on the PostgreSQL at `database`. `authorization` is the mode of
    that name: :off, as an app from before it has, or :enforce, as a new one."
   [database & [authorization]]
   {:ig-config #(-> (system-config/ig-config %)
+                   (assoc ::letters {:db-context (ig/ref :wagoe/db-context)})
+                   (update-in [:wagoe/http-handler :module-routes] (fnil conj []) (ig/ref ::letters))
                    (assoc-in [:wagoe/search :indexes] {(:id index) index})
                    (assoc-in [:wagoe.push/service :fcm-provider] (fcm-that-knows)))
    :config #(assoc-in (config %) [:active :wagoe/authorization] {:mode (or authorization :off)}) :database database :prepare prepare! :ready handlers!
+   :allowed {[nil "index a document" :exists] "Refusing to replace a document says its random id is taken."
+             [nil "push to a phone just registered" :exists] "A device token is a secret of the device; whoever holds it is told it is in use elsewhere."}
    :seed seed :hints hints :params params :actions actions :observe observe :settle settle})

@@ -22,11 +22,23 @@
 (defn- tenant-schema-owner [by-schema table]
   (get by-schema (first (str/split table #"\."))))
 
+(defn- in-json
+  "The one tenant a JSON object in `row` names, for a table without a tenant column."
+  [row]
+  (let [named (into #{}
+                    (comp (filter #(and (string? %) (re-find #"^\s*\{" %)))
+                          (mapcat #(map second (re-seq #"\"tenant[_-]?[iI]d\"\s*:\s*\"([^\"]+)\"" %))))
+                    (vals row))]
+    (when (= 1 (count named)) (first named))))
+
 (defn- stated-owner
   "The tenant a row names itself: its schema, its tenant column, or being the tenant."
   [{:keys [tenant-column tenants-table by-schema]} {:keys [table row]}]
-  (or (tenant-schema-owner by-schema table)
-      (if (= table tenants-table) (get row "id") (get row tenant-column))))
+  (cond
+    (tenant-schema-owner by-schema table) (tenant-schema-owner by-schema table)
+    (= table tenants-table)               (get row "id")
+    (contains? row tenant-column)         (get row tenant-column)
+    :else                                 (in-json row)))
 
 (defn- row-ids [{:keys [row]}]
   (keep #(let [v (get row %)] (when (string? v) v)) ["id" "file_key"]))
