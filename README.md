@@ -164,7 +164,7 @@ Wagoe is a monorepo of **34 independently publishable libraries**, application a
 | [shared-ui](libs/shared-ui/) | Shared Hiccup primitives: forms, tables, layouts, modals, icons |
 | [devtools](libs/devtools/) | Dev-only: error pipeline, dev dashboard, REPL power tools, guidance engine |
 | [tools](libs/tools/) | Dev-only: deploy, doctor, setup, scaffolder integration, quality checks |
-| [wagoe-cli](libs/wagoe-cli/) | The `wagoe` command: `new`, `add`, `list modules`, `doctor`, `upgrade` |
+| [wagoe-cli](libs/wagoe-cli/) | The `wagoe` command: `new`, `add`, `list modules`, `doctor`, `prove`, `upgrade` |
 | [wagoe-mcp](libs/wagoe-mcp/) | MCP server over stdio for editor agents |
 
 ---

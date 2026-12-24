@@ -353,6 +353,51 @@ Always send the raw token to the user and discard it after.
 * **`require-tenant-member` returns 403** — check that `wrap-tenant-membership` is in the middleware stack
   and that the user has an `:active` membership (not `:invited` or `:suspended`).
 
+[#prove]
+== Prove tenants are kept apart
+
+[source,bash]
+----
+wagoe prove
+----
+
+Boots your app twice on PostgreSQL. Both copies hold tenant A; only the first
+holds the data of tenant B. Then A sends every request it can, and every version
+of it that names B's ids, names, files or tenant id, to both copies. Whatever A
+can tell apart is a leak: a different answer, a value only B has, a changed row
+of B's, a message on B's stream. Four users try: A's admin, a member of A,
+someone who runs B and is a plain member of A, and the platform's own admin.
+
+It needs a PostgreSQL where it may create databases (`--database`, or
+`PROVE_DATABASE_URL`). It makes and drops only databases called `wagoe_prove_*`,
+and refuses a server on another machine unless the URL ends in `?allow-remote`.
+
+It finds requests in your pages, forms and route schemas, and makes up rows for
+every table with a `tenant_id`. The report lists the routes it found no working
+request for. Help it with a `prove.edn`:
+
+[source,clojure]
+----
+{:name    "Shop"
+ :options shop.prove/options   ; see wagoe.test.isolation/prove
+ :allowed {[:post "/api/v1/invites" :points] "An invite names a user of any tenant."}}
+----
+
+[source,clojure]
+----
+(ns shop.prove)
+
+(def options
+  {:hints   (fn [_system {:keys [admin]}]
+              {[:post "/api/v1/orders"] [{:body {:sku "x" :buyer (:id admin)} :as :json}]})
+   :actions (fn [_system _who]
+              [{:name "nightly invoices" :run (fn [{:keys [system]}] (invoices/run! system))}])})
+----
+
+A clean report covers the requests that were tried. It is no mathematical proof
+and no penetration test: sign-in, servers, the browser and response times are out
+of its reach.
+
 == Testing
 
 [source,bash]

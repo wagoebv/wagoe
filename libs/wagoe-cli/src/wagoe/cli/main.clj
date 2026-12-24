@@ -13,6 +13,7 @@
   (println "  wagoe new <project-name>             Create a new project")
   (println "  wagoe add <module>                   Add a module to the current project")
   (println "  wagoe doctor                         Check this project and say what to do next")
+  (println "  wagoe prove                          Test whether one tenant can see another's data")
   (println "  wagoe list modules                   List available modules")
   (println "  wagoe list modules --json            Machine-readable module list")
   (println "  wagoe agents update [--check]        Refresh framework sections of AGENTS.md after an upgrade")
@@ -41,6 +42,18 @@
               "Refresh the framework sections of AGENTS.md after an upgrade."
               "  --check    exit 1 when AGENTS.md is out of date, write nothing"
               "  --modules  refresh only the module lists"]
+   "prove"   ["Usage: wagoe prove [--database URL] [--only ROUTE] [--out DIR] [--profile NAME]"
+              ""
+              "Run this app twice, with and without a second tenant's data, and act as"
+              "the first tenant on every route. Anything that differs is a leak."
+              "Writes target/prove/report.html; exits 1 when something leaked."
+              "  --database  a PostgreSQL that may make databases, default"
+              "              postgresql://postgres:postgres@localhost:5432"
+              "  --only      try only routes that start with this, while fixing one"
+              "  --out       where the report goes"
+              "  --profile   config profile to boot, default test"
+              ""
+              "prove.edn, all optional: :name, :app, :options, :allowed."]
    "version" ["Usage: wagoe version"
               ""
               "Show the CLI version."]})
@@ -68,6 +81,8 @@
                   ((resolve 'wagoe.cli.add/-main) rest-args))
     "doctor"  (do (require 'wagoe.cli.doctor)
                   ((resolve 'wagoe.cli.doctor/-main) rest-args))
+    "prove"   (do (require 'wagoe.cli.prove)
+                  ((resolve 'wagoe.cli.prove/-main) rest-args))
     "list"    (do (require 'wagoe.cli.list-modules)
                   ((resolve 'wagoe.cli.list-modules/-main) rest-args))
     "agents"  (if (= (first rest-args) "update")
