@@ -7,6 +7,7 @@
             [buddy.core.keys :as keys]
             [buddy.sign.jwt :as jwt]
             [cheshire.core :as json]
+            [clj-http.client :as http]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [ring.adapter.jetty :as jetty]
@@ -495,3 +496,10 @@
     (let [resp (sign-in! a tenant-b)]
       (is (= 403 (:status resp)))
       (is (nil? (session-token resp))))))
+
+(deftest ^:unit ^:security an-unreadable-token-response-is-not-quoted
+  ;; BOU-1244: the error is logged, and the parser's message quotes the body
+  (with-redefs [http/request (constantly {:status 200 :body "{\"id_token\": SECRETVALUE123}"})]
+    (let [{:keys [error]} (#'oidc/request-json {:method :post :url "https://idp.test/token"})]
+      (is (= :oidc/http-error (:type error)))
+      (is (not (str/includes? (pr-str error) "SECRETVALUE123"))))))

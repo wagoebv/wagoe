@@ -500,8 +500,7 @@
              :else
              (do
                (log/info "No authentication credentials provided"
-                         {:headers-keys (keys (:headers request))
-                          :cookie-header (get-in request [:headers "cookie"])})
+                         {:headers-keys (keys (:headers request))})
                (create-unauthorized-response "Authentication required" :no-credentials request)))))))))
 
 ;; =============================================================================

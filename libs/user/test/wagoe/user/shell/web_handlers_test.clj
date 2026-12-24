@@ -1114,3 +1114,15 @@
         response ((web-handlers/hard-delete-user-handler (create-mock-service {(:id user) user}) {})
                   {:path-params {:id (str (:id user))} :user {:role :admin} :headers {}})]
     (is (some #(= "/web/users" %) (vals (:headers response))) (pr-str (:headers response)))))
+
+(deftest ^:unit ^:security unreadable-backup-codes-stay-out-of-the-log
+  ;; BOU-1244: the reader's message quotes what it could not read
+  (log-test/with-log
+    (let [response ((web-handlers/mfa-verify-handler nil {})
+                    {:user        {:id (random-uuid)}
+                     :form-params {"secret" "MFASECRET" "verification-code" "924613" "backup-codes" "[4GTM-V1FL-VLF1]"}})
+          text     (pr-str (log-test/the-log))]
+      (is (= 400 (:status response)))
+      (is (str/includes? text "Failed to parse backup codes"))
+      (doseq [value ["4GTM" "MFASECRET" "924613"]]
+        (is (not (str/includes? text value)))))))

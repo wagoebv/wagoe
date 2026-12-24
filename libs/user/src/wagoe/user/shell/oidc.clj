@@ -25,7 +25,8 @@
             [wagoe.user.shell.lockout :as lockout]
             [wagoe.user.shell.memberships :as memberships]
             [wagoe.user.shell.sealed :as sealed])
-  (:import (java.net URLEncoder)
+  (:import (com.fasterxml.jackson.core JsonProcessingException)
+           (java.net URLEncoder)
            (java.nio.charset StandardCharsets)
            (java.time Instant)))
 
@@ -83,6 +84,10 @@
         {:ok (json/parse-string body true)}
         {:error {:type :oidc/http-error :message "Provider answered with an error"
                  :status status :url (:url req)}}))
+    ;; Its message quotes the body, which may hold a token; the error is logged
+    (catch JsonProcessingException e
+      {:error {:type :oidc/http-error :message "Provider answered with unreadable JSON"
+               :url (:url req) :cause (.getName (class e))}})
     (catch Exception e
       {:error {:type :oidc/http-error :message "Provider unreachable"
                :url (:url req) :cause (ex-message e)}})))

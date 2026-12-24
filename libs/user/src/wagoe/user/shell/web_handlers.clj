@@ -695,7 +695,8 @@
     (try (let [codes (edn/read-string s)]
            (when (and (vector? codes) (every? string? codes)) codes))
          (catch Exception e
-           (log/warn "Failed to parse backup codes" {:error (.getMessage e)})
+           ;; The reader's message quotes the code it could not read
+           (log/warn "Failed to parse backup codes" {:error (.getName (class e))})
            nil))))
 
 (defn- enrolment-claims [mfa-service request]
