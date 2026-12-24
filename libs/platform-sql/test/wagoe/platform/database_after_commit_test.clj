@@ -74,7 +74,7 @@
 
         (testing "a keep in a savepoint that fails goes with its writes"
           (reset! seen [])
-          (db/with-transaction [tx ctx]
+          (db/with-transaction [_ ctx]
             (db/after-commit! #(swap! seen conj :ran))
             (try (db/in-savepoint (db/current-transaction) (fn [] (db/keep-writes!) (throw (ex-info "x" {:type :conflict}))))
                  (catch clojure.lang.ExceptionInfo _))
