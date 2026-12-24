@@ -165,7 +165,7 @@
 
           {:id :test
            :test-paths ["libs/test/test"]
-           :ns-patterns ["wagoe.test-test"]}
+           :ns-patterns ["wagoe.test-test" "wagoe.test\\..*-test"]}
 
          ;; End-to-end suite lives in tests.e2e.edn so default
          ;; clojure -M:test runs stay opt-in and do not require spel.
