@@ -11,6 +11,7 @@
             [wagoe.tenant.shell.tenant-middleware :as tenant-mw]
             [wagoe.user.ports :as user-ports]
             [wagoe.user.shell.auth :as auth]
+            [wagoe.user.shell.mfa :as mfa]
             [wagoe.user.shell.persistence :as user-persistence]
             [wagoe.user.shell.service :as user-service]))
 
@@ -91,12 +92,19 @@
     (is (= 409 (:status r)))
     (is (= undone (outcome r)))))
 
-(deftest ^:integration ^:security a-wrong-password-counts-though-its-request-fails
+(defn- user-service [auth-config]
   (let [users    (user-persistence/create-user-repository @ctx)
-        sessions (user-persistence/create-session-repository @ctx)
-        svc      (user-service/create-user-service users sessions
-                                                   (user-persistence/create-audit-repository @ctx {:default-limit 50}) {}
-                                                   (auth/create-authentication-service users sessions nil {}) {})
+        sessions (user-persistence/create-session-repository @ctx)]
+    {:users users
+     :svc   (user-service/create-user-service users sessions
+                                              (user-persistence/create-audit-repository @ctx {:default-limit 50}) {}
+                                              (auth/create-authentication-service users sessions nil auth-config) {})}))
+
+(defn- throwing [f]
+  #(do (f) (throw (ex-info "No" {:type :conflict}))))
+
+(deftest ^:integration ^:security a-wrong-password-counts-though-its-request-fails
+  (let [{:keys [users svc]} (user-service {})
         user     (user-ports/register-user svc {:email "ann@example.com" :name "Ann" :password "Correct-Horse-A1" :role :user})
         attempts #(:failed-login-count (user-ports/find-user-by-id users (:id user)))]
     (is (= 0 (or (attempts) 0)))
@@ -121,12 +129,35 @@
         (is (= 401 (:status (sign-in! "Correct-Horse-A1"))) "locked")
         (is (= 4 (- (audited) before)) "and that is audited too")))))
 
+(deftest ^:integration a-right-password-does-not-keep-what-fails-after-it
+  (let [{:keys [users svc]} (user-service {})
+        data {:email "bob@example.com" :name "Bob" :password "Correct-Horse-A1" :role :user}]
+    (testing "registering"
+      (is (= undone (outcome (request! (throwing #(user-ports/claim-user-identity svc {:user-data data}))))))
+      (is (nil? (user-ports/find-user-by-email users "bob@example.com"))))
+    (let [bob (user-ports/register-user svc data)]
+      (doseq [[what f] {"signing in"          #(assert (:authenticated (user-ports/authenticate-user svc data)))
+                        "changing a password" #(user-ports/change-password svc (:id bob) "Correct-Horse-A1" "Other-Horse-77")}]
+        (testing what
+          (is (= undone (outcome (request! (throwing f)))))
+          (is (:authenticated (user-ports/authenticate-user svc data))))))))
+
+(deftest ^:integration ^:security other-refusals-are-kept-too
+  (let [{:keys [users svc]} (user-service {})
+        cas     (user-ports/register-user svc {:email "cas@example.com" :name "Cas" :password "Correct-Horse-A1" :role :user})
+        audited #(count (jdbc/execute! (:datasource @ctx) ["SELECT 1 FROM user_audit_log WHERE result = 'failure'"]))]
+    (testing "a wrong proof to turn MFA off counts"
+      (user-ports/update-user users {:id (:id cas) :mfa-enabled true :mfa-secret (mfa/generate-totp-secret)})
+      (request! (throwing #(mfa/disable-mfa (mfa/create-mfa-service users {}) (:id cas) {:password "Wrong-Horse-99"} {})))
+      (is (= 1 (:failed-login-count (user-ports/find-user-by-id users (:id cas))))))
+    (testing "a deactivated account's sign-in is audited"
+      (user-ports/update-user users {:id (:id cas) :active false})
+      (let [before (audited)]
+        (request! (throwing #(user-ports/authenticate-user svc {:email "cas@example.com" :password "Correct-Horse-A1"})))
+        (is (= 1 (- (audited) before)))))))
+
 (deftest ^:integration ^:security a-new-account-that-must-enrol-stays-though-its-request-is-refused
-  (let [users    (user-persistence/create-user-repository @ctx)
-        sessions (user-persistence/create-session-repository @ctx)
-        svc      (user-service/create-user-service users sessions
-                                                   (user-persistence/create-audit-repository @ctx {:default-limit 50}) {}
-                                                   (auth/create-authentication-service users sessions nil {:mfa-required? (constantly true)}) {})
+  (let [{:keys [users svc]} (user-service {:mfa-required? (constantly true)})
         r        (request! #(user-ports/claim-user-identity
                              svc {:user-data {:email "new@example.com" :name "New" :role :user :password "Correct-Horse-A1"}}))]
     (is (= 403 (:status r)))

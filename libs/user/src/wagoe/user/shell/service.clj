@@ -482,8 +482,6 @@
                                                          :tenant-id (:tenant-id user-data)}
                                                         login-context))]
              (when (= :mfa-enrolment-required (:reason auth-result))
-               ;; The account stays, to enrol with
-               (db/keep-writes!)
                (throw (ex-info (:message auth-result)
                                {:type :forbidden :reason :mfa-enrolment-required
                                 :email (:email user-data)})))
@@ -541,7 +539,7 @@
                               user-agent
                               false
                               (or (:reason lockout-check) "Account locked"))]
-             ;; Audited though the caller throws, as a counted attempt is
+             ;; Audited though a caller throws on the refusal (BOU-1248)
              (db/keep-writes!)
              (.create-audit-log audit-repository audit-entry)
              (log/warn "Login attempt on a locked account" {:user-id (:id existing-user)})
@@ -864,6 +862,7 @@
              (let [error (lockout/locked-error (:retry-after claim))]
                (throw (ex-info (:message error) (assoc error :user-id user-id)))))
            (when-not (auth-shell/verify-password current-password (:password-hash user))
+             (db/keep-writes!)
              (throw (ex-info "Current password is incorrect"
                              {:type :invalid-current-password
                               :user-id user-id}))))

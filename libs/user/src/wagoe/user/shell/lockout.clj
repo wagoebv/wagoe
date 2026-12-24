@@ -1,8 +1,7 @@
 (ns wagoe.user.shell.lockout
   "The failed-login lockout every credential check shares: sign-in, the second
    factor, MFA disable and change-password."
-  (:require [wagoe.platform.database :as db]
-            [wagoe.user.core.authentication :as auth-core]
+  (:require [wagoe.user.core.authentication :as auth-core]
             [wagoe.user.ports :as ports]))
 
 (defn claim-attempts!
@@ -11,10 +10,10 @@
    the limit (BOU-785). Returns {:claimed? true :locked? b}, :locked? when this
    claim reached the limit, or {:claimed? false :retry-after inst}.
 
-   The request's transaction keeps its writes from here on: were the count
-   undone when the caller throws, guessing would have no limit (BOU-1248)."
+   On a refusal the caller calls `db/keep-writes!`: were the count undone
+   because someone throws after it, guessing would have no limit (BOU-1248).
+   Not after a right password, whose attempt need not count."
   [user-repository auth-config user-id n current-time]
-  (db/keep-writes!)
   (let [lockout (auth-core/failed-login-lockout auth-config current-time)
         claim   (ports/claim-login-attempts user-repository user-id n lockout)]
     (cond

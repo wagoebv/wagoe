@@ -72,6 +72,15 @@
           (is (= [:kept] @seen))
           (is (= ["a" "b" "c" "z"] (committed-keys ctx))))
 
+        (testing "a keep in a savepoint that fails goes with its writes"
+          (reset! seen [])
+          (db/with-transaction [tx ctx]
+            (db/after-commit! #(swap! seen conj :ran))
+            (try (db/in-savepoint (db/current-transaction) (fn [] (db/keep-writes!) (throw (ex-info "x" {:type :conflict}))))
+                 (catch clojure.lang.ExceptionInfo _))
+            (db/roll-back!))
+          (is (empty? @seen)))
+
         (testing "a failing hook does not stop the next, nor fail the commit"
           (reset! seen [])
           (is (= :done (db/with-transaction [_tx ctx]

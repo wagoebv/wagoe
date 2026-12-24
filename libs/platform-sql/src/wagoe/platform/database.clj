@@ -115,9 +115,11 @@
   execution/after-commit!)
 
 (def keep-writes!
-  "The transaction open on this thread commits all its writes, even when the
-   request fails with an exception: call it where you write what must outlive a
-   refusal, such as a counted attempt. With none open, nothing."
+  "The transaction open on this thread commits, its `after-commit!` hooks
+   included, even when an exception answered inside it asked for `roll-back!`,
+   as in a tenant request. Call it where you write what must outlive a refusal,
+   such as a counted attempt. An exception that leaves the transaction still
+   rolls it back; a tenant job returns `:commit? true`. With none open, nothing."
   execution/keep-writes!)
 
 (def roll-back!

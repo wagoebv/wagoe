@@ -544,9 +544,10 @@
     (f)))
 
 (defn keep-writes!
-  "The transaction open on this thread commits even when `roll-back!` is asked
-   of it: a counted sign-in attempt must outlive the refusal that follows. It
-   keeps all its writes. With none open, nothing."
+  "The transaction open on this thread commits, after-commit hooks included,
+   even when `roll-back!` is asked of it: a counted sign-in attempt must outlive
+   the refusal that follows. An exception that leaves the transaction still
+   rolls it back. With none open, nothing."
   []
   (when *tx-state* (swap! *tx-state* assoc :keep-writes? true))
   nil)
@@ -563,14 +564,17 @@
   (and (:roll-back? state) (not (:keep-writes? state))))
 
 (defn forgetting-hooks-on-failure
-  "`(f)`; when it throws, drop the after-commit hooks it added, as a savepoint
-   rollback drops its writes."
+  "`(f)`; when it throws, drop the after-commit hooks it added and its
+   `keep-writes!`, as a savepoint rollback drops its writes."
   [f]
   (if-let [state *tx-state*]
-    (let [n (count (:hooks @state))]
+    (let [{:keys [hooks keep-writes?]} @state
+          n (count hooks)]
       (try (f)
            (catch Throwable t
-             (swap! state update :hooks #(subvec % 0 (min n (count %))))
+             (swap! state #(-> %
+                               (update :hooks (fn [hs] (subvec hs 0 (min n (count hs)))))
+                               (assoc :keep-writes? keep-writes?)))
              (throw t))))
     (f)))
 

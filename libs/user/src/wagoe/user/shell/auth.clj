@@ -11,6 +11,7 @@
    All I/O and side effects happen here. Pure business logic
    is delegated to wagoe.user.core.authentication."
   (:require [wagoe.core.utils.pii-redaction :as pii]
+            [wagoe.platform.database :as db]
             [wagoe.user.core.authentication :as auth-core]
             [wagoe.user.core.mfa :as mfa-core]
             [wagoe.user.core.session :as session-core]
@@ -449,6 +450,9 @@
                       :mfa-verified? (or (not (:requires-mfa? mfa-requirement)) (:valid? mfa-verification))
                       :requires-additional-verification? (:requires-additional-verification? session-policy)}))]
 
+      ;; The counted attempt, its audit entry and an account that must still
+      ;; enrol outlive the refusal, though a caller throws on it (BOU-1248)
+      (when-not (:success? result) (db/keep-writes!))
       result)))
 
 ;; =============================================================================

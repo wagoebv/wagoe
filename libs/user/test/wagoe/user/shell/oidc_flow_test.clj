@@ -13,6 +13,7 @@
             [ring.adapter.jetty :as jetty]
             [ring.middleware.params :refer [wrap-params]]
             [ring.util.codec :as codec]
+            [wagoe.platform.database :as db]
             [wagoe.tenant.ports :as tenant-ports]
             [wagoe.user.ports :as ports]
             [wagoe.user.shell.auth :as auth]
@@ -441,6 +442,15 @@
     (let [resp (submit (totp-clock/code secret))]
       (is (= 403 (:status resp)))
       (is (nil? (session-token resp))))))
+
+(deftest ^:integration ^:security a-refused-code-keeps-its-count-in-a-tenant-request
+  (let [a      (app)
+        _      (add-user! a :mfa-enabled true :mfa-secret (mfa/generate-totp-secret))
+        cookie (get-in (sign-in! a) [:cookies "oidc-mfa" :value])
+        kept   (atom 0)]
+    (with-redefs [db/keep-writes! #(swap! kept inc)]
+      ((:mfa a) (request {:cookies {"oidc-mfa" {:value cookie}} :form-params {"mfa-code" "nope"}})))
+    (is (= 1 @kept))))
 
 (deftest ^:integration ^:security the-mfa-hook-decides-for-oidc-too
   (testing "waived: an MFA user signs straight in, and keeps MFA on"

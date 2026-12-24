@@ -315,9 +315,10 @@
    
    If no tenant is in request, the database schema is NOT changed (remains public).
    
-   The request is one transaction. An exception answered with a 4xx or 5xx
-   rolls it back and drops its `after-commit!` hooks (BOU-1248), unless
-   `db/keep-writes!` was called, as counting a sign-in attempt does. A returned response commits, whatever its
+   The request is one transaction. An exception from the handler or its
+   interceptors, answered with a 4xx or 5xx, rolls it back and drops its
+   `after-commit!` hooks (BOU-1248), unless `db/keep-writes!` was called, as a
+   refused sign-in does. A returned response commits, whatever its
    status; `db/in-savepoint` undoes a part of it.
    
    Args:
