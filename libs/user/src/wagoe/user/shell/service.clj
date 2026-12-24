@@ -539,6 +539,7 @@
                               false
                               (or (:reason lockout-check) "Account locked"))]
              (.create-audit-log audit-repository audit-entry)
+             (log/warn "Login attempt on a locked account" {:user-id (:id existing-user)})
              {:authenticated false
               :reason :account-locked
               :message (or (:reason lockout-check)

@@ -16,7 +16,8 @@
      (send-email! provider {:to \"recipient@example.com\"
                             :subject \"Hello\"
                             :body \"World\"})"
-  (:require [wagoe.external.core.smtp :as smtp-core]
+  (:require [wagoe.core.utils.pii-redaction :as pii]
+            [wagoe.external.core.smtp :as smtp-core]
             [wagoe.external.ports :as ports]
             [wagoe.external.schema :as schema]
             [wagoe.external.shell.resilience :as resilience]
@@ -147,7 +148,7 @@
   SmtpProviderAdapter
 
   (send-email! [this email]
-    (log/info "Sending email via SMTP" {:to (:to email) :host (:host this)})
+    (log/info "Sending email via SMTP" (pii/redact-for-log {:to (:to email) :host (:host this)}))
     (try
       (let [session (create-session this)
             msg     (build-mime-message session email (:from this))]
@@ -156,9 +157,10 @@
           (log/info "Email sent successfully" {:message-id message-id})
           {:success? true :message-id message-id}))
       (catch MessagingException e
-        (log/error e "SMTP send failed" {:host (:host this) :error (.getMessage e)})
+        ;; A server's refusal names the recipient; the text holds the whole chain
+        (log/error "SMTP send failed" {:host (:host this) :error (pii/mask-emails (str e))})
         {:success? false
-         :error    {:message (.getMessage e)
+         :error    {:message (pii/mask-emails (.getMessage e))
                     :type    :smtp-error}})
       (catch Exception e
         (log/error e "Unexpected error during SMTP send")

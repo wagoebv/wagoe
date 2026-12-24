@@ -11,6 +11,7 @@
    All handlers use the shared UI components and user shell services."
   (:require [wagoe.core.utils.text :as text]
             [wagoe.config :as wagoe-config]
+            [wagoe.core.utils.pii-redaction :as pii]
             [wagoe.core.utils.redirect :as redirect]
             [wagoe.core.validation :as cv]
             [wagoe.i18n.shell.middleware :as i18n-middleware]
@@ -284,6 +285,14 @@
 ;; Page Handlers (Full HTML)
 ;; =============================================================================
 
+(defn- login-subject
+  "Who a sign-in is about, for a log line: the user's id, or the masked address
+   while no account is known (BOU-1246)."
+  [user form]
+  (if user
+    {:user-id (:id user)}
+    {:email (pii/mask-email (:email form))}))
+
 (defn- login-context [request]
   {:ip-address (client-ip/request-ip request)
    :user-agent (get-in request [:headers "user-agent"])})
@@ -534,11 +543,11 @@
                 user (:user auth-result)
                 return-to (when (:authenticated auth-result)
                             (safe-return-url raw-return-to (landing-path config user request)))]
-            (log/info "Login attempt" {:email (:email validated-data)
-                                       :authenticated (:authenticated auth-result)
-                                       :result-keys (keys auth-result)
-                                       :ip-address (:ip-address validated-data)
-                                       :user-agent (:user-agent validated-data)})
+            (log/info "Login attempt" (assoc (login-subject user validated-data)
+                                             :authenticated (:authenticated auth-result)
+                                             :result-keys (keys auth-result)
+                                             :ip-address (:ip-address validated-data)
+                                             :user-agent (:user-agent validated-data)))
             (cond
               ;; Authentication successful
               (:authenticated auth-result)
@@ -586,7 +595,7 @@
               ;; MFA required - show MFA code input
               (:requires-mfa? auth-result)
               (do
-                (log/info "MFA code required for login" {:email (:email prepared-data)})
+                (log/info "MFA code required for login" (login-subject user prepared-data))
                 (html-response request
                                (user-ui/mfa-login-page prepared-data {} page-opts)
                                200))
@@ -607,9 +616,9 @@
 
                                     :else
                                     "Invalid email or password")]
-                (log/warn "Login failed" {:email (:email prepared-data)
-                                          :reason (:reason auth-result)
-                                          :message (:message auth-result)})
+                (log/warn "Login failed" (assoc (login-subject user prepared-data)
+                                                :reason (:reason auth-result)
+                                                :message (:message auth-result)))
                 (html-response request
                                (if (:mfa-code prepared-data)
                    ;; If MFA code was provided, show MFA page with error
@@ -618,7 +627,7 @@
                                  (user-ui/login-page prepared-data {:password [error-message]} page-opts))
                                401))))
           (catch Exception e
-            (log/error e "Login error" {:email (:email prepared-data)})
+            (log/error e "Login error" (login-subject nil prepared-data))
             (html-response request
                            (layout/pilot-page-layout "Login error"
                                                      (ui/error-message [:t :common/error-generic]))
@@ -1165,7 +1174,7 @@
                                   (send-welcome-email! email-sender user-result config)
                                   true
                                   (catch Exception e
-                                    (log/warn e "Failed to send welcome email" {:email (:email user-result)})
+                                    (log/warn e "Failed to send welcome email" {:user-id (:id user-result)})
                                     false)))
                   flash-msg (str "User " (:name user-result) " created"
                                  (when email-sent?

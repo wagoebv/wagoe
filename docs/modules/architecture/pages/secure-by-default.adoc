@@ -115,7 +115,7 @@ row with no test says so.
 | {repo}libs/platform/test/wagoe/platform/shell/security_test.clj[`error-500-does-not-leak-internals-test`]
 
 | Personal data redacted in logs and error reports
-| On. Sentry redacts even without a `:redact` option; database values are stripped from logged exceptions.
+| On. Log lines name a user by id, or by masked address when no account is known (xref:libraries:observability.adoc[Observability]). Sentry redacts even without a `:redact` option; database values are stripped from logged exceptions.
 | Sentry `:redact`
 | 1.1.0
 | {repo}libs/core/test/wagoe/core/utils/pii_redaction_test.clj[`redact-for-log-test`], {repo}libs/observability/test/wagoe/observability/logging/shell/redacting_factory_test.clj[`a-direct-log-call-writes-no-quoted-value`]

@@ -69,7 +69,7 @@
                                             connection-id now)
                     ws-connection)
     (log/info "Realtime connection established"
-              {:connection-id connection-id :user-id user-id :email email :roles roles})
+              {:connection-id connection-id :user-id user-id :roles roles})
     connection-id))
 
 (def ^:private clean-context

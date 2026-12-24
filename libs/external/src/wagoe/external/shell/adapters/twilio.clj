@@ -11,10 +11,12 @@
                     :auth-token  \"token\"
                     :from-number \"+15005550006\"}))
      (send-sms! twilio {:to \"+31612345678\" :body \"Hello!\"})"
-  (:require [wagoe.external.core.twilio :as twilio-core]
+  (:require [wagoe.core.utils.pii-redaction :as pii]
+            [wagoe.external.core.twilio :as twilio-core]
             [wagoe.external.ports :as ports]
             [wagoe.external.shell.resilience :as resilience]
             [clj-http.client :as http]
+            [clojure.string :as str]
             [clojure.tools.logging :as log]))
 
 ;; =============================================================================
@@ -50,7 +52,8 @@
          :status      (:status parsed)})
       {:success? false
        :error    (let [err (twilio-core/parse-twilio-error body status)]
-                   {:message (:message err)
+                   ;; Twilio quotes the number it refuses
+                   {:message (some-> (:message err) (str/replace #"\d{5,}(?=\d{2})" "***"))
                     :type    :twilio-error})})))
 
 (defn- handle-exception
@@ -70,22 +73,22 @@
   TwilioAdapter
 
   (send-sms! [this input]
-    (log/info "Sending SMS via Twilio" {:to (:to input)})
+    (log/info "Sending SMS via Twilio" {:to (pii/mask-phone (:to input))})
     (try
       (let [params   (twilio-core/build-sms-params input (:from-number this))
             response (post-message this params)]
         (handle-response response))
       (catch Exception e
-        (handle-exception e {:op :send-sms :to (:to input)}))))
+        (handle-exception e {:op :send-sms :to (pii/mask-phone (:to input))}))))
 
   (send-whatsapp! [this input]
-    (log/info "Sending WhatsApp message via Twilio" {:to (:to input)})
+    (log/info "Sending WhatsApp message via Twilio" {:to (pii/mask-phone (:to input))})
     (try
       (let [params   (twilio-core/build-whatsapp-params input (:from-number this))
             response (post-message this params)]
         (handle-response response))
       (catch Exception e
-        (handle-exception e {:op :send-whatsapp :to (:to input)}))))
+        (handle-exception e {:op :send-whatsapp :to (pii/mask-phone (:to input))}))))
 
   (get-message-status! [this sid]
     (log/info "Getting Twilio message status" {:sid sid})

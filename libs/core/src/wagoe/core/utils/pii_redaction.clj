@@ -44,17 +44,34 @@
     
     Returns:
       Boolean indicating if string looks like an email"
-   [s]
-   (and (string? s) (str/includes? s "@")))
+  [s]
+  (and (string? s) (str/includes? s "@")))
 
 (defn mask-email
-  "Mask an email address, preserving only the first character of the local part.\n\n  For non-email strings, returns [REDACTED]."
+  "Mask an email address, preserving only the first character of the local part.
+
+  Anything else is [REDACTED], so a password typed as an address is too, unless
+  it has the shape of one."
   [s]
-  (if (email-string? s)
-    (let [[local domain] (str/split s #"@" 2)
-          prefix (subs local 0 (min 1 (count local)))
-          masked (str prefix "***")]
-      (str masked "@" domain))
+  ;; No repeated group: Java recurses once per repeat and overflows the stack
+  (if-let [[_ prefix domain] (and (string? s)
+                                  (re-matches #"([^\s@])[^\s@]*+@([\p{L}\p{N}-]++(?=\.)[\p{L}\p{N}.-]*+(?<!\.))" s))]
+    (str prefix "***@" domain)
+    "[REDACTED]"))
+
+(defn mask-emails
+  "`s` with every email address in it masked as `mask-email` does, for text such
+   as a mail server's refusal."
+  [s]
+  ;; The lookbehind and the possessive + keep this linear on long text
+  (some-> s (str/replace #"(?<![^\s@<>\"'(),;:=/&?\[\]])([^\s@<>\"'(),;:=/&?\[\]])[^\s@<>\"'(),;:=/&?\[\]]*+@(?=[\p{L}\p{N}])"
+                         "$1***@")))
+
+(defn mask-phone
+  "The last two digits of a phone number, enough to recognise one you know."
+  [s]
+  (if-let [[_ end] (re-matches #"(?:whatsapp:)?\+?\d{5,}(\d{2})" (str/replace (str s) #"[\s()-]" ""))]
+    (str "***" end)
     "[REDACTED]"))
 
 (defn build-redact-state
@@ -129,6 +146,9 @@
     (sequential? data)
     (mapv #(redact-pii % state) data)
 
+    (and (:mask-text? state) (string? data))
+    (mask-emails data)
+
     :else
     data))
 
@@ -142,13 +162,20 @@
         (update :extra #(when % (redact-pii % state)))
         (update :tags #(when % (redact-pii % state))))))
 
-(def ^:private log-redact-state
+(def ^:private secrets-state
   (build-redact-state {:redact {:mask-email? false}}))
 
-(defn redact-for-log
-  "Redact secrets in `data` before it is logged. Emails are left alone: logs
-   already carry them, and this is about credentials."
+(def ^:private log-state
+  (assoc (build-redact-state {}) :mask-text? true))
+
+(defn redact-secrets
+  "Redact secrets in `data`, personal data left alone: for a record kept on
+   purpose, such as the audit log."
   [data]
-  (redact-pii data log-redact-state))
+  (redact-pii data secrets-state))
 
-
+(defn redact-for-log
+  "Redact `data` before it is logged: secrets by key name, and email addresses
+   masked under any key and inside text (BOU-1246)."
+  [data]
+  (redact-pii data log-state))

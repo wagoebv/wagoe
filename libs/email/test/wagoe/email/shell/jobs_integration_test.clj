@@ -1,8 +1,13 @@
 (ns wagoe.email.shell.jobs-integration-test
-  (:require [clojure.test :refer [deftest is testing]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
+            [clojure.tools.logging.test :as log-test]
             [clojure.walk :as walk]
             [wagoe.email.ports :as ports]
+            [wagoe.email.shell.adapters.logging :as logging-sender]
+            [wagoe.email.shell.adapters.smtp :as smtp]
             [wagoe.email.shell.jobs-integration :as sut]
+            [wagoe.external.ports :as external]
             [wagoe.jobs.ports :as jobs]))
 
 (defn- recording-sender [sent]
@@ -34,3 +39,19 @@
     (is (= :configuration-error
            (try (sut/register-email-job-handler! ::registry nil) nil
                 (catch clojure.lang.ExceptionInfo e (:type (ex-data e))))))))
+
+(deftest ^:unit ^:security the-recipient-is-logged-masked
+  ;; BOU-1246
+  (let [email {:id "e1" :to ["jan.jansen@example.com"] :from "a@b.c" :subject "Hi" :body "Body"}
+        queue #_{:clj-kondo/ignore [:missing-protocol-method]}
+        (reify jobs/IJobQueue
+          (enqueue-job! [_ _queue-name _job] :job-1))]
+    (log-test/with-log
+      (sut/queue-email-job! queue nil email)
+      (sut/process-email-job (recording-sender (atom [])) {:email email})
+      (ports/send-email! (logging-sender/create-logging-sender {:verbose? false}) email)
+      (with-redefs [external/send-email! (constantly {:success? true :message-id "m1"})]
+        (ports/send-email! (smtp/create-smtp-sender {:host "localhost" :port 1025}) email))
+      (let [text (pr-str (log-test/the-log))]
+        (is (= 4 (count (re-seq #"j\*\*\*@example.com" text))))
+        (is (not (str/includes? text "jan.jansen")))))))

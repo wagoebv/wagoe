@@ -10,7 +10,8 @@
    
    All I/O and side effects happen here. Pure business logic
    is delegated to wagoe.user.core.authentication."
-  (:require [wagoe.user.core.authentication :as auth-core]
+  (:require [wagoe.core.utils.pii-redaction :as pii]
+            [wagoe.user.core.authentication :as auth-core]
             [wagoe.user.core.mfa :as mfa-core]
             [wagoe.user.core.session :as session-core]
             [wagoe.user.core.user :as user-core]
@@ -200,7 +201,7 @@
      :session (when (:create-session? policy)
                 ;; Never past the session's last day, nor its JWT (BOU-1007)
                 (let [hours   (min (:session-duration-hours policy)
-                               (* 24 (session-core/max-days auth-config)))
+                                   (* 24 (session-core/max-days auth-config)))
                       session (.create-session session-repository
                                                {:user-id       (:id user)
                                                 :duration-hours hours
@@ -289,7 +290,7 @@
      failed, it is what the caller does next."
   [auth-service email password login-context]
   (let [{:keys [user-repository session-repository auth-config]} auth-service]
-    (log/info "Authentication attempt" {:email email :ip (:ip-address login-context)})
+    (log/info "Authentication attempt" {:email (pii/mask-email email) :ip (:ip-address login-context)})
 
     (let [current-time (Instant/now)
 
@@ -298,7 +299,7 @@
                                  {:email email :password password})
 
           _ (when-not (:valid? credential-validation)
-              (log/warn "Invalid login credentials format" {:email email}))
+              (log/warn "Invalid login credentials format" {:ip (:ip-address login-context)}))
 
           ;; Step 2: the accounts this email signs in to (I/O): the named
           ;; tenant's, else each of them (BOU-995)
@@ -359,7 +360,7 @@
 
                    ;; Several accounts, none the password opens: one answer for all
                    (and several? (empty? matched))
-                   (do (log/warn "Authentication failed - invalid password" {:email email})
+                   (do (log/warn "Authentication failed - invalid password" {:user-ids (mapv (comp :id :user) attempts)})
                        {:success? false
                         :error    {:type    :authentication-failed
                                    :message "Invalid credentials"}})
@@ -381,7 +382,7 @@
                    ;; Password verification failed; the claim counted it
                    (not password-valid?)
                    (do
-                     (log/warn "Authentication failed - invalid password" {:email email})
+                     (log/warn "Authentication failed - invalid password" {:user-id (:id user)})
                      {:success? false
                       :error {:type    :authentication-failed
                               :message "Invalid credentials"}})
@@ -396,7 +397,7 @@
                                      (get auth-config :mfa-reset-enrolment-hours
                                           mfa-core/default-reset-enrolment-hours)))]
                      (lockout/release-attempt! user-repository (:id user) claim)
-                     (log/warn "MFA required but not enrolled" {:email email :may-enrol? enrol?})
+                     (log/warn "MFA required but not enrolled" {:user-id (:id user) :may-enrol? enrol?})
                      (cond-> {:success? false
                               :error {:type    :mfa-enrolment-required
                                       :message (:reason mfa-requirement)}}
@@ -419,7 +420,7 @@
                         mfa-code
                         (not (:valid? mfa-verification)))
                    (do
-                     (log/warn "MFA verification failed" {:email email})
+                     (log/warn "MFA verification failed" {:user-id (:id user)})
                      {:success? false
                       :error {:type    :mfa-verification-failed
                               :message "Invalid MFA code"}})
@@ -434,9 +435,9 @@
                          (open-session! auth-service user login-risk login-context current-time)]
 
                      (when (:used-backup-code? mfa-verification)
-                       (log/info "Backup code used for MFA" {:email email}))
+                       (log/info "Backup code used for MFA" {:user-id (:id user)}))
                      (log/info "Authentication successful"
-                               {:email email
+                               {:user-id (:id user)
                                 :risk-score (:risk-score login-risk)
                                 :mfa-used (:requires-mfa? mfa-requirement)
                                 :session-duration (:session-duration-hours session-policy)})

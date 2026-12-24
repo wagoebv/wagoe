@@ -342,3 +342,18 @@
       (persistence/lower-case-emails! *ctx*)
       (is (not-any? #(= :warn (:level %)) (log-test/the-log)) "the live ivy@ is found; nothing to do")
       (is (= (:id ivy) (:id (ports/find-user-by-email repo "IVY@example.com")))))))
+
+(deftest ^:integration ^:security a-wrong-password-logs-each-account-by-id
+  ;; BOU-1246
+  (let [svc (user-service)
+        ids (mapv #(:id (register! svc "jan.jansen@example.com" %1 %2)) [pw-a pw-b] [tenant-a tenant-b])]
+    (log-test/with-log
+      (is (not (:authenticated (ports/authenticate-user svc {:email "jan.jansen@example.com" :password "Wrong-Horse-1!"}))))
+      (let [lines (map :message (log-test/the-log))
+            line  (first (filter #(str/includes? % "invalid password") lines))]
+        (is (every? #(str/includes? line (str %)) ids))
+        (is (not-any? #(str/includes? % "jan.jansen") lines))))
+    (testing "a search by address"
+      (log-test/with-log
+        (ports/find-users (persistence/create-user-repository *ctx*) {:filter-email-contains "jan.jansen@example.com" :limit 5})
+        (is (not (str/includes? (pr-str (log-test/the-log)) "jan.jansen")))))))

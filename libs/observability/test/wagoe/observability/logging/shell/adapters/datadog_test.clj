@@ -6,8 +6,7 @@
   (:require
    [clojure.test :refer [deftest testing is use-fixtures]]
    [wagoe.observability.logging.shell.adapters.datadog :as datadog-adapter]
-   [wagoe.observability.logging.ports :as ports])
-)
+   [wagoe.observability.logging.ports :as ports]))
 
 ;; Test configuration
 (def test-config
@@ -273,3 +272,10 @@
 
       (testing "handles malformed exceptions"
         (is (nil? (ports/error logger "test" "not-an-exception")))))))
+
+(deftest ^:unit ^:security context-is-redacted-as-the-other-adapters-do
+  ;; BOU-1246
+  (is (= {:to "j***@example.com" :token "[REDACTED]"}
+         (select-keys (#'datadog-adapter/prepare-log-entry
+                       :info "m" {:to "jan@example.com" :token "t"} nil test-config)
+                      [:to :token]))))

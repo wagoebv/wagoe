@@ -18,7 +18,8 @@
                     :password \"app-password\"
                     :tls? true}))
      (send-email! sender prepared-email)"
-  (:require [wagoe.email.ports :as ports]
+  (:require [wagoe.core.utils.pii-redaction :as pii]
+            [wagoe.email.ports :as ports]
             [wagoe.external.ports :as external-ports]
             [wagoe.external.schema :as external-schema]
             [wagoe.external.shell.adapters.smtp :as smtp-provider]
@@ -78,11 +79,11 @@
 
   (send-email! [this email]
     (log/info "Sending email via SMTP"
-              {:email-id (:id email)
-               :to       (:to email)
-               :subject  (:subject email)
-               :host     (:host this)
-               :port     (:port this)})
+              (pii/redact-for-log {:email-id (:id email)
+                                   :to       (:to email)
+                                   :subject  (:subject email)
+                                   :host     (:host this)
+                                   :port     (:port this)}))
     (let [result (external-ports/send-email! (->provider this) (email->outbound email))]
       (if (:success? result)
         {:success? true :message-id (:message-id result)}

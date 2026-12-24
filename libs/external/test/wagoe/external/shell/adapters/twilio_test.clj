@@ -5,7 +5,9 @@
   (:require [wagoe.test.logging :refer [with-silent-logging]]
             [wagoe.external.ports :as ports]
             [wagoe.external.shell.adapters.twilio :as twilio]
-            [clojure.test :refer [deftest is testing]]))
+            [clojure.string :as str]
+            [clojure.test :refer [deftest is testing]]
+            [clojure.tools.logging.test :as log-test]))
 
 (def ^:private test-config
   {:account-sid  "ACtest0000000000000000000000000000"
@@ -45,3 +47,20 @@
             result  (ports/get-message-status! adapter "SMxxx123")]
         (is (false? (:success? result)))
         (is (some? (:error result)))))))
+
+(deftest ^:integration ^:security a-phone-number-is-logged-masked
+  ;; BOU-1246
+  (log-test/with-log
+    (let [adapter (twilio/create-twilio-adapter test-config)]
+      (ports/send-sms! adapter {:to "+31612345678" :body "Hello!"})
+      (ports/send-whatsapp! adapter {:to "+31612345678" :body "Hello!"}))
+    (let [text (pr-str (log-test/the-log))]
+      (is (= 4 (count (re-seq #"\*\*\*78" text))))
+      (is (not (str/includes? text "612345678"))))))
+
+(deftest ^:unit ^:security a-refusal-does-not-carry-the-number
+  ;; BOU-1246
+  (is (= "The 'To' number +***78 is not a valid phone number. (21211)"
+         (get-in (#'twilio/handle-response
+                  {:status 400 :body {"message" "The 'To' number +31612345678 is not a valid phone number. (21211)"}})
+                 [:error :message]))))

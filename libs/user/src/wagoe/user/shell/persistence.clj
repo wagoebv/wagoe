@@ -687,7 +687,7 @@
      {:db-ctx ctx}))
 
   (find-users [_ options]
-    (log/debug "Finding users" {:options options})
+    (log/debug "Finding users" {:options (pii/redact-for-log options)})
     (let [;; Build filters with kebab-case (query builder handles all conversions)
           auth-filters (cond-> {}
                          (contains? options :filter-active) (assoc :active (:filter-active options)))
@@ -1538,7 +1538,7 @@
      ;; Whoever built the entry, no secret's value is logged or stored (BOU-1013)
      {:audit-entity (-> audit-entity
                         (update :changes #(some-> % audit-core/redact-secret-changes))
-                        (update :metadata #(some-> % pii/redact-for-log)))}
+                        (update :metadata #(some-> % pii/redact-secrets)))}
      (fn [{:keys [params]}]
        (let [audit-entity (:audit-entity params)
              now (java.time.Instant/now)

@@ -3,7 +3,8 @@
    
    This namespace provides middleware and utilities for capturing rich error context
    across HTTP and CLI interfaces, enabling better debugging and observability."
-  (:require [wagoe.platform.shell.utils.time :as time]
+  (:require [wagoe.core.utils.pii-redaction :as pii]
+            [wagoe.platform.shell.utils.time :as time]
             [wagoe.observability.core.sql-redaction :as redaction]
             [wagoe.platform.core.http.problem-details :as problem]
             [wagoe.config :as config]
@@ -117,7 +118,7 @@
                       :method (name (or request-method :unknown))
                       :exception {:type (.getSimpleName (class ex))
                                   :message (redaction/loggable-message ex)
-                                  :data (ex-data ex)}
+                                  :data (pii/redact-for-log (ex-data ex))}
                       :context enriched-context})
 
            ;; Return enhanced Problem Details response with correlation-id in headers
@@ -188,9 +189,7 @@
                     :user-id (:user-id context)
                     :exception {:type (.getSimpleName (class ex))
                                 :message (redaction/loggable-message ex)
-                                :data (if existing-cli-context
-                                        (:original-data original-data)
-                                        original-data)}
+                                :data (pii/redact-for-log (:original-data enhanced-data))}
                     :context final-cli-context})
 
         ;; Re-throw with enhanced context

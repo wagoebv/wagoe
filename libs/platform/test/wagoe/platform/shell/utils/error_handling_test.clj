@@ -1,6 +1,8 @@
 (ns wagoe.platform.shell.utils.error-handling-test
   "Tests for error handling utilities with context preservation"
   (:require [wagoe.platform.shell.utils.error-handling :as eh]
+            [clojure.string :as str]
+            [clojure.tools.logging.test :as log-test]
             [clojure.test :refer [deftest testing is]]
             [cheshire.core :as json])
   (:import [java.util UUID]))
@@ -257,3 +259,16 @@
         ;; The context is logged, never sent (BOU-586).
         (is (not (re-find (re-pattern (str user-id "|" tenant-id "|email"))
                           (:body response))))))))
+
+(deftest ^:unit ^:security ex-data-is-logged-redacted
+  ;; BOU-1246
+  (let [ex (ex-info "Invite pending" {:type :conflict :email "jan.jansen@example.com" :token "t0k"})]
+    (doseq [run [#((eh/wrap-enhanced-exception-handling (create-failing-handler ex) {}) (create-test-request))
+                 #(try (eh/with-cli-error-context {:command "invite"} (fn [] (throw ex)))
+                       (catch clojure.lang.ExceptionInfo _))]]
+      (log-test/with-log
+        (run)
+        (let [text (pr-str (log-test/the-log))]
+          (is (str/includes? text "j***@example.com"))
+          (is (not (str/includes? text "jan.jansen")))
+          (is (not (str/includes? text "t0k"))))))))

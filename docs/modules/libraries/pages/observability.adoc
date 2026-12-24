@@ -55,6 +55,26 @@ Provider limits:
   `reset-metrics!` and `set-export-interval!` do nothing. `flush!` forces an export.
 * `:prometheus` keeps summaries as sum and count; quantiles are not computed.
 
+== Personal data in the log
+
+Wagoe's own log lines name a user by id. A line that has no account at hand, as
+on a sign-in with an unknown address, has the address masked,
+`a***@example.com`, and the client's IP address, so repeated attempts can be
+traced to where they come from. A recipient is masked the same way, a phone
+number to its last two digits.
+
+The full address of a sign-in to an existing account is in the audit log
+(`user_audit_log`), with the user id, the IP address and the result.
+
+The logger of `:wagoe/logging` masks addresses in the context it is given, in
+any value and inside text. The service layer does so before it reports an error,
+so Sentry's `:mask-email? false` has no effect there. A line your app writes with `clojure.tools.logging` is
+not touched; pass its data through
+`wagoe.core.utils.pii-redaction/redact-for-log` first.
+
+In dev, test and local the `:logging` email sender prints each message whole,
+addresses included.
+
 == Metrics
 
 Register a metric, then emit to its handle. An emission to a handle that was

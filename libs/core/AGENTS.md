@@ -73,7 +73,7 @@ return `nil` for invalid input by design.
 
 | Namespace | Key fns / vars |
 |-----------|----------------|
-| `wagoe.core.utils.pii-redaction` | `apply-redaction` (redacts `:tags`/`:extra` in an error-report context), `redact-pii` (recursive), `redact-pii-value`, `build-redact-state`, `mask-email`, `email-string?`, `normalize-key-name`, `default-redact-keys` (password/token/secret/email/ssn/credit-card, …). Consumed by observability error-reporting adapters |
+| `wagoe.core.utils.pii-redaction` | `apply-redaction` (redacts `:tags`/`:extra` in an error-report context), `redact-pii` (recursive), `redact-pii-value`, `build-redact-state`, `redact-for-log` (secrets, and email addresses anywhere), `redact-secrets` (for a stored record: addresses stay), `mask-email`, `mask-emails` (in text), `mask-phone`, `email-string?`, `normalize-key-name`, `default-redact-keys` (password/token/secret/email/ssn/credit-card, …). Consumed by observability error-reporting adapters |
 
 ---
 

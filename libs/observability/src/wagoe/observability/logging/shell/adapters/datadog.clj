@@ -33,6 +33,7 @@
         :batch-size 50
         :flush-interval 5000}))"
   (:require
+   [wagoe.core.utils.pii-redaction :as pii]
    [wagoe.observability.logging.shell.time :as time]
    [wagoe.observability.logging.ports :as ports]
    [wagoe.observability.core.sql-redaction :as redaction]
@@ -99,7 +100,7 @@
                     :source (or (:source config) (:service config))
                     :hostname (or (:hostname config) (.getHostName (java.net.InetAddress/getLocalHost)))}
         with-context (if context
-                       (merge base-entry context)
+                       (merge base-entry (pii/redact-for-log context))
                        base-entry)
         with-tags (if-let [tags (:tags config)]
                     (assoc with-context :ddtags (str/join "," tags))
