@@ -1278,12 +1278,11 @@
 
         ;; Run the interceptor pipeline
         final-ctx (interceptor/run-pipeline initial-ctx full-pipeline)
-        response  (extract-response final-ctx)
-        exception (:exception final-ctx)]
+        response  (extract-response final-ctx)]
     ;; A tenant request's transaction is open around this and sees an answer,
     ;; not the exception: what the handler wrote would be committed (BOU-1248).
-    (when (and exception (>= (:status response 500) 400))
-      (db/roll-back-for! exception))
+    (when (and (:exception final-ctx) (>= (:status response 500) 400))
+      (db/roll-back!))
     response))
 
 (defn run-http-interceptors

@@ -529,7 +529,7 @@
 ;; =============================================================================
 
 (def ^:dynamic ^:private *tx-state*
-  "The {:hooks [..] :memo {..} :roll-back? b} of the transaction the innermost
+  "The {:hooks [..] :memo {..} :roll-back? b :keep-writes? b} of the transaction the innermost
    `with-transaction*` on this thread runs in: what it calls once it commits,
    what was remembered while it was open, and whether it ends in a rollback."
   nil)
@@ -543,16 +543,24 @@
     (do (swap! state update :hooks conj f) nil)
     (f)))
 
-(defn roll-back-for!
-  "`e` was answered inside the transaction open on this thread, which never
-   sees it: roll that transaction back when it ends, its after-commit hooks
-   dropped, though its body returns. Not when `e` says `:keep-writes? true` in
-   its ex-data, as a refusal that counts an attempt does. With none open,
-   nothing."
-  [e]
-  (when (and *tx-state* (not (:keep-writes? (ex-data e))))
-    (swap! *tx-state* assoc :roll-back? true))
+(defn keep-writes!
+  "The transaction open on this thread commits even when `roll-back!` is asked
+   of it: a counted sign-in attempt must outlive the refusal that follows. It
+   keeps all its writes. With none open, nothing."
+  []
+  (when *tx-state* (swap! *tx-state* assoc :keep-writes? true))
   nil)
+
+(defn roll-back!
+  "Roll the transaction open on this thread back when it ends, its after-commit
+   hooks dropped, though its body returns: for who answers an exception inside
+   it. Not when `keep-writes!` was called in it. With none open, nothing."
+  []
+  (when *tx-state* (swap! *tx-state* assoc :roll-back? true))
+  nil)
+
+(defn- rolls-back? [state]
+  (and (:roll-back? state) (not (:keep-writes? state))))
 
 (defn forgetting-hooks-on-failure
   "`(f)`; when it throws, drop the after-commit hooks it added, as a savepoint
@@ -625,7 +633,7 @@
                 (try
                   (let [tx-ctx (assoc ctx :datasource tx-conn)
                         result (f tx-ctx)
-                        undo?  (and outermost? (:roll-back? @state))
+                        undo?  (and outermost? (rolls-back? @state))
                         success-details (merge operation-details {:status (if undo? "rolled-back" "committed")})]
                     ;; next.jdbc then commits nothing.
                     (when undo? (.rollback ^java.sql.Connection tx-conn))
@@ -643,5 +651,5 @@
                               {:adapter (protocols/dialect (:adapter ctx))
                                :error (redaction/loggable-message e)})
                     (throw e))))))]
-      (when (and outermost? (not (:roll-back? @state))) (run-after-commit! (:hooks @state)))
+      (when (and outermost? (not (rolls-back? @state))) (run-after-commit! (:hooks @state)))
       result)))

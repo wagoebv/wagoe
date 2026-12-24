@@ -28,16 +28,14 @@
   (get status-types status (if (>= status 500) :internal-error :validation-error)))
 
 (defn body
-  "The error body. `details` is left out when empty; `:keep-writes?`, for the
-   transaction and not the client, always."
+  "The error body. `details` is left out when empty."
   ([type message] (body type message nil))
   ([type message {:keys [details correlation-id dev]}]
-   (let [details (if (map? details) (dissoc details :keep-writes?) details)]
-     {:error (cond-> {:type    (type-name type)
-                      :message (if (some? message) (str message) "An error occurred")}
-               (and (coll? details) (seq details)) (assoc :details details)
-               (some? correlation-id)              (assoc :correlation-id (str correlation-id))
-               (some? dev)                         (assoc :dev dev))})))
+   {:error (cond-> {:type    (type-name type)
+                    :message (if (some? message) (str message) "An error occurred")}
+             (and (coll? details) (seq details)) (assoc :details details)
+             (some? correlation-id)              (assoc :correlation-id (str correlation-id))
+             (some? dev)                         (assoc :dev dev))}))
 
 (defn response
   "A Ring response carrying `body`. No Content-Type: muuntaja encodes a map

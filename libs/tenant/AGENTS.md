@@ -267,8 +267,8 @@ The set is the application's `migrations-tenant/` plus each library's
 workflow names its public series there, so its tenants get every migration.
 The tenant middleware binds `wagoe.platform.database/*tenant-id*` for the
 request, and `call-in-schema` binds `*tenant-schema*` and `*tenant-transaction*` for its transaction.
-An exception answered with a 4xx or 5xx rolls that transaction back, unless its ex-data says
-`:keep-writes? true`; a returned response commits (BOU-1248).
+An exception answered with a 4xx or 5xx rolls that transaction back, unless
+`db/keep-writes!` was called in it, as counting a sign-in attempt does; a returned response commits (BOU-1248).
 
 `db-ctx` is the boot `:wagoe/db-context`. Each run opens its own connection with
 search_path set to the tenant schema **only** (no `,public` fallback) so

@@ -21,6 +21,7 @@
             [wagoe.user.core.audit :as audit-core]
             [wagoe.user.core.mfa :as mfa-core]
             [wagoe.user.core.view-as :as view-as]
+            [wagoe.platform.database :as db]
             [wagoe.user.shell.auth :as auth-shell]
             [wagoe.user.shell.lockout :as lockout]
             [wagoe.user.shell.memberships :as memberships]
@@ -470,9 +471,7 @@
                 :authenticated? true
                 :auth-result auth-result}
                (throw (ex-info "Existing account could not be verified"
-                               ;; The counted attempt outlives the refusal
                                {:type :unauthorized
-                                :keep-writes? true
                                 :email (:email existing-user)}))))
            (let [_ (.register-user ^wagoe.user.ports.IUserService service user-data)
                  auth-result (.authenticate-user ^wagoe.user.ports.IUserService service
@@ -483,10 +482,10 @@
                                                          :tenant-id (:tenant-id user-data)}
                                                         login-context))]
              (when (= :mfa-enrolment-required (:reason auth-result))
+               ;; The account stays, to enrol with
+               (db/keep-writes!)
                (throw (ex-info (:message auth-result)
-                               ;; The account stays, to enrol with
                                {:type :forbidden :reason :mfa-enrolment-required
-                                :keep-writes? true
                                 :email (:email user-data)})))
              (when-not (:authenticated auth-result)
                (throw (ex-info "Authentication failed after creating account"
@@ -542,6 +541,8 @@
                               user-agent
                               false
                               (or (:reason lockout-check) "Account locked"))]
+             ;; Audited though the caller throws, as a counted attempt is
+             (db/keep-writes!)
              (.create-audit-log audit-repository audit-entry)
              (log/warn "Login attempt on a locked account" {:user-id (:id existing-user)})
              {:authenticated false
@@ -865,7 +866,6 @@
            (when-not (auth-shell/verify-password current-password (:password-hash user))
              (throw (ex-info "Current password is incorrect"
                              {:type :invalid-current-password
-                              :keep-writes? true
                               :user-id user-id}))))
 
          ;; 4. Hash new password

@@ -77,12 +77,10 @@
                                                     :error (fn [c] (assoc c :response {:status 200 :body "ok"}))}]
                                     :skip-interceptors? true}))))))
 
-(deftest ^:integration an-exception-may-ask-to-keep-its-writes
-  (let [r (request! #(throw (ex-info "Wrong code" {:type :unauthorized :keep-writes? true :left 2})))]
+(deftest ^:integration a-handler-that-keeps-its-writes-may-throw
+  (let [r (request! #(do (db/keep-writes!) (throw (ex-info "Wrong code" {:type :unauthorized}))))]
     (is (= 401 (:status r)))
-    (is (= kept (outcome r)))
-    (is (re-find #"\"left\":2" (:body r)))
-    (is (not (re-find #"keep-writes" (:body r))) "not the client's to read")))
+    (is (= kept (outcome r)))))
 
 (deftest ^:integration an-operation-pipeline-that-fails-leaves-nothing-behind
   (doseq [answer [#(op-interceptors/convert-exception-to-response
@@ -109,7 +107,19 @@
       (is (= 401 (:status (request! #(user-ports/claim-user-identity
                                       svc {:user-data {:email "ann@example.com" :name "Ann" :role :user
                                                        :password "Wrong-Horse-99"}})))))
-      (is (= 2 (attempts))))))
+      (is (= 2 (attempts))))
+    (testing "an app's own sign-in that throws on the refusal, until the account locks"
+      (let [sign-in! (fn [password]
+                       (request! #(if (:authenticated (user-ports/authenticate-user svc {:email "ann@example.com" :password password}))
+                                    {:status 200 :body "in"}
+                                    (throw (ex-info "No" {:type :unauthorized})))))
+            audited  #(count (jdbc/execute! (:datasource @ctx) ["SELECT 1 FROM user_audit_log WHERE result = 'failure'"]))
+            before   (audited)]
+        (dotimes [_ 3] (is (= 401 (:status (sign-in! "Wrong-Horse-99")))))
+        (is (= 5 (attempts)))
+        (is (= 3 (- (audited) before)))
+        (is (= 401 (:status (sign-in! "Correct-Horse-A1"))) "locked")
+        (is (= 4 (- (audited) before)) "and that is audited too")))))
 
 (deftest ^:integration ^:security a-new-account-that-must-enrol-stays-though-its-request-is-refused
   (let [users    (user-persistence/create-user-repository @ctx)

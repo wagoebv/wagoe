@@ -114,11 +114,17 @@
    commits, never if it rolls back; with none open, now."
   execution/after-commit!)
 
-(def roll-back-for!
-  "`e` was answered inside the transaction open on this thread, which never
-   sees it: roll that transaction back when it ends, its after-commit hooks
-   dropped. Not when `e` says `:keep-writes? true` in its ex-data."
-  execution/roll-back-for!)
+(def keep-writes!
+  "The transaction open on this thread commits all its writes, even when the
+   request fails with an exception: call it where you write what must outlive a
+   refusal, such as a counted attempt. With none open, nothing."
+  execution/keep-writes!)
+
+(def roll-back!
+  "Roll the transaction open on this thread back when it ends, its after-commit
+   hooks dropped, though its body returns: for who answers an exception inside
+   it. Not when `keep-writes!` was called in it. With none open, nothing."
+  execution/roll-back!)
 
 (def remembered-in-transaction
   "`(f)`, called until it answers truthy once per `k` for the transaction open
