@@ -16,6 +16,7 @@
             [wagoe.external.ports :as ports]
             [wagoe.external.shell.resilience :as resilience]
             [clj-http.client :as http]
+            [clojure.string :as str]
             [clojure.tools.logging :as log]))
 
 ;; =============================================================================
@@ -51,7 +52,8 @@
          :status      (:status parsed)})
       {:success? false
        :error    (let [err (twilio-core/parse-twilio-error body status)]
-                   {:message (:message err)
+                   ;; Twilio quotes the number it refuses
+                   {:message (some-> (:message err) (str/replace #"\d{5,}(?=\d{2})" "***"))
                     :type    :twilio-error})})))
 
 (defn- handle-exception

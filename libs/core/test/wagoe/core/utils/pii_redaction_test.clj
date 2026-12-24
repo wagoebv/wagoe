@@ -1,5 +1,6 @@
 (ns wagoe.core.utils.pii-redaction-test
-  (:require [clojure.test :refer [deftest testing is]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest testing is]]
             [wagoe.core.utils.pii-redaction :as pii]))
 
 (deftest ^:unit normalize-key-name-test
@@ -19,7 +20,10 @@
     (is (= "u***@example.com" (pii/mask-email "user@example.com")))
     (is (= "a***@example.com" (pii/mask-email "a@example.com")))
     (is (= "[REDACTED]" (pii/mask-email "not-an-email")))
-    (is (= "[REDACTED]" (pii/mask-email "P@ssw0rd!")) "a password typed in the email field")))
+    (is (= "[REDACTED]" (pii/mask-email "P@ssw0rd!")) "a password typed in the email field")
+    (is (= "a***@mail.example.co.uk" (pii/mask-email "a.b@mail.example.co.uk")))
+    (is (str/starts-with? (pii/mask-email (str "a@" (str/join "." (repeat 100000 "a")))) "a***@a.a")
+        "a long domain does not overflow the stack")))
 
 (deftest ^:unit redact-pii-basic-test
   (testing "Redacts values by key with default state"
@@ -177,5 +181,8 @@
 (deftest ^:unit ^:security mask-phone-test
   (is (= "***78" (pii/mask-phone "+31612345678")))
   (is (= "***78" (pii/mask-phone "whatsapp:+31 6 1234 5678")))
+  (testing "stays fast on a long run of digits"
+    (let [text (str (apply str (repeat 100000 "1")) "x")]
+      (is (= "[REDACTED]" (deref (future (pii/mask-phone text)) 5000 :too-slow)))))
   (is (= "[REDACTED]" (pii/mask-phone "1234")))
   (is (= "[REDACTED]" (pii/mask-phone nil))))

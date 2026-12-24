@@ -57,3 +57,10 @@
     (let [text (pr-str (log-test/the-log))]
       (is (= 4 (count (re-seq #"\*\*\*78" text))))
       (is (not (str/includes? text "612345678"))))))
+
+(deftest ^:unit ^:security a-refusal-does-not-carry-the-number
+  ;; BOU-1246
+  (is (= "The 'To' number +***78 is not a valid phone number. (21211)"
+         (get-in (#'twilio/handle-response
+                  {:status 400 :body {"message" "The 'To' number +31612345678 is not a valid phone number. (21211)"}})
+                 [:error :message]))))

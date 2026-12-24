@@ -687,7 +687,7 @@
      {:db-ctx ctx}))
 
   (find-users [_ options]
-    (log/debug "Finding users" {:options options})
+    (log/debug "Finding users" {:options (pii/redact-for-log options)})
     (let [;; Build filters with kebab-case (query builder handles all conversions)
           auth-filters (cond-> {}
                          (contains? options :filter-active) (assoc :active (:filter-active options)))

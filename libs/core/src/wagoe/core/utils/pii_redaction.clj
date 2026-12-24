@@ -50,10 +50,12 @@
 (defn mask-email
   "Mask an email address, preserving only the first character of the local part.
 
-  Anything else is [REDACTED], a password with an @ in it included."
+  Anything else is [REDACTED], so a password typed as an address is too, unless
+  it has the shape of one."
   [s]
+  ;; No repeated group: Java recurses once per repeat and overflows the stack
   (if-let [[_ prefix domain] (and (string? s)
-                                  (re-matches #"([^\s@])[^\s@]*@([\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+)" s))]
+                                  (re-matches #"([^\s@])[^\s@]*+@([\p{L}\p{N}-]++(?=\.)[\p{L}\p{N}.-]*+(?<!\.))" s))]
     (str prefix "***@" domain)
     "[REDACTED]"))
 
@@ -68,7 +70,7 @@
 (defn mask-phone
   "The last two digits of a phone number, enough to recognise one you know."
   [s]
-  (if-let [[_ end] (re-find #"\d{5,}(\d{2})$" (str/replace (str s) #"[\s()-]" ""))]
+  (if-let [[_ end] (re-matches #"(?:whatsapp:)?\+?\d{5,}(\d{2})" (str/replace (str s) #"[\s()-]" ""))]
     (str "***" end)
     "[REDACTED]"))
 

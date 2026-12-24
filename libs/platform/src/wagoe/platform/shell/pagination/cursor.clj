@@ -16,6 +16,7 @@
   (:require
    [cheshire.core :as json]
    [clojure.tools.logging :as log]
+   [wagoe.core.utils.pii-redaction :as pii]
    [wagoe.core.utils.type-conversion :as tc])
   (:import
    [java.time Instant]
@@ -115,7 +116,7 @@
      ex-info if encoding fails"
   [cursor-data]
   (try
-    (log/debug "Encoding cursor" {:cursor-data cursor-data})
+    (log/debug "Encoding cursor" {:cursor-data (pii/redact-for-log cursor-data)})
     (let [prepared (prepare-cursor-data cursor-data)
           json-str (data->json prepared)
           encoded (json->base64 json-str)]
@@ -124,7 +125,7 @@
       encoded)
     (catch Exception e
       (log/error "Failed to encode cursor"
-                 {:cursor-data cursor-data
+                 {:cursor-data (pii/redact-for-log cursor-data)
                   :error (.getMessage e)})
       (throw (ex-info "Cursor encoding failed"
                       {:type :cursor-encoding-error
@@ -278,7 +279,7 @@
     (let [json-str (base64->json cursor-str)
           data (json->data json-str)
           parsed (parse-cursor-data data)]
-      (log/debug "Cursor decoded successfully" {:cursor-data parsed})
+      (log/debug "Cursor decoded successfully" {:cursor-data (pii/redact-for-log parsed)})
       parsed)
     (catch Exception e
       (log/warn "Failed to decode cursor"
