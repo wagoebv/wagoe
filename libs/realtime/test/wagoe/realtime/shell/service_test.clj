@@ -4,7 +4,9 @@
    Tests service orchestration with test adapters - verifies I/O operations
    like connection lifecycle, JWT authentication, and message routing."
   {:kaocha.testable/meta {:integration true :realtime true}}
-  (:require [clojure.test :refer [deftest testing is]]
+  (:require [clojure.string :as str]
+            [clojure.test :refer [deftest testing is]]
+            [clojure.tools.logging.test :as log-test]
             [wagoe.realtime.shell.service :as service]
             [wagoe.realtime.shell.connection-registry :as registry]
             [wagoe.realtime.shell.adapters.websocket-adapter :as ws]
@@ -466,3 +468,11 @@
     (let [text (pr-str (first @sent))]
       (doseq [a ["user-a" "publisher"]]
         (is (not (.contains text a)) a)))))
+
+(deftest ^:integration ^:security a-connection-is-logged-by-user-id
+  ;; BOU-1246
+  (log-test/with-log
+    (ports/connect (:service (create-test-service)) (create-test-ws-adapter) {"token" "valid-token"})
+    (let [text (pr-str (log-test/the-log))]
+      (is (str/includes? text (str test-user-id)))
+      (is (not (str/includes? text "test@example.com"))))))

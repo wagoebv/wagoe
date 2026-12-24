@@ -18,7 +18,8 @@
      
    The job handler sends with the sender the worker was registered with: a job
    carries the email, never SMTP credentials, as jobs are stored (BOU-1100)."
-  (:require [wagoe.email.ports :as ports]
+  (:require [wagoe.core.utils.pii-redaction :as pii]
+            [wagoe.email.ports :as ports]
             [wagoe.email.shell.adapters.smtp :as smtp]
             [clojure.stacktrace]
             [clojure.tools.logging :as log]))
@@ -64,9 +65,9 @@
                           :subject (:subject email)}}]
 
       (log/info "Queueing email for async sending via jobs module"
-                {:email-id (:id email)
-                 :to (:to email)
-                 :subject (:subject email)})
+                (pii/redact-for-log {:email-id (:id email)
+                                     :to (:to email)
+                                     :subject (:subject email)}))
 
       ;; Enqueue job to :emails queue
       (enqueue-fn job-queue :emails job))
@@ -133,9 +134,9 @@
   (try
     (let [{:keys [email sender-config]} job-args
           _ (log/debug "Processing email job"
-                       {:email-id (:id email)
-                        :to (:to email)
-                        :subject (:subject email)})
+                       (pii/redact-for-log {:email-id (:id email)
+                                            :to (:to email)
+                                            :subject (:subject email)}))
           sender (if sender-config (smtp/create-smtp-sender sender-config) email-sender)
           result (ports/send-email! sender email)]
 

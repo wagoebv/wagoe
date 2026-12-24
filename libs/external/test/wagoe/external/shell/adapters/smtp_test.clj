@@ -4,10 +4,12 @@
    against an unreachable host — no real SMTP server required."
   (:require [wagoe.external.ports :as ports]
             [wagoe.external.shell.adapters.smtp :as smtp]
+            [wagoe.external.shell.resilience :as resilience]
             [clojure.string :as str]
-            [clojure.test :refer [deftest is testing]])
+            [clojure.test :refer [deftest is testing]]
+            [clojure.tools.logging.test :as log-test])
   (:import [java.util Properties]
-           [jakarta.mail Session]
+           [jakarta.mail MessagingException SendFailedException Session]
            [jakarta.mail.internet MimeMultipart]))
 
 (def ^:private test-config
@@ -178,3 +180,17 @@
         (is (not= :timeout result)
             "the send never completed — adapter hang, not scheduling latency")
         (is (false? (:success? result)))))))
+
+(deftest ^:unit ^:security a-recipient-is-logged-masked
+  ;; BOU-1246: a server names the recipient in its refusal
+  (log-test/with-log
+    (with-redefs [resilience/call! (fn [& _]
+                                     (throw (SendFailedException.
+                                             "Invalid Addresses"
+                                             (MessagingException. "550 5.1.1 <jan.jansen@example.com>: unknown"))))]
+      (let [result (ports/send-email! (smtp/create-smtp-provider test-config)
+                                      {:to ["jan.jansen@example.com"] :subject "Test" :body "Hello"})
+            text   (pr-str (log-test/the-log))]
+        (is (false? (:success? result)))
+        (is (str/includes? text "550 5.1.1 <j***@example.com>: unknown") "the reason stays")
+        (is (not (str/includes? text "jan.jansen")))))))

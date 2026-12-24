@@ -48,7 +48,7 @@
           (is (not (re-find #"SECRET-TOKEN|Your invite" err)) (str profile " printed it"))
           (is (not-any? #(re-find #"SECRET-TOKEN|Your invite" (str (:message %))) (log-test/the-log))
               (str profile " logged the mail"))
-          (is (log-test/logged? 'wagoe.email.shell.adapters.logging :warn #"not delivered.*bob@example\.com")
+          (is (log-test/logged? 'wagoe.email.shell.adapters.logging :warn #"not delivered.*b\*\*\*@example\.com")
               "only who it was for")
           (is (empty? (logging-sender/list-sent-emails)) (str profile " kept it")))))
     (testing "in dev it shows the whole mail, as before"

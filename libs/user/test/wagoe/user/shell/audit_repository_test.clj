@@ -268,3 +268,9 @@
       (is (map? (:changes created)))
       (is (vector? (get-in created [:changes :fields])))
       (is (= 2 (count (get-in created [:changes :fields])))))))
+
+(deftest ^:contract ^:security metadata-keeps-an-address-and-no-secret
+  ;; BOU-1246: the log masks addresses, the audit log is where they stay
+  (let [stored (.create-audit-log @test-audit-repo
+                                  (create-test-audit-entry {:metadata {:email "jan@test.com" :token "t0k"}}))]
+    (is (= {:email "jan@test.com" :token "[REDACTED]"} (:metadata stored)))))

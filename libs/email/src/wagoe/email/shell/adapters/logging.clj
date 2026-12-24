@@ -1,5 +1,6 @@
 (ns wagoe.email.shell.adapters.logging
-  (:require [wagoe.email.core.email :as email-core]
+  (:require [wagoe.core.utils.pii-redaction :as pii]
+            [wagoe.email.core.email :as email-core]
             [wagoe.email.ports :as ports]
             [clojure.tools.logging :as log]))
 
@@ -37,7 +38,8 @@
         (log/info "Dev email send intercepted" payload))
       ;; Outside dev the body holds invite and reset links that work as
       ;; passwords: log who a mail was for, never what it said (BOU-1092).
-      (log/warn "Email not delivered: the :logging sender only logs" {:to (:to email)}))
+      (log/warn "Email not delivered: the :logging sender only logs"
+                (pii/redact-for-log {:email-id (:id email) :to (:to email)})))
     {:success? true
      :message-id (str "log-" (:id email))})
 
