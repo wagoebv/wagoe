@@ -142,10 +142,11 @@
 ;; =============================================================================
 
 (defn run-pending-jobs!
-  "Run every due job on this thread, including jobs those jobs enqueue.
-   Returns how many ran."
+  "Run every due job on this thread, including jobs those jobs enqueue, a
+   tenant's in that tenant. Returns how many ran."
   [system]
-  (worker/run-pending! (get-in system [:wagoe/jobs :workers] {})
+  (worker/run-pending! (cond-> (get-in system [:wagoe/jobs :workers] {})
+                         (:wagoe/in-tenant system) (assoc :tenant-runner (:wagoe/in-tenant system)))
                        (:wagoe/job-queue system)
                        (:wagoe/job-store system)
                        (:wagoe/job-registry system)))

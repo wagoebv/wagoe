@@ -25,6 +25,7 @@ Requires [Babashka](https://babashka.org) and [bbin](https://github.com/babashka
 | `wagoe add <module>` | Add a framework module (payments, tenant, admin, …) to the current project — patches `deps.edn`, config, and the AGENTS.md module table |
 | `wagoe list modules [--json]` | List the available modules from the module catalogue |
 | `wagoe doctor` | Check the project and name the next thing to do |
+| `wagoe prove` | Test whether one tenant can see another's data, and write a report |
 | `wagoe agents update [--check] [--modules]` | Re-sync the project's `AGENTS.md` installed-modules table with what is actually installed (`--check` verifies without writing; `--modules` touches only the module blocks, as `bb setup` runs it) |
 | `wagoe upgrade [--dry-run \| --apply]` | Rewrite deprecated config values, keys and names after a Wagoe upgrade (prints a diff unless `--apply`) |
 | `wagoe upgrade authorization check\|prepare\|report\|enforce` | Move the app from `:wagoe/authorization :off` to `:enforce`, naming each user who would lose access (`bb upgrade` in an app) |

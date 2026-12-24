@@ -142,6 +142,25 @@
                 (is (not (str/includes? (str (:headers resp)) "admin.tenants")))))))
         #{:tenants :users}))))
 
+(deftest ^:integration ^:security a-tenants-admin-lists-their-users
+  ;; Both tables behind the list have a tenant_id, so the filter names one
+  (with-admin :test
+    (fn [ctx app]
+      (let [[here there] (repeatedly random-uuid)
+            now          (str (java.time.Instant/now))]
+        (doseq [[tenant word] [[here "here"] [there "there"]] :let [id (str (random-uuid))]]
+          (db/execute-update! ctx {:insert-into :tenants
+                                   :values [{:id (str tenant) :slug word :name word :schema-name (str "tenant_" word) :status "active" :created-at now}]})
+          (db/execute-update! ctx {:insert-into :auth_users
+                                   :values [{:id id :tenant-id (str tenant) :email (str "someone@" word ".test") :password-hash "x" :active true :created-at now}]})
+          (db/execute-update! ctx {:insert-into :users
+                                   :values [{:id id :tenant-id (str tenant) :name "Someone" :role "user" :created-at now}]}))
+        (let [{:keys [status body]} (request-as! (assoc admin-user :tenant-id here) app :get "/web/admin/users")]
+          (is (= 200 status))
+          (is (str/includes? (str body) "someone@here.test"))
+          (is (not (str/includes? (str body) "someone@there.test"))))))
+    #{:tenants :users}))
+
 (deftest ^:integration ^:security a-tenants-admin-cannot-change-its-status-limits-or-existence
   ;; Only a platform admin, as the tenant API has it (BOU-1011)
   (doseq [profile [:dev :test]]

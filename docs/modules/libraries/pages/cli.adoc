@@ -133,6 +133,17 @@ rather than four screens.
 
 For code quality rather than setup, run `bb check`.
 
+=== Prove tenants are kept apart
+
+[source,bash]
+----
+wagoe prove --database postgresql://postgres:postgres@localhost:5432
+----
+
+Tests whether one tenant of your app can see, change or detect another's data,
+and writes the answer to `target/prove/report.html`. Exits 1 on a leak, so CI can
+run it. xref:guides:multi-tenancy.adoc#prove[How it works and what it covers].
+
 === List available modules
 
 [source,bash]

@@ -131,6 +131,20 @@
       (is (= 1 (t/run-pending-jobs! sys)))
       (is (= [{:n 1}] @ran)))))
 
+(deftest ^:integration a-tenants-job-runs-in-that-tenant
+  (t/with-test-system [sys {:ig-config app/ig-config
+                            :config (with-modules {:wagoe/jobs {:provider :memory :workers {:count 2}}})}]
+    (let [ran    (atom [])
+          tenant (random-uuid)
+          sys    (assoc sys :wagoe/in-tenant (fn [id f] (swap! ran conj id) (f)))]
+      (job-ports/register-handler! (:wagoe/job-registry sys) :kit/probe
+                                   (fn [args] (swap! ran conj args) {:success? true}))
+      (job-ports/enqueue-job! (:wagoe/job-queue sys) :default
+                              (job/create-job {:job-type :kit/probe :args {:n 1} :queue :default :metadata {:tenant-id tenant}}
+                                              (random-uuid) (java.time.Instant/now)))
+      (is (= 1 (t/run-pending-jobs! sys)))
+      (is (= [tenant {:n 1}] @ran)))))
+
 (deftest ^:integration drains-events-and-realtime
   (t/with-test-system [sys {:ig-config app/ig-config
                             :config (with-modules {:wagoe/realtime {:provider :memory}})}]

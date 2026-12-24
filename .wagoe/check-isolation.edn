@@ -36,6 +36,8 @@
   ;; ==========================================================================
   ;; Real cross-library coupling, dynamically loaded, none of it declared. Each
   ;; needs the same decision: declare it, or invert it behind a port.
+  {:lib "test"      :namespace "wagoe.admin.ports"
+   :why "BY DESIGN. Optional companion: `wagoe prove` asks the admin for its entities only in a system that has one."}
   {:lib "email"     :namespace "wagoe.jobs.ports"
    :why "BY DESIGN. Optional companion: email sends synchronously when no job
          queue is wired, and enqueues when one is. Declaring wagoe/jobs would

@@ -48,6 +48,7 @@
                             [["doctor" "--help"] "wagoe doctor --env prod"]
                             [["list" "--help"] "Usage: wagoe list modules"]
                             [["list" "modules" "--help"] "Usage: wagoe list modules"]
+                            [["prove" "--help"] "Usage: wagoe prove"]
                             [["agents" "--help"] "Usage: wagoe agents update"]
                             [["agents" "update" "--help"] "Usage: wagoe agents update"]
                             [["upgrade" "--help"] "Usage: wagoe upgrade"]

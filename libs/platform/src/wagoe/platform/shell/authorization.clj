@@ -10,6 +10,7 @@
             [wagoe.platform.core.authorization :as core]
             [wagoe.platform.core.http.access :as access]
             [wagoe.platform.core.scope :as scope]
+            [wagoe.platform.database :as db]
             [wagoe.platform.ports.authorization :as ports]
             [wagoe.platform.throttle :as throttle]))
 
@@ -156,12 +157,14 @@
 
 (defn- with-rights
   "`request` with its caller's rights under `:wagoe/rights`, unresolved, as
-   `IRights` returns them. A platform admin's are not read."
+   `IRights` returns them. A platform admin's are not read. Read in the request's
+   tenant: what someone holds in their own says nothing here."
   [rights-source request]
   (let [user (:user request)]
     (cond-> request
       (not (access/platform-admin? user))
-      (assoc :wagoe/rights (vec (when rights-source (ports/rights rights-source user)))))))
+      (assoc :wagoe/rights (binding [db/*tenant-id* (get-in request [:tenant :id])]
+                             (vec (when rights-source (ports/rights rights-source user))))))))
 
 (defn- scopes-of
   "The scopes in which the caller of `request` holds `permission`."

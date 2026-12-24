@@ -35,4 +35,8 @@ in process, and makes the asynchronous parts deterministic.
 | `drain-events!` | Events published to a topic since the last drain, after every subscriber has handled them. |
 | `drain-realtime!` | Realtime envelopes sent since the last drain: `{:route :target :message}`. |
 
+`wagoe.test.isolation/prove` tests whether one tenant can see, change or detect
+another's data. `wagoe prove` runs it on your app and writes a report: see the
+multi-tenancy guide.
+
 clj-kondo: the jar exports `:lint-as` for both macros.

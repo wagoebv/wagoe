@@ -22,7 +22,11 @@ Test-only, so it goes in the `:test` alias:
 | Namespace | Purpose
 
 | `wagoe.test`
-| The whole kit: test system, Ring client, tenant fixture, job and event helpers.
+| Test system, Ring client, tenant fixture, job and event helpers.
+
+| `wagoe.test.isolation`
+| `prove`: whether one tenant can tell another is there. What
+  xref:guides:multi-tenancy.adoc#prove[`wagoe prove`] runs.
 |===
 
 == Usage

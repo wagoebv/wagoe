@@ -407,6 +407,18 @@
     ;; instead of an error body; the bare one without.
     error-page (assoc :error-page error-page)))
 
+(defn- flat [module-middleware]
+  ;; `sequential?`, not `fn?`: a var or multimethod is a middleware too.
+  (mapcat #(if (or (nil? %) (sequential? %)) % [%]) module-middleware))
+
+(def ^:private runs-before-rights?
+  "Whether a module marked this middleware as deciding whose rights count: the
+   request's tenant. It then runs right after sign-in, before the rights are read."
+  (comp :wagoe/before-rights meta))
+
+(defn- before-rights [module-middleware]
+  (filter runs-before-rights? (flat module-middleware)))
+
 (defn- request-middleware
   "The middleware every request passes through, outermost first.
 
@@ -416,7 +428,8 @@
    platform does not require the tenant library (BOU-200). `extra-middleware`,
    a seq of `(fn [handler] ...)` an application wires by hand, runs after them.
 
-   Authentication is not here: it runs earlier, ahead of body decoding, with
+   One marked `:wagoe/before-rights` is not here: it runs before the rights are read.
+   Authentication is not here either: it runs earlier, ahead of body decoding, with
    the default-deny guard — see `:authentication` in the router config. It
    still precedes the tenant middleware, which reads `[:user :id]` (BOU-373,
    BOU-568)."
@@ -439,8 +452,7 @@
                       (let [wrap (requiring-resolve 'wagoe.i18n.shell.middleware/wrap-i18n)]
                         (fn [handler] (wrap handler i18n)))))]
     (concat
-     ;; `sequential?`, not `fn?`: a var or multimethod is a middleware too.
-     (mapcat #(if (or (nil? %) (sequential? %)) % [%]) module-middleware)
+     (remove runs-before-rights? (flat module-middleware))
      (or extra-middleware [])
      (when i18n-mw [i18n-mw])
      [http-interceptors/wrap-nav-request])))
@@ -713,9 +725,10 @@
                               ;; it is `:public true` (BOU-568). Installed
                               ;; here, not per module, so none can forget it.
                               :authentication {:middleware (vec auth-middleware)}
-                              :authorization  (when (not= :off mode)
-                                                [(authorization/authorization-middleware
-                                                  permission-registry rights {:mode mode})])}
+                              :authorization  (into (vec (before-rights module-middleware))
+                                                    (when (not= :off mode)
+                                                      [(authorization/authorization-middleware
+                                                        permission-registry rights {:mode mode})]))}
                              ;; select-keys keeps a key set to nil: Reitit reads `:conflicts nil` as
                              ;; "do not check" (BOU-356).
                              (select-keys settings [:coercion :muuntaja :multipart :conflicts]))

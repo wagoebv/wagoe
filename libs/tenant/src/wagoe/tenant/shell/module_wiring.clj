@@ -257,25 +257,27 @@
 
 (defmethod ig/init-key :wagoe/tenant-http-middleware
   [_ {ts :tenant-service ms :membership-service db :db-context subdomains? :subdomains?}]
-  ;; Build the tenant HTTP middleware seq here, in the tenant lib, and let the
-  ;; app inject it into platform's http-handler via :extra-middleware. Platform's
-  ;; http-handler no longer dynamically requires the tenant lib (BOU-200) — the
-  ;; tenant module owns its own middleware wiring. Ordered: tenant resolution
-  ;; first, then membership (mirrors the previous inline platform order). Each
-  ;; entry is a (fn [handler] ...) applied lazily when the pipeline compiles, so
-  ;; a service that is absent simply contributes no middleware.
-  (cond-> []
-    (and ts db)
-    (conj (fn [handler]
-            (log/info "Adding multi-tenant middleware to HTTP pipeline")
-            (tenant-mw/wrap-multi-tenant handler ts db {:require-tenant? false :subdomains? subdomains?})))
-    ms
-    (conj (fn [handler]
-            (log/info "Adding tenant membership middleware to HTTP pipeline")
-            (membership-mw/wrap-tenant-membership ms handler)))
-    ;; Innermost, after the membership is known (BOU-982)
-    (and ts db)
-    (conj membership-mw/wrap-tenant-scope)))
+  ;; Built here and injected by the app, so platform needs no tenant lib (BOU-200).
+  ;; Each entry is a (fn [handler] ...); an absent service contributes none.
+  ;; Which tenant, which membership, may they: before the rights are read, or
+  ;; they would be those of the user's own tenant. The schema only once the body
+  ;; is in: it holds a connection for the rest of the request.
+  (let [before-rights (fn [middleware] (with-meta middleware {:wagoe/before-rights true}))]
+    (cond-> []
+      (and ts db)
+      (conj (before-rights
+             (fn [handler]
+               (tenant-mw/wrap-tenant-resolution handler ts {:require-tenant? false :subdomains? subdomains?}))))
+      ms
+      (conj (before-rights
+             (fn [handler]
+               (membership-mw/wrap-tenant-membership ms handler))))
+      ;; After the membership is known (BOU-982)
+      (and ts db)
+      (conj (before-rights (fn [handler] (membership-mw/wrap-tenant-scope handler)))
+            (fn [handler]
+              (log/info "Adding multi-tenant middleware to HTTP pipeline")
+              (tenant-mw/wrap-tenant-schema handler db))))))
 
 (defmethod ig/halt-key! :wagoe/tenant-http-middleware
   [_ _mw]

@@ -48,5 +48,7 @@
                         :deleted-at :a.deleted_at
                         :created-at :a.created_at
                         :name       :u.name
-                        :role       :u.role}
+                        :role       :u.role
+                        ;; auth_users has one too, since BOU-995
+                        :tenant-id  :u.tenant_id}
     :soft-delete-table :auth_users}})

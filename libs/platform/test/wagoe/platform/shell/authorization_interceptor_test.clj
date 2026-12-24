@@ -7,6 +7,7 @@
             [clojure.test :refer [deftest is testing]]
             [clojure.tools.logging]
             [integrant.core :as ig]
+            [wagoe.platform.database :as db]
             [wagoe.platform.ports.authorization :as ports]
             [wagoe.platform.shell.authorization :as authorization]
             [wagoe.platform.shell.system.authorization-report :as authz-report]
@@ -93,6 +94,16 @@
       :body         (cond (string? b) b (nil? b) nil :else (slurp b))})))
 
 (defn- status [h method uri user] (:status (call h method uri user)))
+
+(deftest ^:security ^:integration rights-are-those-of-the-requests-tenant
+  ;; An admin of tenant B is no admin in A, where they are a plain member
+  (let [in-b   (reify ports/IRights
+                 (rights [_ _] (if (= :b (or db/*tenant-id* :b)) [{:permission :orders/read}] [])))
+        tenant (with-meta (fn [h] (fn [request] (h (assoc request :tenant {:id (keyword (get-in request [:headers "x-user"]))}))))
+                 {:wagoe/before-rights true})
+        h      (handler :enforce {:rights in-b :module-middleware [[tenant]]})]
+    (is (= 200 (status h :get "/api/v1/orders" "b")))
+    (is (= 403 (status h :get "/api/v1/orders" "a")))))
 
 (deftest ^:integration enforce-applies-each-rule-in-order
   (let [h (handler :enforce)]
