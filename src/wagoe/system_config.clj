@@ -92,7 +92,7 @@
    ;; rather than reading the tenant tables itself.
    :tenant   {:rpc  {:protocol  'wagoe.tenant.ports/ITenantService
                      :component :wagoe/tenant-service}
-              :keys [:wagoe/tenant-db-schema :wagoe/tenant-repository
+              :keys [:wagoe/tenant-db-schema :wagoe/tenant-row-security :wagoe/tenant-repository
                      :wagoe/tenant-service :wagoe/tenant-routes
                      :wagoe/tenant-http-middleware :wagoe/each-tenant :wagoe/in-tenant
                      :wagoe/membership-repository :wagoe/membership-service
