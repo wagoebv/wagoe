@@ -13,6 +13,7 @@
             [wagoe.search.core.index :as index]
             [wagoe.search.core.query :as qry]
             [wagoe.search.shell.query-sql :as query-sql]
+            [wagoe.platform.database :as db]
             [wagoe.platform.ports.database :as db-ports]
             [wagoe.search.shell.trigram :as trigram]
             [cheshire.core :as json]
@@ -97,9 +98,12 @@
    cannot resolve its operator: pg_trgm in a schema off the search_path (BOU-676)."
   [datasource state threshold sql-vec]
   (try
-    (jdbc/with-transaction [tx datasource]
-      (jdbc/execute! tx (query-sql/build-trigram-threshold-sql threshold))
-      (jdbc/execute! tx sql-vec {:builder-fn rs/as-unqualified-lower-maps}))
+    ;; A savepoint, or the failure below would end the caller's transaction
+    (db/in-savepoint
+     (db/tx-connection datasource)
+     #(jdbc/with-transaction [tx datasource]
+        (jdbc/execute! tx (query-sql/build-trigram-threshold-sql threshold))
+        (jdbc/execute! tx sql-vec {:builder-fn rs/as-unqualified-lower-maps})))
     (catch java.sql.SQLException e
       (when-not (= "42883" (.getSQLState e)) (throw e))
       (log/warn "pg_trgm is installed but not on the search_path; suggestions use LIKE"
@@ -131,11 +135,22 @@
 ;; ISearchStore implementation
 ;; =============================================================================
 
+(defn- on-conflict-upsert!
+  "Rows written: none when the document there is another tenant's, which row
+   security, where it is on, refuses with 42501 before the guard says so."
+  [connectable sql-vec]
+  (try
+    (db/in-savepoint (db/tx-connection connectable)
+                     #(::jdbc/update-count (jdbc/execute-one! connectable sql-vec)))
+    (catch java.sql.SQLException e
+      (if (= "42501" (.getSQLState e)) 0 (throw e)))))
+
 (defn- content-match
   "The adapter's case-insensitive LIKE on content_all, for the fallback queries."
   [adapter query]
   (db-ports/like adapter :content_all :contains (qry/sanitize-query query)))
 
+;; Through db/connectable-for, so a tenant's search runs in its transaction
 (defrecord SearchStore [datasource adapter full-text? on-conflict? trigram-state]
   ports/ISearchStore
 
@@ -156,11 +171,11 @@
               ;; The guard goes last: DO UPDATE SET ends the statement.
               [guard & guard-params] (query-sql/build-tenant-owner-sql full-text? tenant)
               sql-vec (into [(str upsert " WHERE " guard)] (concat params guard-params))]
-          (when (zero? (::jdbc/update-count (jdbc/execute-one! datasource sql-vec)))
+          (when (zero? (on-conflict-upsert! (db/connectable-for datasource) sql-vec))
             (throw (another-tenants doc))))
         ;; No ON CONFLICT: delete the row this document may replace, then
         ;; insert, in one transaction. A row left is another tenant's.
-        (jdbc/with-transaction [tx datasource]
+        (jdbc/with-transaction [tx (db/connectable-for datasource)]
           (let [deleted (::jdbc/update-count
                          (jdbc/execute-one! tx (query-sql/build-upsert-delete-sql
                                                 full-text? (:index_id row) (:entity_id row) tenant)))]
@@ -176,7 +191,7 @@
     (log/debug "Deleting search document"
                {:index-id index-id :entity-id entity-id})
     (jdbc/execute-one!
-     datasource
+     (db/connectable-for datasource)
      (sql/format {:delete-from :search_documents
                   :where       [:and
                                 [:= :index_id (kw->str index-id)]
@@ -196,7 +211,7 @@
                     (query-sql/build-fallback-search-sql
                      (kw->str index-id) (kw->str entity-type)
                      (content-match adapter query) limit offset filters))
-          rows (jdbc/execute! datasource sql-vec
+          rows (jdbc/execute! (db/connectable-for datasource) sql-vec
                               {:builder-fn rs/as-unqualified-lower-maps})]
       (mapv db->result rows)))
 
@@ -211,7 +226,7 @@
                     (query-sql/build-fallback-count-sql
                      (kw->str index-id) (kw->str entity-type)
                      (content-match adapter query) filters))
-          row (jdbc/execute-one! datasource sql-vec
+          row (jdbc/execute-one! (db/connectable-for datasource) sql-vec
                                  {:builder-fn rs/as-unqualified-lower-maps})]
       (int (or (:cnt row) 0))))
 
@@ -225,10 +240,10 @@
           idx     (kw->str index-id)
           et      (kw->str entity-type)
           rows    (or (when (and full-text? (trigram? trigram-state datasource))
-                        (trigram-suggest datasource trigram-state threshold
+                        (trigram-suggest (db/connectable-for datasource) trigram-state threshold
                                          (query-sql/build-postgres-suggest-sql idx et query limit filters)))
                       (let [match (content-match adapter query)]
-                        (jdbc/execute! datasource
+                        (jdbc/execute! (db/connectable-for datasource)
                                        (if full-text?
                                          (query-sql/build-postgres-like-suggest-sql idx et match limit filters)
                                          (query-sql/build-fallback-suggest-sql idx et match limit filters))
@@ -238,7 +253,7 @@
   (count-documents [_ index-id]
     (log/debug "Counting documents" {:index-id index-id})
     (let [row (jdbc/execute-one!
-               datasource
+               (db/connectable-for datasource)
                (sql/format {:select [:%count.*]
                             :from   [:search_documents]
                             :where  [:= :index_id (kw->str index-id)]})
@@ -250,7 +265,7 @@
     (log/debug "Deleting tenant search document"
                {:index-id index-id :entity-id entity-id})
     (jdbc/execute-one!
-     datasource
+     (db/connectable-for datasource)
      (query-sql/build-tenant-delete-sql full-text? (kw->str index-id) (uuid->str entity-id) tenant-id))
     nil))
 
