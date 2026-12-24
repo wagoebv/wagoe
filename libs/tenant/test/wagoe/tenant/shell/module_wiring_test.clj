@@ -121,11 +121,12 @@
   ;; tenant module owns its middleware and the app injects it via :extra-middleware.
   ;; The entries are (fn [handler] ...) built lazily, so absent services simply
   ;; contribute nothing — building the seq must not invoke the wrap-* fns.
-  (testing "both services present -> tenant, membership, then the scope gate (BOU-982)"
+  (testing "both services present -> tenant, membership, the scope gate (BOU-982), then its schema"
     (let [mw (ig/init-key :wagoe/tenant-http-middleware
                           {:tenant-service ::ts :membership-service ::ms :db-context ::db})]
-      (is (= 3 (count mw)))
-      (is (every? fn? mw))))
+      (is (every? fn? mw))
+      (is (= [true true true nil] (map (comp :wagoe/before-rights meta) mw))
+          "all but the schema, which holds a connection, before the rights are read")))
   (testing ":subdomains? false from :wagoe/tenant: the host names no tenant (BOU-1132)"
     (is (false? (get-in (tenant-wiring/ig-config {:subdomains? false} {})
                         [:components :wagoe/tenant-http-middleware :subdomains?])))
@@ -151,7 +152,7 @@
     (is (empty? (ig/init-key :wagoe/tenant-http-middleware {}))))
   (testing "tenant needs db-context; membership stands alone"
     (is (empty? (ig/init-key :wagoe/tenant-http-middleware {:tenant-service ::ts})))
-    (is (= 2 (count (ig/init-key :wagoe/tenant-http-middleware
+    (is (= 3 (count (ig/init-key :wagoe/tenant-http-middleware
                                  {:tenant-service ::ts :db-context ::db}))))
     (is (= 1 (count (ig/init-key :wagoe/tenant-http-middleware
                                  {:membership-service ::ms}))))))

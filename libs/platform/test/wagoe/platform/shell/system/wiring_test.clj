@@ -750,6 +750,14 @@
                                                  :extra-middleware  [mine]}))]
     (is (= [tenant guard #'identity mine] (take 4 stack)) "a var is one middleware, not a seq")))
 
+(deftest ^:unit what-decides-the-tenant-runs-before-the-rights-are-read
+  ;; Rights read first are those a user holds in their own tenant, not in the request's.
+  (let [tenant (with-meta (fn [h] h) {:wagoe/before-rights true})
+        schema (fn [h] h)
+        cfg    (router-config-from {:module-middleware [[tenant schema]]})]
+    (is (= [tenant] (take 1 (:authorization cfg))))
+    (is (= [schema] (take 1 (:middleware cfg))) "and not twice")))
+
 (defmethod ig/init-key ::probe [_ v] (assoc v :started true))
 (defmethod ig/halt-key! ::probe [_ _] nil)
 
