@@ -17,6 +17,7 @@
    live behind the `DBAdapter` port. A second protocol here would name a seam
    nothing implements — the mistake ADR-037 removed."
   (:require [clojure.java.io :as io]
+            [next.jdbc :as jdbc]
             [clojure.string :as str]
             [wagoe.platform.core.database.connection-loss :as connection-loss]
             [wagoe.platform.core.database.migration-sql :as migration-sql]
@@ -156,6 +157,29 @@
   "The connection of the transaction `*tenant-schema*` is bound to, or nil.
    Not the innermost: another database's may be nested inside it (BOU-972)."
   nil)
+
+(def ^:dynamic *tenant-role*
+  "The database role `*tenant-transaction*` runs as when row security keeps
+   tenants apart, or nil. The tenant module binds it."
+  nil)
+
+(defn across-tenants
+  "Call `f` where row security hides no other tenant's rows, for a check that
+   must see them: whether another tenant holds a device token, a user's
+   memberships elsewhere. Just `f` without row security."
+  [f]
+  (if-let [role *tenant-role*]
+    (let [as! #(jdbc/execute-one! *tenant-transaction* ["SELECT set_config('role', ?, true)" %])]
+      (as! "none")
+      (let [result (try
+                     (binding [*tenant-role* nil] (f))
+                     (catch Throwable t
+                       ;; A failed statement ended the transaction, which takes the role with it
+                       (try (as! role) (catch java.sql.SQLException e (.addSuppressed t e)))
+                       (throw t)))]
+        (as! role)
+        result))
+    (f)))
 
 (defn connectable-for
   "What code holding `datasource` runs a statement on: `datasource` when it is

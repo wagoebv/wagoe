@@ -9,6 +9,7 @@
    All routes require a platform admin (BOU-568, BOU-983)."
   (:require [wagoe.core.http.access :as access]
             [wagoe.platform.core.http.client-ip :as client-ip]
+            [wagoe.platform.database :as db]
             [wagoe.core.http.errors :as errors]
             [wagoe.platform.ports.privacy :as privacy]
             [wagoe.tenant.core.audit :as audit]
@@ -54,8 +55,11 @@
 
 ;; Tenant management, exports included, is for platform admins: an admin of a
 ;; tenant has the admin role too, and must not manage the others (BOU-983).
-(defn- require-platform-admin [handler]
-  (access/require-platform-admin handler #(str (random-uuid))))
+(defn- require-platform-admin
+  "A platform admin only, who works on any tenant from whichever they ask in."
+  [handler]
+  (access/require-platform-admin (fn [request] (db/across-tenants #(handler request)))
+                                 #(str (random-uuid))))
 
 (def ^:private tenant-input-explainer (m/explainer tenant-schema/TenantInput))
 (def ^:private tenant-update-explainer (m/explainer tenant-schema/TenantUpdate))

@@ -340,6 +340,36 @@ Always send the raw token to the user and discard it after.
     (jdbc/execute! tx ["SELECT * FROM orders"])))
 ----
 
+== Row security: a second lock
+
+Most libraries keep tenant data in shared tables, apart by a `tenant_id` their
+queries filter on. With
+
+[source,clojure]
+----
+:wagoe/tenant {:enabled? true :row-security? true}
+----
+
+PostgreSQL itself hides and refuses other tenants' rows for whatever runs in a
+tenant, a request, job or event handler, also when a query forgets the filter.
+Your own tables in `public` with a `tenant_id` column are covered from the next
+boot; until then a tenant is refused them.
+
+* Work of no tenant (sign-in, platform admins, sweeps, migrations) sees every
+  row, as before.
+* Code in a tenant that must see others calls
+  `(wagoe.platform.database/across-tenants f)`.
+* A tenant's transaction runs as the role `wagoe_tenant_<database>`: DDL and
+  `TRUNCATE` in it are refused. Boot makes the role, so the login role needs
+  `CREATEROLE`, or a DBA creates it and grants it to the login role
+  (`WITH INHERIT FALSE, SET TRUE` from PostgreSQL 16).
+* Boot stops with `WGE-110` when the lock would not hold, for instance because
+  that role is a superuser.
+* It is a net under a forgotten filter, not under SQL injection: injected SQL
+  can take its own role back.
+* Searches cost most: a tenant's search reads all of that tenant's documents
+  rather than the full-text index.
+
 == Common pitfalls
 
 * **Middleware order matters** — `wrap-tenant-membership` must run after both user auth and tenant resolution.

@@ -200,3 +200,22 @@
                           [:components :wagoe/tenant-db-schema :allow-h2?])))
       (is (not (get-in (wagoe.tenant.shell.module-wiring/ig-config {:enabled? true} {})
                        [:components :wagoe/tenant-db-schema :allow-h2?]))))))
+
+(deftest ^:integration ^:security row-security-is-asked-for-and-never-on-in-name-only
+  (testing "off unless the settings say so"
+    (let [parts #(select-keys (:components (tenant-wiring/ig-config % {}))
+                              [:wagoe/tenant-db-schema :wagoe/tenant-row-security :wagoe/tenant-http-middleware
+                               :wagoe/in-tenant :wagoe/each-tenant])
+          flags #(mapv (fn [k] (:row-security? (k %))) [:wagoe/tenant-db-schema :wagoe/tenant-row-security])]
+      (is (= [nil false] (flags (parts {:enabled? true}))))
+      (is (= [true true] (flags (parts {:row-security? true}))))
+      (is (every? #(= (ig/ref :wagoe/tenant-db-schema) (:schema %))
+                  (vals (select-keys (parts {:row-security? true})
+                                     [:wagoe/tenant-http-middleware :wagoe/in-tenant :wagoe/each-tenant])))
+          "nothing runs in a tenant before the wall is up")))
+  (testing "refused on a database without it"
+    (let [ctx (factory/db-context (factory/h2-config (str "mem:row_wall_" (System/nanoTime) ";DB_CLOSE_DELAY=-1")))]
+      (try
+        (is (thrown-with-msg? clojure.lang.ExceptionInfo #"WGE-110.*PostgreSQL"
+                              (ig/init-key :wagoe/tenant-db-schema {:ctx ctx :allow-h2? true :row-security? true})))
+        (finally (factory/close-db-context! ctx))))))

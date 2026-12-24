@@ -94,7 +94,9 @@
         (throw (ex-info (:message error) (assoc error :subject subject))))
       (privacy/export-document
        subject
-       (into {} (map (fn [[id exporter]] [id (ports/export-data exporter subject)])) exporters)
+       ;; Whole, wherever it is asked for: a member's rows span tenants
+       (db/across-tenants
+        #(into {} (map (fn [[id exporter]] [id (ports/export-data exporter subject)])) exporters))
        (Instant/now)))
 
     (export-response [_ doc request]

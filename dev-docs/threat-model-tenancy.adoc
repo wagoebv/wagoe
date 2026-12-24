@@ -29,6 +29,10 @@ Everything else is in `public`, shared by all tenants, and kept apart by code:
   documents, job rows): a `tenant_id` column the code must filter on, and route
   guards (`require-tenant-member`, `in-tenant-scope?`, `tenant-admin?`) that
   must be on the route.
+  `:wagoe/tenant {:row-security? true}` has PostgreSQL keep them apart too, for
+  work bound to a tenant (`wagoe.tenant.shell.row-wall`). It does not cover
+  `db/across-tenants`, after-commit hooks, connections a library opens itself,
+  payloads in `job_queue` and `event_outbox`, or injected SQL.
 * *Caches and Redis keys*: a `tenant:<id>:` prefix, only through
   `create-tenant-cache`.
 * *Job queues*: a job runs in its tenant's schema only when enqueued with one.

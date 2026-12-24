@@ -36,6 +36,7 @@ Multi-tenancy with schema-per-tenant isolation on PostgreSQL. Provides:
 | `wagoe.tenant.shell.service` | `TenantService` — tenant CRUD with observability interceptors |
 | `wagoe.tenant.shell.persistence` | `TenantRepository` — DB CRUD with case/type conversion |
 | `wagoe.tenant.shell.provisioning` | PostgreSQL schema provisioning/deprovisioning |
+| `wagoe.tenant.shell.row-wall` | `:row-security? true`: row-security policies and the role a tenant's transaction runs as. A shared table without a `tenant_id` needs a rule there, or a reason in `tenant_row_wall_test` |
 | `wagoe.tenant.shell.purge` | `purge-tenant!` — a tenant deleted for good, audited |
 | `wagoe.tenant.shell.http` | Tenant REST API handlers (CRUD + provision/suspend/activate) |
 | `wagoe.tenant.shell.membership-service` | `MembershipService` — membership management |

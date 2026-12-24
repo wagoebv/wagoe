@@ -10,6 +10,7 @@
             [wagoe.tenant.shell.persistence :as tenant-persistence]
             [wagoe.tenant.shell.tenant-middleware :as tenant-mw]
             [wagoe.tenant.shell.provisioning :as provisioning]
+            [wagoe.tenant.shell.row-wall :as row-wall]
             [wagoe.tenant.shell.service :as tenant-service]
             [wagoe.tenant.shell.tenant-iteration :as tenant-iteration]
             [wagoe.tenant.shell.user-foreign-keys :as user-foreign-keys]
@@ -49,18 +50,28 @@
 ;; A tenant schema migrates the modules the context's `:enabled-libraries`
 ;; names, which the system config sets on `:wagoe/db-context`.
 (defmethod ig/init-key :wagoe/tenant-db-schema
-  [_ {:keys [ctx allow-h2?]}]
+  [_ {:keys [ctx allow-h2? row-security?]}]
   (log/info "Initializing tenant module database schema")
   (provisioning/refuse-unsupported-database! ctx allow-h2?)
   (tenant-persistence/initialize-tenant-schema! ctx)
   (add-user-foreign-keys! ctx)
   (fan-out-tenant-migrations! ctx)
+  (when row-security? (row-wall/raise! ctx))
   (log/info "Tenant module database schema initialized")
-  {:status :initialized})
+  (cond-> {:status :initialized} row-security? (assoc :walled ctx)))
 
 (defmethod ig/halt-key! :wagoe/tenant-db-schema
-  [_ _state]
+  [_ {:keys [walled]}]
+  (some-> walled row-wall/forget!)
   (log/info "Tenant module database schema component halted"))
+
+;; Once more, for the tables the modules it waits for made at this boot: until
+;; then a tenant is refused them.
+(defmethod ig/init-key :wagoe/tenant-row-security
+  [_ {:keys [ctx row-security?]}]
+  (when row-security? (row-wall/raise! ctx)))
+
+(defmethod ig/halt-key! :wagoe/tenant-row-security [_ _] nil)
 
 ;; =============================================================================
 ;; Tenant Repository
@@ -289,14 +300,18 @@
   "This module's Integrant entries, for `wagoe.platform.shell.system.config`."
   [settings {:keys [config validation-config]}]
   (let [obs     {:logger         (ig/ref :wagoe/logging)
-                 :error-reporter (ig/ref :wagoe/error-reporting)}]
+                 :error-reporter (ig/ref :wagoe/error-reporting)}
+        wall?   (boolean (:row-security? settings))
+        ;; Only for order: no tenant's work before the wall is up
+        behind  #(cond-> % wall? (assoc :schema (ig/ref :wagoe/tenant-db-schema)))]
     {:components
      {:wagoe/tenant-db-schema      (cond-> {:ctx (ig/ref :wagoe/db-context)
                                             ;; Only for order: auth_users must exist before
                                             ;; the keys to it; empty when user is not run.
                                             :user-db-schema (ig/refset :wagoe/user-db-schema)}
                                      ;; Only a test profile on H2 sets it.
-                                     (:allow-h2? settings) (assoc :allow-h2? true))
+                                     (:allow-h2? settings) (assoc :allow-h2? true)
+                                     wall?                 (assoc :row-security? true))
       :wagoe/tenant-repository     (merge obs {:ctx (ig/ref :wagoe/db-context)})
       :wagoe/membership-repository (merge obs {:ctx (ig/ref :wagoe/db-context)})
       :wagoe/invite-repository     (merge obs {:ctx (ig/ref :wagoe/db-context)})
@@ -311,10 +326,10 @@
       :wagoe/tenant-routes         {:tenant-service (ig/ref :wagoe/tenant-service)
                                     :db-context     (ig/ref :wagoe/db-context)
                                     :config         config}
-      :wagoe/each-tenant           {:tenant-service (ig/ref :wagoe/tenant-service)
-                                    :db-context     (ig/ref :wagoe/db-context)}
-      :wagoe/in-tenant             {:tenant-service (ig/ref :wagoe/tenant-service)
-                                    :db-context     (ig/ref :wagoe/db-context)}
+      :wagoe/each-tenant           (behind {:tenant-service (ig/ref :wagoe/tenant-service)
+                                            :db-context     (ig/ref :wagoe/db-context)})
+      :wagoe/in-tenant             (behind {:tenant-service (ig/ref :wagoe/tenant-service)
+                                            :db-context     (ig/ref :wagoe/db-context)})
       :wagoe/membership-routes     {:service (ig/ref :wagoe/membership-service)
                                     :config  config}
       :wagoe/tenant-data-exporter  {:tenant-repository     (ig/ref :wagoe/tenant-repository)
@@ -331,11 +346,17 @@
       ;; Builds the tenant HTTP middleware seq (tenant resolution + membership).
       ;; The http-handler takes it as :extra-middleware rather than constructing
       ;; it, so it does not need to know this module exists.
-      :wagoe/tenant-http-middleware (cond-> {:tenant-service     (ig/ref :wagoe/tenant-service)
-                                             :membership-service (ig/ref :wagoe/membership-service)
-                                             :db-context         (ig/ref :wagoe/db-context)}
+      :wagoe/tenant-http-middleware (cond-> (behind {:tenant-service     (ig/ref :wagoe/tenant-service)
+                                                     :membership-service (ig/ref :wagoe/membership-service)
+                                                     :db-context         (ig/ref :wagoe/db-context)})
                                       ;; false: the host names no tenant (BOU-1132)
-                                      (some? (:subdomains? settings)) (assoc :subdomains? (:subdomains? settings)))}
+                                      (some? (:subdomains? settings)) (assoc :subdomains? (:subdomains? settings)))
+      :wagoe/tenant-row-security   {:ctx           (ig/ref :wagoe/db-context)
+                                    :row-security? wall?
+                                    ;; Only for order: each makes tables at boot
+                                    :after         (mapv ig/refset [:wagoe/tenant-db-schema :wagoe/job-queue
+                                                                    :wagoe/events-outbox :wagoe.storage/db-schema
+                                                                    :wagoe.webhooks/db-schema])}}
 
      ;; :tenant-service stays named — the handler reads it directly.
      ;; :extra-middleware joins every module's middleware in the pipeline.

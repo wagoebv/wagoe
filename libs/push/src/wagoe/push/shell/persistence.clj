@@ -49,12 +49,14 @@
         (dissoc :active :web-push-key :web-push-auth))))
 
 (defn- token-rows
-  "Every registration of `token`: id, app-id and tenant, under any app-id."
+  "Every registration of `token`, in any tenant: id, app-id and tenant, under
+   any app-id."
   [db token]
   (mapv #(update % :tenant-id tc/string->uuid)
-        (database/execute-query! db (-> (h/select :id :app-id :tenant-id)
-                                        (h/from :push-device-tokens)
-                                        (h/where [:= :token token])))))
+        (database/across-tenants
+         #(database/execute-query! db (-> (h/select :id :app-id :tenant-id)
+                                          (h/from :push-device-tokens)
+                                          (h/where [:= :token token]))))))
 
 (defn- conflict
   "The refusal of a token another tenant holds, under any app-id (BOU-990, BOU-994)."

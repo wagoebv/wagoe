@@ -2,6 +2,7 @@
   (:require [wagoe.tenant.shell.time :as time]
             [wagoe.tenant.core.membership :as membership-core]
             [wagoe.tenant.ports :as ports]
+            [wagoe.platform.database :as db]
             [wagoe.platform.shell.service-interceptors :as service-interceptors])
   (:import (java.util UUID)))
 
@@ -235,7 +236,8 @@
 
   ports/ITenantMembershipsOfUser
   (memberships-of-user [_ user-id]
-    (into [] (remove #(= :revoked (:status %))) (ports/find-memberships-by-user membership-repository user-id))))
+    (into [] (remove #(= :revoked (:status %)))
+          (db/across-tenants #(ports/find-memberships-by-user membership-repository user-id)))))
 
 (defn create-membership-service
   [membership-repository logger metrics-emitter error-reporter]

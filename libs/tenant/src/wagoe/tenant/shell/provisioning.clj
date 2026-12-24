@@ -25,6 +25,7 @@
             [wagoe.tenant.core.tenant :as tenant-core]
             [wagoe.tenant.ports :as ports]
             [wagoe.tenant.schema :as tenant-schema]
+            [wagoe.tenant.shell.row-wall :as row-wall]
             [wagoe.tenant.shell.tenant-migrations :as tenant-migrations]
             [clojure.tools.logging :as log]))
 
@@ -146,7 +147,8 @@
    existing tenants up to date."
   [ctx schema-name]
   (assert-safe-schema-name! schema-name)
-  (tenant-migrations/migrate-tenant! ctx schema-name))
+  (tenant-migrations/migrate-tenant! ctx schema-name)
+  (row-wall/open-schema! ctx schema-name))
 
 (defn- validate-provisioning
   "Validate that tenant schema was provisioned successfully.
@@ -451,10 +453,13 @@
         (throw (ex-info (str "Tenant schema " schema-name " does not exist")
                         {:type :schema-not-found :schema schema-name})))
       (db/execute-ddl! tx (str "SET LOCAL search_path TO " schema-name ", public"))
-      (binding [jdbc-tx/*nested-tx*      :ignore
-                db/*tenant-schema*       schema-name
-                db/*tenant-transaction*  (db/tx-connection tx)]
-        (f tx)))))
+      (let [role (row-wall/role ctx)]
+        (when role (row-wall/enter! tx role schema-name))
+        (binding [jdbc-tx/*nested-tx*      :ignore
+                  db/*tenant-schema*       schema-name
+                  db/*tenant-transaction*  (db/tx-connection tx)
+                  db/*tenant-role*         role]
+          (f tx))))))
 
 (defn with-tenant-schema
   "Execute function f with database search_path set to tenant schema.

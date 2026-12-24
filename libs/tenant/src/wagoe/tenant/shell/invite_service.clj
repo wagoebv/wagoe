@@ -47,10 +47,12 @@
        (assoc membership-repository :ctx tx-context)
        tx-context)
     (if-let [ctx (shared-db-context invite-repository membership-repository)]
-      (db/with-transaction [tx ctx]
-        (f (assoc invite-repository :ctx tx)
-           (assoc membership-repository :ctx tx)
-           tx))
+      ;; An invite may be to another tenant than the one its request runs in
+      (db/across-tenants
+       #(db/with-transaction [tx ctx]
+          (f (assoc invite-repository :ctx tx)
+             (assoc membership-repository :ctx tx)
+             tx)))
       (f invite-repository membership-repository nil))))
 
 (defn- locked-invite-by-token

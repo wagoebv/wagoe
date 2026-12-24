@@ -15,6 +15,7 @@
    (BOU-568, BOU-983)."
   (:require [wagoe.core.http.access :as access]
             [wagoe.core.http.errors :as errors]
+            [wagoe.platform.database :as db]
             [wagoe.tenant.ports :as membership-ports]
             [cheshire.core :as json]
             [clojure.tools.logging :as log]))
@@ -72,7 +73,10 @@
                    ;; The path's tenant, where the request runs in one (BOU-1004)
                    (or (nil? runs-in) (access/same-id? runs-in tenant-id))
                    (or (nil? roles) (contains? roles (:role @member)))))
-          (handler request)
+          ;; An admin of the path's tenant, asking from another
+          (if (access/same-id? runs-in tenant-id)
+            (handler request)
+            (db/across-tenants #(handler request)))
 
           :else
           (forbid (if roles "Tenant admin role required" "Tenant membership required")))))))
@@ -285,10 +289,12 @@
             membership-id     (parse-uuid-safe membership-id-str)]
         (if-not membership-id
           (error-response 400 "Invalid membership ID format")
-          (let [invited (membership-ports/get-membership membership-service membership-id)]
-            (if (= (get-in request [:user :id]) (:user-id invited))
-              (json-response 200 (membership-ports/accept-invitation membership-service membership-id))
-              (error-response 403 "Only the invited user may accept this invitation")))))
+          ;; Into another tenant than the one the request runs in, their own
+          (db/across-tenants
+           #(let [invited (membership-ports/get-membership membership-service membership-id)]
+              (if (= (get-in request [:user :id]) (:user-id invited))
+                (json-response 200 (membership-ports/accept-invitation membership-service membership-id))
+                (error-response 403 "Only the invited user may accept this invitation"))))))
       (catch clojure.lang.ExceptionInfo e
         (let [{:keys [type]} (ex-data e)]
           (case type
