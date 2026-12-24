@@ -11,6 +11,7 @@
             [wagoe.tenant.shell.tenant-middleware :as tenant-mw]
             [wagoe.user.ports :as user-ports]
             [wagoe.user.shell.auth :as auth]
+            [wagoe.user.shell.lockout :as lockout]
             [wagoe.user.shell.mfa :as mfa]
             [wagoe.user.shell.persistence :as user-persistence]
             [wagoe.user.shell.service :as user-service]))
@@ -150,6 +151,12 @@
       (user-ports/update-user users {:id (:id cas) :mfa-enabled true :mfa-secret (mfa/generate-totp-secret)})
       (request! (throwing #(mfa/disable-mfa (mfa/create-mfa-service users {}) (:id cas) {:password "Wrong-Horse-99"} {})))
       (is (= 1 (:failed-login-count (user-ports/find-user-by-id users (:id cas))))))
+    (testing "a wrong or blank code in an app's own second-factor check counts"
+      (doseq [[code n] [["nope" 2] ["" 3]]]
+        (request! (throwing #(do (lockout/claim-attempts! users {} (:id cas) 1 (java.time.Instant/now))
+                                 (auth/verify-second-factor! {:user-repository users}
+                                                             (user-ports/find-user-by-id users (:id cas)) code))))
+        (is (= n (:failed-login-count (user-ports/find-user-by-id users (:id cas)))))))
     (testing "a deactivated account's sign-in is audited"
       (user-ports/update-user users {:id (:id cas) :active false})
       (let [before (audited)]

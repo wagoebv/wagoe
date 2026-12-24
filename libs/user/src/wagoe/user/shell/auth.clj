@@ -215,11 +215,14 @@
 (defn verify-second-factor!
   "Check the TOTP or backup `code` for `user`, spending a backup code. The
    caller has claimed the attempt with `lockout/claim-attempts!`, so a wrong
-   or blank code stays counted, the same counter as a wrong password (BOU-698).
+   or blank code stays counted, the same counter as a wrong password (BOU-698),
+   though a caller throws on it (BOU-1248).
    Returns `mfa-shell/verify-mfa-code`'s map, or nil for a blank code."
   [auth-service user code]
-  (when-not (str/blank? code)
-    (mfa-shell/check-code! (:user-repository auth-service) user code)))
+  (let [result (when-not (str/blank? code)
+                 (mfa-shell/check-code! (:user-repository auth-service) user code))]
+    (when-not (:valid? result) (db/keep-writes!))
+    result))
 
 (def ^:private dummy-hash
   "A hash to check a password against when no account has the email."
