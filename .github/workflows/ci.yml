@@ -1620,6 +1620,14 @@ jobs:
           java -jar "$jar" --help | grep -q 'Usage:' \
             || { echo "::error::jar did not print usage via --help"; exit 1; }
 
+          # wagoe.main does not reach the calendar, so only compile-all compiles it;
+          # the tests are on the build's classpath and must stay out (BOU-1255).
+          entries=$(unzip -Z1 "$jar")
+          grep -q '^wagoe/calendar/shell/module_wiring__init.class$' <<<"$entries" \
+            || { echo "::error::the modules are not compiled"; exit 1; }
+          ! grep '_test__init.class$' <<<"$entries" \
+            || { echo "::error::the jar holds the test namespaces above"; exit 1; }
+
           echo "ok: $jar"
 
       # The artifact building and booting does not mean it SERVES. Until BOU-251
