@@ -29,6 +29,47 @@ for what is public API, what is internal, and how deprecations are announced.
 
 ## [Unreleased]
 
+## [1.4.2] — 2026-12-25
+
+### Security
+
+- **The log no longer holds cookie values of a request without credentials, a password given to the CLI with `--password`, or parts of an unreadable OIDC token response or MFA backup code** (BOU-1244).
+  Check who can read your older logs, and change passwords set with `--password`.
+- **Log lines name a user by id, else mask an email address or phone number; Datadog context is redacted like the other loggers'** (BOU-1246).
+  Search or alert on the user id or `user_audit_log` instead; `redact-for-log` and `mask-email` mask more too, see the observability page.
+- **An API sign-in on a tenant URL could fail without being counted towards the lockout** (BOU-1251).
+  The user agent is now cleaned and cut to 512 characters before it is stored, and a refused sign-in stays counted when the database refuses its audit entry. Nothing to do.
+- **With `:wagoe/authorization` on, an admin of one tenant kept those rights where they are a plain member of another** (BOU-976).
+  Upgrade. An app that builds its own tenant middleware marks the one that resolves the tenant `^{:wagoe/before-rights true}`.
+
+### Added
+
+- **One app brand for the shell, sign-in, register and tenant choice pages** (BOU-1212): set `:wagoe/settings {:brand {:name .. :logo-url ..}}`, or keep the admin's `:theme`, which those pages now show too.
+- **`bb check:tier`** (BOU-888): in this repository, a library marked stable must meet a fixed checklist or have its gaps
+  on file in `.wagoe/check-tier.edn`. Nothing to do in your app.
+- **`wagoe prove` reports whether one tenant of your app can see, change or detect another's data** (BOU-976).
+  Run `wagoe prove --database postgresql://...`; see the multi-tenancy guide.
+
+### Changed
+
+- **The admin derives field types and options from an entity's Malli schema, its drawer follows `:field-groups`, and `:owner` lets a module own an entity** (BOU-1217).
+  `bb check:admin` now fails on config that repeats these, on contradictions and on untranslated labels: see UPGRADING 1.4.1 → 1.4.2.
+
+### Fixed
+
+- **`install.sh` ended without a message when `bbin bin` failed** (BOU-1145). It now shows bbin's own error and names the step. Nothing to do.
+- **Saving an admin form no longer turns an untouched NULL boolean into false** (BOU-1222). To store false for a NULL, tick the box and untick it; in a list cell or child row, save in between.
+- **devtools `run-lint` only worked in the framework repo** (BOU-1228). It now lints the src, test, dev and scripts directories that exist, so it runs in a generated app too. Nothing to do.
+- **Pitfall 7 in the agent docs said `parse-long` throws on bad text** (BOU-1241). It returns nil; the example now turns that into a typed error. Nothing to do.
+- **After the session ended, an htmx request put the login page inside a card or table** (BOU-1242). It now answers 401 with `HX-Redirect` to `/web/login`, not a 302, and signing in returns to the page. Also on the profile page: readable help text, and a heading that no longer runs into its badge.
+- **Signing in again returns to a page with its search and filters, also after a plain reload** (BOU-1243).
+  MFA backup codes are readable inside a card too, the setup card goes once MFA is on, and an alert with its own icon shows one.
+- **A tenant request that failed kept what it wrote, and ran its `after-commit!` hooks** (BOU-1248).
+  An exception in a handler, answered with a 4xx or 5xx, now rolls it back. See Upgrading if you write and then throw on purpose.
+- **`load-config` accepts a nil or blank `:profile`** (BOU-890), as if none was given; it failed before. A missing config file or database now has `:type :configuration-error`.
+- **`/web/admin/users` answered 500 to a tenant's admin** (BOU-976). Nothing to do.
+- **`run-pending-jobs!` in `wagoe.test` failed every job enqueued in a tenant** (BOU-976). Nothing to do.
+
 ## [1.4.1] — 2026-12-22
 
 ### Security

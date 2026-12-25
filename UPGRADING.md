@@ -27,6 +27,30 @@ schema says, and the grouped fields from `:field-order`: the drawer now follows
 catalogue for, and string labels beside translated ones become keys. Not now? Skip a rule for one entity with a reason, as
 `bb guide admin` shows.
 
+### 2. A failed tenant request keeps nothing it wrote (BOU-1248)
+
+A request in a tenant's schema is one transaction. The HTTP interceptors
+answered an exception inside it, so it committed: a user who tried again after
+an error could store things twice. Now an exception from the handler or its
+interceptors, answered with a 4xx or 5xx, rolls back all the request wrote, in
+`public` too, and drops its `after-commit!` hooks. The answer stays the same.
+
+Look for code that writes and then throws on purpose, such as a counted
+attempt or an audit entry of a refusal. Say so where you write, and the
+request commits all its writes:
+
+```clojure
+(count-attempt! ctx code)
+(wagoe.platform.database/keep-writes!)
+(throw (ex-info "Wrong code" {:type :unauthorized}))
+```
+
+The user library does this itself when it refuses a sign-in, so its lockout and
+audit log stay whole when your handler throws on the refusal.
+
+A handler that returns a response, a 4xx or 5xx included, commits as before. To
+undo a part of the request, wrap that part in `wagoe.platform.database/in-savepoint`.
+
 ## 1.3.x → 1.4.0
 
 ### 1. Dev and CI run PostgreSQL 19 (BOU-1053)
