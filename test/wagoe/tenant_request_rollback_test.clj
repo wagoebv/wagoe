@@ -202,3 +202,15 @@
       (is (= 5 (:failed-login-count (user-ports/find-user-by-id users (:id eve)))))
       (is (some? (:lockout-until (user-ports/find-user-by-id users (:id eve)))) "locked")
       (finally (sql! "ALTER TABLE user_audit_log DROP CONSTRAINT no_eve")))))
+
+(deftest ^:integration ^:security a-role-change-does-not-stay-without-its-audit-entry
+  (let [{:keys [users svc]} (user-service {})
+        fay  (user-ports/register-user svc {:email "fay@example.com" :name "Fay" :password "Correct-Horse-A1" :role :user})
+        sql! #(jdbc/execute! (:datasource @ctx) [%])]
+    (sql! "ALTER TABLE user_audit_log ADD CONSTRAINT no_fay CHECK (target_user_email <> 'fay@example.com') NOT VALID")
+    (try
+      (request! #(try (user-ports/update-user-profile svc (assoc fay :role :admin))
+                      {:status 200 :body "changed"}
+                      (catch Exception _ {:status 409 :body "a handler that catches"})))
+      (is (not= :admin (:role (user-ports/find-user-by-id users (:id fay)))))
+      (finally (sql! "ALTER TABLE user_audit_log DROP CONSTRAINT no_fay")))))

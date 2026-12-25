@@ -1551,9 +1551,11 @@
              db-audit (audit-log-entity->db audit-with-metadata)
              query {:insert-into :user_audit_log
                     :values [db-audit]}]
-         ;; A refused insert would abort the caller's transaction, and with it
-         ;; the attempt a refused sign-in counted (BOU-1251)
-         (db/in-savepoint (db/current-transaction ctx) #(db/execute-update! ctx query))
+         ;; A refused insert aborts the caller's PostgreSQL transaction. Right for
+         ;; a change, which must not stay without its entry (BOU-960), but not for
+         ;; a refusal: the attempt it counted stays (BOU-1251)
+         (db/in-savepoint (when (= :failure (:result audit-entity)) (db/current-transaction ctx))
+                          #(db/execute-update! ctx query))
          audit-with-metadata))
      {:db-ctx ctx}))
 
