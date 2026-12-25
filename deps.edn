@@ -350,7 +350,8 @@
                                      io.zonky.test.postgres/embedded-postgres-binaries-darwin-arm64v8 {:mvn/version "19.0.0"}
                                      org.postgresql/postgresql {:mvn/version "42.7.14"}}
                        ;; Logback reports on the logback.xml of every library otherwise.
-                       :jvm-opts    ["-Dlogback.statusListenerClass=ch.qos.logback.core.status.NopStatusListener"]
+                       :jvm-opts    ["-Duser.timezone=UTC"
+                                     "-Dlogback.statusListenerClass=ch.qos.logback.core.status.NopStatusListener"]
                        :main-opts   ["-m" "wagoe.bench.app"]}
            :coverage  {;; With :test and :test/all, through every kaocha suite.
                        ;; `bb coverage` passes the paths to measure, read from tests.edn,
