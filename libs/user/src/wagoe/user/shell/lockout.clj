@@ -8,7 +8,11 @@
   "Count `n` attempts for `user-id` before checking them, unless the account is
    locked: the count is the lockout check, so parallel attempts cannot exceed
    the limit (BOU-785). Returns {:claimed? true :locked? b}, :locked? when this
-   claim reached the limit, or {:claimed? false :retry-after inst}."
+   claim reached the limit, or {:claimed? false :retry-after inst}.
+
+   On a refusal the caller calls `db/keep-writes!`: were the count undone
+   because someone throws after it, guessing would have no limit (BOU-1248).
+   Not after a right password, whose attempt need not count."
   [user-repository auth-config user-id n current-time]
   (let [lockout (auth-core/failed-login-lockout auth-config current-time)
         claim   (ports/claim-login-attempts user-repository user-id n lockout)]

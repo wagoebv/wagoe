@@ -10,6 +10,7 @@
    All I/O and side effects happen here. Pure business logic
    is delegated to wagoe.user.core.mfa."
   (:require [wagoe.user.core.audit :as audit-core]
+            [wagoe.platform.database :as db]
             [wagoe.user.core.authentication :as auth-core]
             [wagoe.user.core.mfa :as mfa-core]
             [wagoe.user.ports :as ports]
@@ -411,7 +412,8 @@
               {:success? false :error (lockout/locked-error (:retry-after claim))}
 
               (not (proof-holds? user-repository user proof))
-              {:success? false :error {:type :invalid-proof :message "Incorrect password or code"}}
+              (do (db/keep-writes!)
+                  {:success? false :error {:type :invalid-proof :message "Incorrect password or code"}})
 
               :else
               (do (ports/update-user user-repository

@@ -11,6 +11,7 @@
    All I/O and side effects happen here. Pure business logic
    is delegated to wagoe.user.core.authentication."
   (:require [wagoe.core.utils.pii-redaction :as pii]
+            [wagoe.platform.database :as db]
             [wagoe.user.core.authentication :as auth-core]
             [wagoe.user.core.mfa :as mfa-core]
             [wagoe.user.core.session :as session-core]
@@ -214,11 +215,14 @@
 (defn verify-second-factor!
   "Check the TOTP or backup `code` for `user`, spending a backup code. The
    caller has claimed the attempt with `lockout/claim-attempts!`, so a wrong
-   or blank code stays counted, the same counter as a wrong password (BOU-698).
+   or blank code stays counted, the same counter as a wrong password (BOU-698),
+   though a caller throws on it (BOU-1248).
    Returns `mfa-shell/verify-mfa-code`'s map, or nil for a blank code."
   [auth-service user code]
-  (when-not (str/blank? code)
-    (mfa-shell/check-code! (:user-repository auth-service) user code)))
+  (let [result (when-not (str/blank? code)
+                 (mfa-shell/check-code! (:user-repository auth-service) user code))]
+    (when-not (:valid? result) (db/keep-writes!))
+    result))
 
 (def ^:private dummy-hash
   "A hash to check a password against when no account has the email."
@@ -449,6 +453,9 @@
                       :mfa-verified? (or (not (:requires-mfa? mfa-requirement)) (:valid? mfa-verification))
                       :requires-additional-verification? (:requires-additional-verification? session-policy)}))]
 
+      ;; The counted attempt, its audit entry and an account that must still
+      ;; enrol outlive the refusal, though a caller throws on it (BOU-1248)
+      (when-not (:success? result) (db/keep-writes!))
       result)))
 
 ;; =============================================================================

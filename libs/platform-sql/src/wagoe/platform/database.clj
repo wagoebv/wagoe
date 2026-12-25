@@ -114,6 +114,20 @@
    commits, never if it rolls back; with none open, now."
   execution/after-commit!)
 
+(def keep-writes!
+  "The transaction open on this thread commits, its `after-commit!` hooks
+   included, even when an exception answered inside it asked for `roll-back!`,
+   as in a tenant request. Call it where you write what must outlive a refusal,
+   such as a counted attempt. An exception that leaves the transaction still
+   rolls it back; a tenant job returns `:commit? true`. With none open, nothing."
+  execution/keep-writes!)
+
+(def roll-back!
+  "Roll the transaction open on this thread back when it ends, its after-commit
+   hooks dropped, though its body returns: for who answers an exception inside
+   it. Not when `keep-writes!` was called in it. With none open, nothing."
+  execution/roll-back!)
+
 (def remembered-in-transaction
   "`(f)`, called until it answers truthy once per `k` for the transaction open
    on this thread; with none open, each time."

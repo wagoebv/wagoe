@@ -21,6 +21,7 @@
             [wagoe.user.core.audit :as audit-core]
             [wagoe.user.core.mfa :as mfa-core]
             [wagoe.user.core.view-as :as view-as]
+            [wagoe.platform.database :as db]
             [wagoe.user.shell.auth :as auth-shell]
             [wagoe.user.shell.lockout :as lockout]
             [wagoe.user.shell.memberships :as memberships]
@@ -538,6 +539,8 @@
                               user-agent
                               false
                               (or (:reason lockout-check) "Account locked"))]
+             ;; Audited though a caller throws on the refusal (BOU-1248)
+             (db/keep-writes!)
              (.create-audit-log audit-repository audit-entry)
              (log/warn "Login attempt on a locked account" {:user-id (:id existing-user)})
              {:authenticated false
@@ -859,6 +862,7 @@
              (let [error (lockout/locked-error (:retry-after claim))]
                (throw (ex-info (:message error) (assoc error :user-id user-id)))))
            (when-not (auth-shell/verify-password current-password (:password-hash user))
+             (db/keep-writes!)
              (throw (ex-info "Current password is incorrect"
                              {:type :invalid-current-password
                               :user-id user-id}))))

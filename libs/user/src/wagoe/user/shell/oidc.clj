@@ -8,6 +8,7 @@
    Every step returns {:ok …} or {:error {:type :oidc/… :message …}}; only a
    bad configuration throws, at boot."
   (:require [wagoe.user.core.user :as user-core]
+            [wagoe.platform.database :as db]
             [wagoe.core.utils.text :as text]
             [buddy.core.codecs :as codecs]
             [buddy.core.keys :as keys]
@@ -196,7 +197,11 @@
   (when-let [repo (:audit-repository client)]
     (ports/create-audit-log repo (assoc entry :metadata {:method "oidc" :provider provider-id}))))
 
-(defn- audit! [client user login-context provider-id success? message]
+(defn- audit!
+  "Record the sign-in. A refusal, and the attempt counted with it, stays though
+   a caller throws on it (BOU-1248)."
+  [client user login-context provider-id success? message]
+  (when-not success? (db/keep-writes!))
   (when user
     (write-audit! client
                   (audit-core/login-audit-entry (:id user) (:email user)

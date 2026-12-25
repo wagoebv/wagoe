@@ -529,9 +529,9 @@
 ;; =============================================================================
 
 (def ^:dynamic ^:private *tx-state*
-  "The {:hooks [..] :memo {..}} of the transaction the innermost
+  "The {:hooks [..] :memo {..} :roll-back? b :keep-writes? b} of the transaction the innermost
    `with-transaction*` on this thread runs in: what it calls once it commits,
-   and what was remembered while it was open."
+   what was remembered while it was open, and whether it ends in a rollback."
   nil)
 
 (defn after-commit!
@@ -543,15 +543,38 @@
     (do (swap! state update :hooks conj f) nil)
     (f)))
 
+(defn keep-writes!
+  "The transaction open on this thread commits, after-commit hooks included,
+   even when `roll-back!` is asked of it: a counted sign-in attempt must outlive
+   the refusal that follows. An exception that leaves the transaction still
+   rolls it back. With none open, nothing."
+  []
+  (when *tx-state* (swap! *tx-state* assoc :keep-writes? true))
+  nil)
+
+(defn roll-back!
+  "Roll the transaction open on this thread back when it ends, its after-commit
+   hooks dropped, though its body returns: for who answers an exception inside
+   it. Not when `keep-writes!` was called in it. With none open, nothing."
+  []
+  (when *tx-state* (swap! *tx-state* assoc :roll-back? true))
+  nil)
+
+(defn- rolls-back? [state]
+  (and (:roll-back? state) (not (:keep-writes? state))))
+
 (defn forgetting-hooks-on-failure
-  "`(f)`; when it throws, drop the after-commit hooks it added, as a savepoint
-   rollback drops its writes."
+  "`(f)`; when it throws, drop the after-commit hooks it added and its
+   `keep-writes!`, as a savepoint rollback drops its writes."
   [f]
   (if-let [state *tx-state*]
-    (let [n (count (:hooks @state))]
+    (let [{:keys [hooks keep-writes?]} @state
+          n (count hooks)]
       (try (f)
            (catch Throwable t
-             (swap! state update :hooks #(subvec % 0 (min n (count %))))
+             (swap! state #(-> %
+                               (update :hooks (fn [hs] (subvec hs 0 (min n (count hs)))))
+                               (assoc :keep-writes? keep-writes?)))
              (throw t))))
     (f)))
 
@@ -614,7 +637,10 @@
                 (try
                   (let [tx-ctx (assoc ctx :datasource tx-conn)
                         result (f tx-ctx)
-                        success-details (merge operation-details {:status "committed"})]
+                        undo?  (and outermost? (rolls-back? @state))
+                        success-details (merge operation-details {:status (if undo? "rolled-back" "committed")})]
+                    ;; next.jdbc then commits nothing.
+                    (when undo? (.rollback ^java.sql.Connection tx-conn))
 
                     ;; Add breadcrumb for successful transaction
                     (add-database-breadcrumb "transaction" :success success-details)
@@ -629,5 +655,5 @@
                               {:adapter (protocols/dialect (:adapter ctx))
                                :error (redaction/loggable-message e)})
                     (throw e))))))]
-      (when outermost? (run-after-commit! (:hooks @state)))
+      (when (and outermost? (not (rolls-back? @state))) (run-after-commit! (:hooks @state)))
       result)))

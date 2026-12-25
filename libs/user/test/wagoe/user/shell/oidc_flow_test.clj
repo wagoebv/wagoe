@@ -13,6 +13,7 @@
             [ring.adapter.jetty :as jetty]
             [ring.middleware.params :refer [wrap-params]]
             [ring.util.codec :as codec]
+            [wagoe.platform.database :as db]
             [wagoe.tenant.ports :as tenant-ports]
             [wagoe.user.ports :as ports]
             [wagoe.user.shell.auth :as auth]
@@ -441,6 +442,24 @@
     (let [resp (submit (totp-clock/code secret))]
       (is (= 403 (:status resp)))
       (is (nil? (session-token resp))))))
+
+(deftest ^:integration ^:security a-refusal-keeps-its-writes-in-a-tenant-request
+  (let [kept? (fn [f] (let [kept (atom false)]
+                        (with-redefs [db/keep-writes! #(reset! kept true)] (f))
+                        @kept))]
+    (testing "a wrong code"
+      (let [a      (app)
+            _      (add-user! a :mfa-enabled true :mfa-secret (mfa/generate-totp-secret))
+            cookie (get-in (sign-in! a) [:cookies "oidc-mfa" :value])]
+        (is (kept? #((:mfa a) (request {:cookies {"oidc-mfa" {:value cookie}} :form-params {"mfa-code" "nope"}}))))))
+    (testing "a deactivated account"
+      (let [a (app)]
+        (add-user! a :active false)
+        (is (kept? #(sign-in! a)))))
+    (testing "not a sign-in"
+      (let [a (app)]
+        (add-user! a)
+        (is (not (kept? #(sign-in! a))))))))
 
 (deftest ^:integration ^:security the-mfa-hook-decides-for-oidc-too
   (testing "waived: an MFA user signs straight in, and keeps MFA on"

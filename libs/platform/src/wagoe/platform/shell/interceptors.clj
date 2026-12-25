@@ -7,6 +7,7 @@
             [wagoe.observability.metrics.ports :as metrics]
             [wagoe.observability.errors.ports :as error-reporting]
             [wagoe.platform.core.http.errors :as errors]
+            [wagoe.platform.database :as db]
             [wagoe.observability.core.sql-redaction :as redaction]
             [wagoe.platform.shell.reported-errors :as reported-errors])
   (:import [java.util UUID]
@@ -159,6 +160,7 @@
    This runs in the :error phase when actual exceptions are thrown during pipeline execution."
   {:name :error-normalize
    :error (fn [{:keys [correlation-id exception] :as ctx}]
+            (db/roll-back!)
             (let [error-data (ex-data exception)
                   error-type (or (:type error-data) :internal-server-error) ; Default if no type
                   error-mappings (or (:error-mappings ctx) {}) ; Default empty mappings
@@ -172,8 +174,11 @@
 
 (defn convert-exception-to-response
   "Converts an exception in the context into an appropriate HTTP error response.
-   Uses error mappings from the context to map domain-specific error types to HTTP responses."
+   Uses error mappings from the context to map domain-specific error types to HTTP responses.
+   The transaction open around it rolls back (BOU-1248), whatever the handler
+   then answers."
   [ctx]
+  (db/roll-back!)
   (let [exception (:exception ctx)
         error-data (ex-data exception)
         error-type (:type error-data)
