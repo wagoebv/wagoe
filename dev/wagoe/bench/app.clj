@@ -32,6 +32,12 @@
 ;; Versions
 ;; =============================================================================
 
+(defn- say
+  "One write, so lines printed side by side do not run together."
+  [& words]
+  (print (str (str/join " " words) "\n"))
+  (flush))
+
 (defn- side-by-side
   "`f` of each of `xs`, at the same time. For preparing, never for measuring."
   [f xs]
@@ -77,7 +83,7 @@
         jar    (io/file shop "target/shop-0.1.0.jar")
         config (overlay! shop label)]
     (when-not (and reuse? (.exists jar))
-      (println "Building" label)
+      (say "Building" label)
       (run! shop {} "clojure" "-T:build" "uber"))
     {:label     label
      :shop      shop
@@ -116,7 +122,7 @@
   "A database per number of rows, migrated and seeded by the version itself.
    Returns rows -> name."
   [^EmbeddedPostgres pg {:keys [label shop classpath]} all-rows]
-  (println "Preparing the databases of" label)
+  (say "Preparing the databases of" label)
   (let [admin (.getPostgresDatabase pg)
         db    (fn [rows] (str "shop_" (str/replace label #"\W" "_") "_" rows))
         first-db (db (first all-rows))
