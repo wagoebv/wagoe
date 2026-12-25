@@ -16,7 +16,7 @@ mode you'd see without it, and the fix.
 
 The jar held only your main namespace compiled, and compiled the modules again
 at every start. `wagoe new` now compiles them all; in the shop example a start
-went from 3.8 to 2.2 seconds. An existing app has its own `build.clj`: add the
+went from 3.6 to 1.9 seconds. An existing app has its own `build.clj`: add the
 second namespace to `:ns-compile`.
 
 ```clojure
