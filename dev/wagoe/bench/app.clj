@@ -202,7 +202,8 @@
   [^Process p]
   (let [jcmd #(run! "." {} "jcmd" (str (.pid p)) %)]
     (jcmd "GC.run")
-    (/ (parse-long (second (re-find #"used (\d+)K" (jcmd "GC.heap_info")))) 1024.0)))
+    (let [[_ n unit] (re-find #"(?i)used (\d+)([KM])" (jcmd "GC.heap_info"))]
+      (cond-> (parse-long n) (= "K" unit) (/ 1024.0)))))
 
 (defn- with-app
   "Starts the app, calls `(f base-url process seconds-to-first-page)`, stops it."
@@ -320,10 +321,11 @@
 (defn- measure! [{:keys [against runs rows jvm-opts] :as opts}]
   (.mkdirs work-dir)
   (.setLevel ^Logger (LoggerFactory/getLogger "io.zonky") Level/WARN)
-  (let [versions (side-by-side (fn [[label checkout reuse?]] (build! label (checkout) reuse?))
+  ;; First, before the builds are the load.
+  (let [load-avg (.getSystemLoadAverage (ManagementFactory/getOperatingSystemMXBean))
+        versions (side-by-side (fn [[label checkout reuse?]] (build! label (checkout) reuse?))
                                (cond->> [["checkout" #(io/file ".") false]]
                                  against (cons [against #(checkout-of against) true])))
-        load-avg (.getSystemLoadAverage (ManagementFactory/getOperatingSystemMXBean))
         results  (atom {})
         measures (atom [])
         note!    (fn [{:keys [label]} pairs]
@@ -348,7 +350,7 @@
     (println)
     (println (report/table @measures (map :label versions) @results))
     (println)
-    (println (str (machine) ", load " (report/fmt load-avg) " before the first run"))
+    (println (str (machine) ", load " (report/fmt load-avg) " at the start"))
     (println (format "%d runs, %d clients, %d s after %d s of warm-up, app flags %s, checkout %s"
                      runs (:clients opts) (:seconds opts) (:warmup opts) (str/join " " jvm-opts)
                      (run! "." {} "git" "describe" "--tags" "--always" "--dirty")))))

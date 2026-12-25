@@ -19,7 +19,8 @@
 
 (deftest ^:unit names-test
   (is (= ["3.5" "130" "19,802"] (map report/fmt [3.5 130 19801.6])))
-  (is (= ["1_4_1" "head_1" "origin_main"] (map report/safe-name ["1.4.1" "HEAD~1" "origin/main"]))))
+  (is (= ["1_4_1" "head_1" "origin_main"] (map report/safe-name ["1.4.1" "HEAD~1" "origin/main"])))
+  (is (= 40 (count (report/safe-name (apply str (repeat 80 "b")))))))
 
 (deftest ^:unit table-test
   (let [lines (str/split-lines

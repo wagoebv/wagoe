@@ -26,9 +26,11 @@
    :p99-ms     (/ (percentile 99 times) 1e6)})
 
 (defn safe-name
-  "A version as a file and database name: `origin/main` is `origin_main`."
+  "A version as a file and database name: `origin/main` is `origin_main`. Cut
+   short, as PostgreSQL cuts a name at 63 bytes and two would become one."
   [label]
-  (str/lower-case (str/replace label #"\W" "_")))
+  (let [s (str/lower-case (str/replace label #"\W" "_"))]
+    (subs s 0 (min 40 (count s)))))
 
 (defn fmt-count [n]
   (String/format Locale/ROOT "%,d" (object-array [n])))
