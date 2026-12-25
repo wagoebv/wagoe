@@ -9,7 +9,7 @@
 
 ```clojure
 ;; deps.edn
-{:deps {com.wagoe/wagoe-webhooks {:mvn/version "1.4.1"}}}
+{:deps {com.wagoe/wagoe-webhooks {:mvn/version "1.4.2"}}}
 ```
 
 ```clojure
