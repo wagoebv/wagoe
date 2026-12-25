@@ -10,7 +10,7 @@ mode you'd see without it, and the fix.
 > says where it went. Before deploying, `bb doctor --env prod` also catches
 > rate limiting with no active cache (BOU-456).
 
-## 1.4.x → 1.5.0
+## 1.4.1 → 1.4.2
 
 ### 1. `bb check:admin` fails where it warned (BOU-1217)
 
