@@ -35,10 +35,35 @@
              (compile-all/namespaces
               (str/join File/pathSeparator [src jar (io/file dir "gone") (io/file dir "gone.jar")])))))))
 
+(defn- load-all [ns-syms]
+  (let [out (java.io.StringWriter.)]
+    [(binding [*out* out] (compile-all/load-all! ns-syms)) (str out)]))
+
 (deftest ^:unit load-all-test
-  (testing "one that does not load is named, and the rest still loads"
-    (let [out (java.io.StringWriter.)]
-      (is (= '[wagoe.no-such-namespace]
-             (binding [*out* out]
-               (compile-all/load-all! '[wagoe.no-such-namespace clojure.set]))))
-      (is (str/includes? (str out) "Not compiled, loads from source: wagoe.no-such-namespace")))))
+  (testing "each that does not load is named, and the ones after it still get their turn"
+    (let [[failed out] (load-all '[wagoe.no-such-namespace clojure.set wagoe.no-such-either])]
+      (is (= '[wagoe.no-such-namespace wagoe.no-such-either] failed))
+      (is (str/includes? out "Not compiled, loads from source: wagoe.no-such-either"))))
+  (testing "a missing class does not end the build"
+    (with-redefs [require (fn [_] (throw (NoClassDefFoundError. "org/driver/Missing")))]
+      (is (= '[clojure.set] (first (load-all '[clojure.set])))))))
+
+(deftest ^:unit a-namespace-another-one-requires-test
+  (testing "the one that breaks is named too, with its reason"
+    (let [dir    (temp-dir)
+          thread (Thread/currentThread)
+          before (.getContextClassLoader thread)]
+      (write! dir "compile_all_fixture/first.clj"
+              "(ns compile-all-fixture.first (:require [compile-all-fixture.second]))")
+      (write! dir "compile_all_fixture/second.clj"
+              "(ns compile-all-fixture.second) (throw (ex-info \"API_KEY is not set\" {}))")
+      (try
+        (let [loader (clojure.lang.DynamicClassLoader. before)]
+          (.addURL loader (.toURL (.toURI ^File dir)))
+          (.setContextClassLoader thread loader)
+          (let [names        '[compile-all-fixture.first compile-all-fixture.second]
+                [failed out] (with-bindings {clojure.lang.Compiler/LOADER loader} (load-all names))]
+            (is (= names failed))
+            (is (str/includes? out "API_KEY is not set"))
+            (is (str/includes? out "second.clj"))))
+        (finally (.setContextClassLoader thread before))))))

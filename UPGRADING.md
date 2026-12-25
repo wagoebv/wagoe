@@ -25,8 +25,10 @@ second namespace to `:ns-compile`.
                 :class-dir  class-dir})
 ```
 
-The build loads every namespace under your `:paths`. It names one that does not
-load, and that one still loads from source when the app needs it. Without the
+The build loads every namespace under your `:paths`, and those of libraries you
+take from a directory or git. So code at the top level of a file runs during the
+build: put a script's work in a function. The build names a namespace that does
+not load; that one still loads from source when the app needs it. Without the
 change your app works as before. The jar grows by about 15%.
 
 ## 1.4.1 → 1.4.2

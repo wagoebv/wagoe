@@ -36,7 +36,7 @@
     ns-sym))
 
 (defn- jar-namespaces
-  "Only Wagoe's own: other libraries are compiled as far as those use them."
+  "Only Wagoe's own: another library in a jar is compiled as far as it is used."
   [^File jar]
   (with-open [j (JarFile. jar)]
     (->> (enumeration-seq (.entries j))
@@ -45,8 +45,9 @@
          (mapv path->ns))))
 
 (defn namespaces
-  "The namespaces to compile on `classpath`: everything in its directories, and
-   Wagoe's in its jars."
+  "The namespaces to compile on `classpath`: everything in its directories
+   (the app, and libraries it takes from a directory or git), and Wagoe's in
+   its jars."
   [classpath]
   (->> (str/split classpath (re-pattern File/pathSeparator))
        (map io/file)
@@ -56,15 +57,25 @@
        distinct
        sort))
 
+(defn- load-error
+  "Why `ns-sym` does not load, or nil. Clojure takes a second `require` of a
+   namespace that failed for done, so look whether it is there."
+  [ns-sym]
+  (try
+    (require ns-sym)
+    (when-not (find-ns ns-sym) "failed when another namespace required it")
+    ;; Throwable: a missing class is an Error.
+    (catch Throwable e
+      (str/join " " (keep ex-message (take-while some? (iterate ex-cause e)))))))
+
 (defn load-all!
   "Load each namespace. One that does not load, such as an adapter whose driver
    the app left out, is named and stays source. Returns those."
   [ns-syms]
   (vec (for [ns-sym ns-syms
-             :let   [error (try (require ns-sym) nil (catch Throwable e e))]
+             :let   [error (load-error ns-sym)]
              :when  error]
-         (do (println "Not compiled, loads from source:" ns-sym "-"
-                      (ex-message (or (ex-cause error) error)))
+         (do (println "Not compiled, loads from source:" ns-sym "-" error)
              ns-sym))))
 
 (when *compile-files*

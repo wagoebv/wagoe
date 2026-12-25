@@ -128,5 +128,4 @@
     (println (str "  java -jar " uber-file " cli user list"))
     (println)
     (println "Recommended production JVM flags:")
-    (println (str "  java -XX:+UseG1GC -XX:MaxRAMPercentage=75"
-                  " -Dclojure.compiler.direct-linking=true -jar " uber-file " server"))))
+    (println (str "  java -XX:+UseG1GC -XX:MaxRAMPercentage=75 -jar " uber-file " server"))))
