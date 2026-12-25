@@ -106,6 +106,10 @@ java -jar target/wagoe-*.jar service payments  # Run one module as an independen
 java -jar target/wagoe-*.jar service user tenant  # Several modules in one process
 java -jar target/wagoe-*.jar authz-report       # Each route's authorization rule; what :enforce refuses
 
+# Speed of a running app: examples/shop packaged, on PostgreSQL, production settings
+bb bench:app --against 1.4.1                       # Start, admin pages, memory; in turns with a tag, 15-20 min, nothing else running
+bb bench:app --quick                               # One short run, about a minute; too short to compare
+
 # Deploy (see deploy/README.md)
 docker build -t wagoe:latest .                  # Prod image (root Dockerfile; server + worker modes)
 

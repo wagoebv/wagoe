@@ -342,6 +342,16 @@
            :bench     {:extra-paths ["dev"]
                        :extra-deps  {criterium/criterium {:mvn/version "0.4.6"}}
                        :main-opts   ["-m" "wagoe.bench.core"]}
+           ;; `bb bench:app`: a whole app on PostgreSQL. Both platforms' binaries,
+           ;; as nothing in CI resolves this alias.
+           :bench-app {:extra-paths ["dev"]
+                       :extra-deps  {io.zonky.test/embedded-postgres {:mvn/version "2.2.2"}
+                                     io.zonky.test.postgres/embedded-postgres-binaries-linux-amd64 {:mvn/version "19.0.0"}
+                                     io.zonky.test.postgres/embedded-postgres-binaries-darwin-arm64v8 {:mvn/version "19.0.0"}
+                                     org.postgresql/postgresql {:mvn/version "42.7.14"}}
+                       ;; Logback reports on the logback.xml of every library otherwise.
+                       :jvm-opts    ["-Dlogback.statusListenerClass=ch.qos.logback.core.status.NopStatusListener"]
+                       :main-opts   ["-m" "wagoe.bench.app"]}
            :coverage  {;; With :test and :test/all, through every kaocha suite.
                        ;; `bb coverage` passes the paths to measure, read from tests.edn,
                        ;; so no list here can fall behind it (BOU-620).
