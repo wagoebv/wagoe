@@ -18,6 +18,18 @@
   [xs]
   (* 100.0 (/ (- (apply max xs) (apply min xs)) (median xs))))
 
+(defn load-summary
+  "Of one measurement: the time of each request in nanoseconds, and how long it
+   took in seconds."
+  [times seconds]
+  {:per-second (/ (count times) seconds)
+   :p99-ms     (/ (percentile 99 times) 1e6)})
+
+(defn safe-name
+  "A version as a file and database name: `origin/main` is `origin_main`."
+  [label]
+  (str/lower-case (str/replace label #"\W" "_")))
+
 (defn fmt-count [n]
   (String/format Locale/ROOT "%,d" (object-array [n])))
 

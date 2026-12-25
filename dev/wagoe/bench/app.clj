@@ -8,7 +8,8 @@
 
    Every version gets the same settings (dev/wagoe/bench/shop), rows and JVM
    flags. The load comes from this process, on the same machine, so compare
-   numbers from one table and not from two machines."
+   numbers from one table and not from two machines. A difference inside the
+   spread is no difference: give it more --runs."
   (:require [clojure.java.io :as io]
             [clojure.java.shell :as sh]
             [clojure.string :as str]
@@ -18,6 +19,7 @@
   (:refer-clojure :exclude [run!])
   (:import (ch.qos.logback.classic Level Logger)
            (io.zonky.test.db.postgres.embedded EmbeddedPostgres)
+           (java.lang.management ManagementFactory)
            (java.net ServerSocket URI URLEncoder)
            (java.net.http HttpClient HttpClient$Redirect HttpClient$Version
                           HttpRequest HttpRequest$BodyPublishers
@@ -27,6 +29,8 @@
            (org.slf4j LoggerFactory)))
 
 (def ^:private work-dir (io/file "target" "bench"))
+
+(def ^:private seed "dev/seeds/demo.edn")
 
 ;; =============================================================================
 ;; Versions
@@ -56,18 +60,23 @@
   (let [sha (run! "." {} "git" "rev-parse" (str ref "^{commit}"))
         dir (io/file work-dir sha)]
     (when-not (.exists (io/file dir "deps.edn"))
-      (.mkdirs dir)
-      (let [tar (io/file work-dir (str sha ".tar"))]
+      ;; Renamed when complete, so an interrupted run leaves no half checkout.
+      (let [tar  (io/file work-dir (str sha ".tar"))
+            part (io/file work-dir (str sha ".part"))]
+        (.mkdirs part)
         (run! "." {} "git" "archive" "-o" (str tar) sha)
-        (run! "." {} "tar" "-xf" (str tar) "-C" (str dir))
+        (run! "." {} "tar" "-xf" (str tar) "-C" (str part))
+        (run! "." {} "mv" (str part) (str dir))
         (io/delete-file tar)))
+    (when-not (.exists (io/file dir "examples/shop" seed))
+      (throw (ex-info (str ref " has no " seed " in examples/shop: 1.4.0 is the oldest that can be measured") {})))
     dir))
 
 (defn- overlay!
   "The production settings, with the admin screens of the shop in `shop`.
    Also as the test profile: the seed command refuses to run in production."
-  [shop label]
-  (let [root (io/file work-dir (str "conf-" label))]
+  [shop id]
+  (let [root (io/file work-dir (str "conf-" id))]
     (doseq [profile ["prod" "test"]
             :let    [conf (io/file root "conf" profile)]]
       (io/make-parents (io/file conf "admin" "x"))
@@ -81,11 +90,12 @@
   [label checkout reuse?]
   (let [shop   (io/file checkout "examples/shop")
         jar    (io/file shop "target/shop-0.1.0.jar")
-        config (overlay! shop label)]
+        config (overlay! shop (report/safe-name label))]
     (when-not (and reuse? (.exists jar))
       (say "Building" label)
       (run! shop {} "clojure" "-T:build" "uber"))
     {:label     label
+     :id        (report/safe-name label)
      :shop      shop
      :packaged  ["-cp" (str config ":" (.getAbsolutePath jar)) "shop.main"]
      :source    ["-cp" (str config ":" (run! shop {} "clojure" "-Spath")) "clojure.main" "-m" "shop.main"]
@@ -121,18 +131,17 @@
 (defn- databases!
   "A database per number of rows, migrated and seeded by the version itself.
    Returns rows -> name."
-  [^EmbeddedPostgres pg {:keys [label shop classpath]} all-rows]
+  [^EmbeddedPostgres pg {:keys [label id shop classpath]} all-rows]
   (say "Preparing the databases of" label)
   (let [admin (.getPostgresDatabase pg)
-        db    (fn [rows] (str "shop_" (str/replace label #"\W" "_") "_" rows))
+        db    (fn [rows] (str "shop_" id "_" rows))
         first-db (db (first all-rows))
         tool  (fn [ns & args]
                 (apply run! shop (assoc (pg-env pg first-db) "WAG_ENV" "test")
                        "java" "-Duser.timezone=UTC" "-cp" classpath "clojure.main" "-m" ns args))]
     (jdbc/execute! admin [(str "CREATE DATABASE " first-db)])
     (tool "wagoe.platform.shell.database.cli-migrations" "up")
-    (tool "wagoe.platform.shell.database.cli-seed" "dev/seeds/demo.edn"
-          "--system" "shop.system-config")
+    (tool "wagoe.platform.shell.database.cli-seed" seed "--system" "shop.system-config")
     (doseq [rows (rest all-rows)]
       (jdbc/execute! admin [(str "CREATE DATABASE " (db rows) " TEMPLATE " first-db)]))
     (doseq [rows all-rows]
@@ -187,12 +196,20 @@
 (defn- resident-mb [^Process p]
   (/ (parse-long (run! "." {} "ps" "-o" "rss=" "-p" (str (.pid p)))) 1024.0))
 
+(defn- heap-mb
+  "The heap in use after a full collection: what the app holds on to. Resident
+   memory mostly shows how far the heap was allowed to grow."
+  [^Process p]
+  (let [jcmd #(run! "." {} "jcmd" (str (.pid p)) %)]
+    (jcmd "GC.run")
+    (/ (parse-long (second (re-find #"used (\d+)K" (jcmd "GC.heap_info")))) 1024.0)))
+
 (defn- with-app
   "Starts the app, calls `(f base-url process seconds-to-first-page)`, stops it."
-  [{:keys [shop label]} command env jvm-opts f]
+  [{:keys [shop label id]} command env jvm-opts f]
   (let [port (free-port)
         base (str "http://127.0.0.1:" port)
-        log  (io/file work-dir (str label ".log"))
+        log  (io/file work-dir (str id ".log"))
         pb   (doto (ProcessBuilder. ^java.util.List
                     (concat ["java" "-Duser.timezone=UTC"] jvm-opts command))
                (.directory shop)
@@ -202,6 +219,9 @@
         c    (client)
         t0   (System/nanoTime)
         p    (.start pb)
+        ;; A killed JVM runs no `finally`, and would leave the app behind.
+        hook (Thread. #(.destroyForcibly p))
+        _    (.addShutdownHook (Runtime/getRuntime) hook)
         up?  #(try (= 200 (.statusCode (send! c (request (str base "/web/login") nil nil))))
                    (catch java.io.IOException _ false))]
     (try
@@ -212,7 +232,8 @@
       (f base p (/ (- (System/nanoTime) t0) 1e9))
       (finally
         (.destroy p)
-        (when-not (.waitFor p 10 TimeUnit/SECONDS) (.destroyForcibly p))))))
+        (when-not (.waitFor p 10 TimeUnit/SECONDS) (.destroyForcibly p))
+        (.removeShutdownHook (Runtime/getRuntime) hook)))))
 
 (defn- load!
   "`clients` clients asking for `url` as fast as they are answered. Any answer
@@ -233,8 +254,7 @@
                         (recur (conj! times (- (System/nanoTime) start))))))))
         times (into [] cat (mapv deref (mapv (fn [_] (future (work))) (range clients))))
         took  (/ (- (System/nanoTime) t0) 1e9)]
-    {:per-second (/ (count times) took)
-     :p99-ms     (/ (report/percentile 99 times) 1e6)}))
+    (report/load-summary times took)))
 
 ;; =============================================================================
 ;; The measurement
@@ -255,6 +275,7 @@
             _       (load! orders cookies clients warmup)
             pages   (load! orders cookies clients seconds)
             busy    (resident-mb p)
+            heap    (heap-mb p)
             health  (when first?
                       (load! (str base "/health") nil clients (/ warmup 2))
                       (load! (str base "/health") nil clients seconds))
@@ -263,7 +284,8 @@
                  ["Memory after start (MB)" idle]
                  [(str label ": pages per second") (:per-second pages)]
                  [(str label ": slowest 1% (ms)") (:p99-ms pages)]
-                 [(str "Memory after traffic, " (report/fmt-count rows) " rows (MB)") busy]]
+                 [(str "Memory after traffic, " (report/fmt-count rows) " rows (MB)") busy]
+                 [(str "Heap in use after traffic, " (report/fmt-count rows) " rows (MB)") heap]]
           health (conj ["Health check: requests per second" (:per-second health)]))))))
 
 (defn- machine []
@@ -273,15 +295,23 @@
        ", " (.availableProcessors (Runtime/getRuntime)) " cores, Java "
        (System/getProperty "java.version")))
 
+(def ^:private at-least-one [#(and % (pos? %)) "Must be a number from 1"])
+
 (def ^:private options
-  [[nil "--against REF" "Also measure this tag or commit, in turns"]
-   [nil "--runs N" "Runs per version" :default 3 :parse-fn parse-long]
+  [[nil "--against REF" "Also measure this tag or commit, in turns; 1.4.0 or later"]
+   [nil "--runs N" "Runs per version" :default 3 :parse-fn parse-long
+    :validate at-least-one]
    [nil "--rows LIST" "Numbers of orders" :default [8 10000 1000000]
-    :parse-fn #(mapv parse-long (str/split % #","))]
-   [nil "--clients N" "Requests at the same time" :default 16 :parse-fn parse-long]
-   [nil "--seconds N" "Length of one measurement" :default 15 :parse-fn parse-long]
-   [nil "--warmup N" "Seconds of load before measuring" :default 20 :parse-fn parse-long]
-   ;; Fixed, or the heap and the garbage collector follow the machine.
+    :parse-fn #(mapv parse-long (str/split % #","))
+    :validate [#(every? (fn [n] (and n (<= 8 n))) %) "Must be numbers from 8, the seed's orders"]]
+   [nil "--clients N" "Requests at the same time" :default 16 :parse-fn parse-long
+    :validate at-least-one]
+   [nil "--seconds N" "Length of one measurement" :default 15 :parse-fn parse-long
+    :validate at-least-one]
+   [nil "--warmup N" "Seconds of load before measuring" :default 20 :parse-fn parse-long
+    :validate at-least-one]
+   ;; Fixed, or the heap and the garbage collector follow the machine. The count
+   ;; sizes Java's thread pools; it does not keep the app off the other cores.
    [nil "--jvm-opts OPTS" "Flags for the app" :default ["-XX:ActiveProcessorCount=4" "-Xmx1g"]
     :parse-fn #(str/split % #" ")]
    [nil "--quick" "One short run with 8 orders"]
@@ -293,6 +323,7 @@
   (let [versions (side-by-side (fn [[label checkout reuse?]] (build! label (checkout) reuse?))
                                (cond->> [["checkout" #(io/file ".") false]]
                                  against (cons [against #(checkout-of against) true])))
+        load-avg (.getSystemLoadAverage (ManagementFactory/getOperatingSystemMXBean))
         results  (atom {})
         measures (atom [])
         note!    (fn [{:keys [label]} pairs]
@@ -302,6 +333,9 @@
                      (swap! results update [m label] (fnil conj []) v)))]
     (with-open [pg (.start (EmbeddedPostgres/builder))]
       (let [dbs (into {} (side-by-side (fn [v] [(:label v) (databases! pg v rows)]) versions))]
+        ;; The first start reads everything from disk. It counts for nobody.
+        (let [{:keys [label packaged] :as v} (first versions)]
+          (with-app v packaged (pg-env pg (get-in dbs [label (first rows)])) jvm-opts (fn [& _])))
         (doseq [n (range runs)]
           (println "Run" (inc n) "of" runs)
           ;; Turned around every run, so neither version always goes first.
@@ -314,7 +348,7 @@
     (println)
     (println (report/table @measures (map :label versions) @results))
     (println)
-    (println (machine))
+    (println (str (machine) ", load " (report/fmt load-avg) " before the first run"))
     (println (format "%d runs, %d clients, %d s after %d s of warm-up, app flags %s, checkout %s"
                      runs (:clients opts) (:seconds opts) (:warmup opts) (str/join " " jvm-opts)
                      (run! "." {} "git" "describe" "--tags" "--always" "--dirty")))))
