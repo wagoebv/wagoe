@@ -1,0 +1,67 @@
+{;; Production settings for examples/shop, which ships none. `bb bench:app` puts
+ ;; this in front of the shop's jar, so an older version is measured with the
+ ;; same settings. admin/ is copied from the shop being measured.
+ :active
+ {:wagoe/settings
+  {:name             "shop-bench"
+   :version          "0.1.0"
+   :date-format      "yyyy-MM-dd"
+   :date-time-format "yyyy-MM-dd HH:mm:ss"
+   :time-zone        "Europe/Amsterdam"
+   :secure-cookies?  true
+   :features         {}}
+
+  :wagoe/postgresql
+  {:host     #env POSTGRES_HOST
+   :port     #long #env POSTGRES_PORT
+   :dbname   #env POSTGRES_DB
+   :user     #env POSTGRES_USER
+   :password #env POSTGRES_PASSWORD
+   :pool     {:minimum-idle 10 :maximum-pool-size 50}}
+
+  ;; No rate limit: it needs Redis in production, and would measure itself.
+  :wagoe/http
+  {:port       #long #or [#env HTTP_PORT 3000]
+   :host       "127.0.0.1"
+   :join?      false
+   :rate-limit {:enabled? false}
+   :security   {:csrf {:enabled? true}}}
+
+  :wagoe/router
+  {:coercion :malli :middleware []}
+
+  :wagoe/session-pruner
+  {:enable-pruning true :retention-days 30 :interval-hours 6}
+
+  :wagoe/authorization
+  {:mode :enforce}
+
+  :wagoe/logging
+  {:provider :slf4j :level :info}
+
+  :wagoe/user
+  {}
+
+  :wagoe/admin
+  {:enabled?         true
+   :base-path        "/web/admin"
+   :entity-discovery {:mode :allowlist :allowlist #{:users :products :orders :order-items}}
+   :entities         #merge [#include "admin/users.edn"
+                             #include "admin/products.edn"
+                             #include "admin/orders.edn"
+                             #include "admin/order-items.edn"]}
+
+  :wagoe/workflow
+  {}
+
+  :wagoe/events
+  {:provider :memory}
+
+  :wagoe/product
+  {:enabled? true}
+
+  :wagoe/order
+  {:enabled? true}}
+
+ :inactive
+ {}}
