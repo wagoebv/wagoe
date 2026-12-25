@@ -60,12 +60,13 @@
 (def basis (b/create-basis {:project "deps.edn"
                             :aliases [:db]}))
 
+(defn- test-dir? [path]
+  (or (= path "test") (str/ends-with? path "/test")))
+
 ;; All source/resource directories, derived from deps.edn :paths so new libs
 ;; are packaged automatically (test dirs excluded).
 (def all-src-dirs
-  (->> (:paths basis)
-       (remove #(or (= % "test") (str/ends-with? % "/test")))
-       vec))
+  (vec (remove test-dir? (:paths basis))))
 
 (defn clean
   "Remove compiled artifacts."
@@ -87,15 +88,13 @@
     (b/copy-dir {:src-dirs all-src-dirs
                  :target-dir class-dir})
 
-    ;; Compile Clojure namespaces for better startup time.
-    ;; Direct linking removes var indirection in compiled code; dynamic vars are
-    ;; unaffected, but alter-var-root/with-redefs on non-dynamic vars won't be
-    ;; seen by compiled call sites.
-    (b/compile-clj {:basis basis
+    ;; compile-all adds the modules, which load by name when the app starts. No
+    ;; direct linking: it did not start faster and hides a later alter-var-root.
+    ;; The tests are on this project's classpath, and compile-all takes all of it.
+    (b/compile-clj {:basis (update basis :classpath-roots (partial remove test-dir?))
                     :src-dirs all-src-dirs
                     :class-dir class-dir
-                    :ns-compile '[wagoe.main]
-                    :java-opts ["-Dclojure.compiler.direct-linking=true"]})
+                    :ns-compile '[wagoe.main wagoe.platform.shell.compile-all]})
 
     ;; Build uberjar.
     ;;
