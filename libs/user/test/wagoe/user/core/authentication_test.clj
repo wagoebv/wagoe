@@ -1,7 +1,8 @@
 (ns wagoe.user.core.authentication-test
   "Unit tests for the user authentication core — all functions pure and deterministic."
   (:require [clojure.test :refer [deftest is testing]]
-            [wagoe.user.core.authentication :as auth])
+            [wagoe.user.core.authentication :as auth]
+            [wagoe.user.core.session :as session])
   (:import [java.time Instant Duration]))
 
 ;; =============================================================================
@@ -151,6 +152,13 @@
           user (assoc active-user :last-login recent :role :user)
           result (auth/analyze-login-risk user login-ctx recent-sessions now)]
       (is (some #(= :new-user-agent (:factor %)) (:risk-factors result)))))
+
+  (testing "a user agent is known by the form its session stored"
+    (let [long-agent (apply str "Chrome\u0000/" (repeat 600 "1"))
+          recent-sessions [{:ip-address "1.2.3.4" :user-agent (session/storable-user-agent long-agent)}]
+          user (assoc active-user :last-login recent :role :user)]
+      (is (empty? (:risk-factors (auth/analyze-login-risk user (assoc login-ctx :user-agent long-agent)
+                                                          recent-sessions now))))))
 
   (testing "adds risk for admin user"
     (let [recent-sessions [{:ip-address "1.2.3.4" :user-agent "Chrome/120"}]

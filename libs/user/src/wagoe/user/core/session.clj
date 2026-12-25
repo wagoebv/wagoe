@@ -104,6 +104,16 @@
   (filter #(should-cleanup-session? % current-time {:cleanup-grace-period-days 7}) sessions))
 
 ;; Security functions
+(defn storable-user-agent
+  "`user-agent` as it is stored: at most 512 characters, without control
+   characters and lone surrogates. The client writes it, and PostgreSQL
+   refuses text with a NUL (BOU-1251)."
+  [user-agent]
+  (when user-agent
+    (str/replace (subs user-agent 0 (min 512 (count user-agent)))
+                 #"\p{Cntrl}|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]"
+                 "")))
+
 (defn same-ip?
   "Equal and known: two unresolved client addresses are not the same one."
   [a b]

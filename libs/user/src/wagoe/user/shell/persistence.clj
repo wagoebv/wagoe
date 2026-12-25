@@ -27,6 +27,7 @@
             [next.jdbc.transaction :as jdbc-tx]
             [wagoe.platform.ports.database :as protocols]
             [wagoe.user.ports :as ports]
+            [wagoe.user.core.session :as session-core]
             [wagoe.user.core.user :as user-core]
             [wagoe.user.schema :as user-schema]
             [wagoe.platform.shell.persistence-interceptors :as persistence-interceptors]
@@ -445,6 +446,7 @@
       (dissoc :device-info) ;; Remove nested device-info before DB conversion
       (dissoc :remember-me) ;; Remove remember-me flag (used for expiry calculation only)
       (update-present :session-token session-token-hash)
+      (update-present :user-agent session-core/storable-user-agent)
       (update :id type-conversion/uuid->string)
       (update :user-id type-conversion/uuid->string)
       ;; Convert kebab-case to snake_case
@@ -496,6 +498,7 @@
       (update :actor-id #(when % (type-conversion/uuid->string %)))
       (update :target-user-id type-conversion/uuid->string)
       (update :result type-conversion/keyword->string)
+      (update-present :user-agent session-core/storable-user-agent)
       ;; Convert maps to JSON strings for JSONB columns
       (update :changes #(when % (cheshire.core/generate-string %)))
       (update :metadata #(when % (cheshire.core/generate-string %)))
@@ -1548,7 +1551,9 @@
              db-audit (audit-log-entity->db audit-with-metadata)
              query {:insert-into :user_audit_log
                     :values [db-audit]}]
-         (db/execute-update! ctx query)
+         ;; A refused insert would abort the caller's transaction, and with it
+         ;; the attempt a refused sign-in counted (BOU-1251)
+         (db/in-savepoint (db/current-transaction ctx) #(db/execute-update! ctx query))
          audit-with-metadata))
      {:db-ctx ctx}))
 

@@ -137,9 +137,9 @@
                                  recent-sessions)
                        (conj {:factor :new-ip-address :weight 30})
 
-                       ;; New user agent
-                       (not-any? #(= (:user-agent login-context)
-                                     (:user-agent %))
+                       ;; New user agent; a session holds the storable form
+                       (not-any? #(= (session/storable-user-agent (:user-agent login-context))
+                                     (session/storable-user-agent (:user-agent %)))
                                  recent-sessions)
                        (conj {:factor :new-user-agent :weight 20})
 

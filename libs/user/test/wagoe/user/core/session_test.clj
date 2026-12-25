@@ -323,3 +323,18 @@
     (let [sess (make-session)
           invalidated (session/prepare-session-for-invalidation sess later)]
       (is (= later (:revoked-at invalidated))))))
+
+(deftest ^:unit ^:security storable-user-agent-test
+  (let [emoji "\uD83D\uDE00"
+        xs    (apply str (repeat 511 "x"))]
+    (doseq [[in out] {nil              nil
+                      "Chrome/120"     "Chrome/120"
+                      "a\u0000b\nc\u007F" "abc"
+                      (str "a" emoji)  (str "a" emoji)
+                      "a\uD83Db\uDE00" "ab"
+                      "\uD83D\u0000\uDE00" ""
+                      (str xs "xyz")   (str xs "x")
+                      ;; Cut through a pair
+                      (str xs emoji)   xs}]
+      (is (= out (session/storable-user-agent in)))
+      (is (= out (session/storable-user-agent out)) "the same again"))))

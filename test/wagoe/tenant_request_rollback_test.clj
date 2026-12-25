@@ -11,6 +11,7 @@
             [wagoe.tenant.shell.tenant-middleware :as tenant-mw]
             [wagoe.user.ports :as user-ports]
             [wagoe.user.shell.auth :as auth]
+            [wagoe.user.shell.http :as user-http]
             [wagoe.user.shell.lockout :as lockout]
             [wagoe.user.shell.mfa :as mfa]
             [wagoe.user.shell.persistence :as user-persistence]
@@ -169,3 +170,35 @@
                              svc {:user-data {:email "new@example.com" :name "New" :role :user :password "Correct-Horse-A1"}}))]
     (is (= 403 (:status r)))
     (is (some? (user-ports/find-user-by-email users "new@example.com")) "to enrol with")))
+
+(defn- api-login!
+  "What POST /auth/login on a tenant URL answers: {:status :body …}."
+  [svc email password user-agent]
+  (request! #((user-http/login-handler svc)
+              {:parameters {:body {:email email :password password :deviceInfo {:userAgent user-agent}}}})))
+
+(deftest ^:integration ^:security no-user-agent-undoes-a-counted-attempt
+  (let [{:keys [users svc]} (user-service {})
+        dan      (user-ports/register-user svc {:email "dan@example.com" :name "Dan" :password "Correct-Horse-A1" :role :user})
+        attempts #(or (:failed-login-count (user-ports/find-user-by-id users (:id dan))) 0)
+        agents   #(set (mapcat vals (jdbc/execute! (:datasource @ctx) [(str "SELECT user_agent FROM " %1 " WHERE " %2 " = ?") (str (:id dan))])))]
+    (testing "a wrong password is refused and counted, whatever the client calls itself"
+      (doseq [[n user-agent] (map-indexed vector ["curl\u0000/8" (str (apply str (repeat 511 "x")) "\uD83D\uDE00") "\uD83D"])]
+        (is (= 401 (:status (api-login! svc "dan@example.com" "Wrong-Horse-99" user-agent))))
+        (is (= (inc n) (attempts)))))
+    (testing "the right one opens a session"
+      (is (= 200 (:status (api-login! svc "dan@example.com" "Correct-Horse-A1" "curl\u0000/8"))))
+      (is (= #{"curl/8"} (agents "user_sessions" "user_id"))))
+    (is (contains? (agents "user_audit_log" "target_user_id") "curl/8"))))
+
+(deftest ^:integration ^:security a-refused-audit-entry-does-not-undo-a-counted-attempt
+  (let [{:keys [users svc]} (user-service {})
+        eve  (user-ports/register-user svc {:email "eve@example.com" :name "Eve" :password "Correct-Horse-A1" :role :user})
+        sql! #(jdbc/execute! (:datasource @ctx) [%])]
+    (sql! "ALTER TABLE user_audit_log ADD CONSTRAINT no_eve CHECK (target_user_email <> 'eve@example.com') NOT VALID")
+    (try
+      (dotimes [_ 5]
+        (is (= 500 (:status (api-login! svc "eve@example.com" "Wrong-Horse-99" "curl/8")))))
+      (is (= 5 (:failed-login-count (user-ports/find-user-by-id users (:id eve)))))
+      (is (some? (:lockout-until (user-ports/find-user-by-id users (:id eve)))) "locked")
+      (finally (sql! "ALTER TABLE user_audit_log DROP CONSTRAINT no_eve")))))
