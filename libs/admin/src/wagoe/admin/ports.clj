@@ -168,7 +168,7 @@
        Map with records and pagination metadata:
        {:records [{:id ... :email ... :name ...}
                   {:id ... :email ... :name ...}]
-        :total-count 150
+        :total-count 150               ; from 10,000 on, up to 5 seconds old
         :page-size 50
         :page-number 1
         :total-pages 3

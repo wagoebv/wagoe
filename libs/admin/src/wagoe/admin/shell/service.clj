@@ -1250,6 +1250,33 @@
                                      qc (cond-> [:and [:in (col tpk) ids]]
                                           scopes (conj (scope-where tcfg col scopes)))))))))))
 
+(def ^:private remember-from
+  "Counts of fewer rows are fast, and always exact."
+  10000)
+
+(def ^:private remember-ns
+  "How long a count may lag."
+  (* 5 1000000000))
+
+(defn- remembered-count
+  "`(run)`, the answer of counting `query`, or what it answered less than
+   `remember-ns` ago when `(size answer)` was `remember-from` or more (BOU-1257).
+   The key is the whole query, so a user's scopes, and the tenant. Not in another
+   transaction than a tenant's: it may see rows or rights of its own."
+  [{::keys [counts] :as db-ctx} query size run]
+  (if (or (nil? counts)
+          (and (nil? db/*tenant-schema*) (db/current-transaction db-ctx)))
+    (run)
+    (let [k                     [db/*tenant-id* db/*tenant-schema* query]
+          {:keys [answer until]} (get @counts k)]
+      (if (and until (neg? (- (System/nanoTime) until)))
+        answer
+        (let [answer (run)]
+          (when (<= remember-from (size answer))
+            (swap! counts #(assoc (if (< (count %) 1000) % {})
+                                  k {:answer answer :until (+ (System/nanoTime) remember-ns)})))
+          answer)))))
+
 (defn- has-many-counts
   "{parent-id-string n} for has-many column `column` on this page."
   [db-ctx schema-provider entity-config records column]
@@ -1277,14 +1304,14 @@
   (when-let [facet (:facet entity-config)]
     (let [col   ((column-of qc) facet)
           where (list-where (:adapter db-ctx) entity-config qc
-                            (update options :filters dissoc facet))]
-      ;; `value` is reserved in H2, hence facet-value
+                            (update options :filters dissoc facet))
+          ;; `value` is reserved in H2, hence facet-value
+          query (with-from {:select [[col :facet-value] [:%count.* :n]] :group-by [col]} qc where)]
       (into {}
             (map (fn [{:keys [facet-value n]}]
                    [(some-> facet-value param-value str) n]))
-            (db/execute-query! db-ctx
-                               (-> {:select [[col :facet-value] [:%count.* :n]] :group-by [col]}
-                                   (with-from qc where)))))))
+            (remembered-count db-ctx query #(transduce (map :n) + %)
+                              #(db/execute-query! db-ctx query))))))
 
 (defn- summary-values
   "Each `:summary` entry's aggregate over the filtered set, narrowed by its
@@ -1571,8 +1598,8 @@
 
               ; Execute queries
              records (db/execute-query! db-ctx list-query)
-             count-result (db/execute-one! db-ctx count-query)
-             total-count (:total count-result 0)
+             total-count (remembered-count db-ctx count-query identity
+                                           #(:total (db/execute-one! db-ctx count-query) 0))
 
               ; Keys arrive kebab-case from the execution layer builder-fn
              kebab-records (mapv #(typed-record entity-config %) records)
@@ -2154,6 +2181,6 @@
    (create-admin-service db-ctx schema-provider logger error-reporter config event-publisher workflows nil))
   ([db-ctx schema-provider logger error-reporter config event-publisher workflows writers]
    ;; Rows keyed as the schema repository keys columns: `x2y_id` is :x2y-id
-   (let [db-ctx (assoc db-ctx :builder-fn db/as-kebab-maps)]
+   (let [db-ctx (assoc db-ctx :builder-fn db/as-kebab-maps ::counts (atom {}))]
      (cond-> (->AdminService db-ctx schema-provider logger error-reporter config workflows writers)
        event-publisher (->PublishingAdminService db-ctx schema-provider event-publisher)))))
