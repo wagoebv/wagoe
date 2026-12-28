@@ -173,7 +173,10 @@
 
   :plugins [:kaocha.plugin/randomize
             :kaocha.plugin/filter
-            :kaocha.plugin/profiling]
+            :kaocha.plugin/profiling
+            :kaocha.plugin/hooks]
+
+  :kaocha.hooks/pre-load [support.password-hash/cheap!]
 
  ;; Enable metadata-based filtering for focus-meta.
  ;; Examples:

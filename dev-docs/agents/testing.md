@@ -59,6 +59,14 @@ passing tests and a red ✗ for failing tests. It is configured in `tests.edn` a
 `:kaocha/reporter [wagoe.test.reporter/reporter]`. The `dev/` directory is on
 the `:test` classpath via `:extra-paths` in `deps.edn`.
 
+### Password hashing in tests
+
+A hook in `tests.edn` (`support.password-hash/cheap!`) lowers the bcrypt work
+factor to 4 for the whole run, because hashing at the real 12 took a fifth of
+the main suite. The application has no setting for it. A test about the real
+strength binds `support.password-hash/real-work-factor`, as
+`passwords-hash-at-work-factor-12` does.
+
 ### PostgreSQL Test Runs
 
 The default `test` profile uses in-memory H2. There is currently no dedicated
