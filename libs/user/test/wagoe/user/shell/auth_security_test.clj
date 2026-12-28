@@ -60,6 +60,9 @@
 (deftest ^:unit ^:security passwords-hash-at-work-factor-12
   ;; BOU-943. The cost is the third field of buddy-hashers' encoding. The other
   ;; tests hash at a lower one, so put the application's own back.
+  (with-redefs [bcrypt/work-factor 5]
+    (is (= "5" (nth (str/split (auth/hash-password "correct horse") #"\$") 2))
+        "from our constant, not the library's default, which is 12 too"))
   (with-redefs [bcrypt/work-factor password-hash/real-work-factor]
     (let [[alg _salt cost :as hash] (str/split (auth/hash-password "correct horse") #"\$")]
       (is (= "bcrypt+sha512" alg))
