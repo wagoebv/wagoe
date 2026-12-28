@@ -173,10 +173,8 @@
 ;; =============================================================================
 
 (defn- append-html
-  "Append the HTML of `node` to `sb`, the same as `hiccup2.core/html` gives.
-   Hiccup builds a string per element and copies it into its parent's, so a cell
-   is copied once per level above it; this copies it once (BOU-1257). Tags,
-   attributes, escaping and elements without content stay Hiccup's."
+  "Append to `sb` what `hiccup2.core/html` gives for `node`. Hiccup copies a cell
+   once for every element around it; this copies it once (BOU-1257)."
   [^StringBuilder sb node]
   (cond
     (string? node) (.append sb ^String (compiler/escape-html node))
@@ -188,7 +186,7 @@
                              (.append tag)
                              (.append ^String (compiler/render-attr-map attrs))
                              (.append ">"))
-                           (run! #(append-html sb %) content)
+                           (append-html sb content)
                            (doto sb (.append "</") (.append tag) (.append ">")))
                        (.append sb ^String (compiler/render-element node))))
     :else          (.append sb ^String (compiler/render-html node))))

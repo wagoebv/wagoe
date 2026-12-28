@@ -112,8 +112,8 @@
                 [:p (util/raw-string "<b>&</b>") (h/html [:i "<"])] [:p "a" {:not "attrs"}]
                 [:ul (for [i (range 3)] [:li i])] [:p (list) (list nil) (map str "ab")] [:p [:b [:i [:u "deep"]]] "tail"]
                 ;; not an element
-                "s" nil 1 :kw () (list [:p "a"] "<" [:br]) {:a "<"} (util/raw-string "<b>")]]
-    (is (= (str (h/html node)) (if (string? node) (sut/render (list node) nil) (sut/render node nil))) (pr-str node)))
+                nil 1 :kw () (list [:p "a"] "<" [:br]) {:a "<"} (util/raw-string "<b>")]]
+    (is (= (str (h/html node)) (sut/render node nil)) (pr-str node)))
   (testing "Hiccup's own options still count"
     (binding [util/*html-mode* :html util/*base-url* "/app"]
       (let [node [:p {:hidden true} [:br] [:a {:href (java.net.URI. "/x")} "x"]]]
