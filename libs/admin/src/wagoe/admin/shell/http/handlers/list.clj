@@ -125,7 +125,7 @@
                             ;; A link filter's chip names the record, not its id
                             (as-> c (support/with-link-options admin-service schema-provider config c
                                       #(contains? (:filters options) (:key %))))))
-        ;; Not after a write: that list shows what the write did
+        ;; Not in the answer to a write, which shows what it did
         counting (assoc options :recent-counts? (and (= :get (:request-method request))
                                                      (get-in config [:pagination :recent-counts?] true)))
         result (ports/list-entities admin-service entity-name counting)

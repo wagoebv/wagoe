@@ -571,6 +571,9 @@
    [:scopes {:optional true
              :description "Resolved scopes (ADR-041 §4); only rows inside one of them"}
     [:vector [:map-of :keyword [:set :any]]]]
+   [:recent-counts? {:optional true
+                     :description "Whether a total or facet counts of 10,000 or more may be up to 5 seconds old; for showing, not for deciding"}
+    :boolean]
    [:ids {:optional true
           :description "Only these records"}
     [:sequential :any]]])

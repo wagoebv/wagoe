@@ -162,7 +162,8 @@
                  :sort-dir :asc                ; :asc or :desc
                  :search \"john\"                ; Search term
                  :filters {:role :admin        ; Field-specific filters
-                          :active true}}
+                          :active true}
+                 :recent-counts? true}         ; A total of 10,000 or more may be 5 seconds old
 
      Returns:
        Map with records and pagination metadata:

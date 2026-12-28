@@ -1258,30 +1258,35 @@
   "How long a count may lag."
   (* 5 1000000000))
 
+(defn- with-count
+  "`counts` with `entry` under `k`, unless it is a small count or older than the
+   one there."
+  [counts k {:keys [size until] :as entry}]
+  (let [there (:until (get counts k))]
+    (cond
+      (< size remember-from)             (dissoc counts k)
+      (and there (pos? (- there until))) counts
+      (< (count counts) 1000)            (assoc counts k entry)
+      :else                              {k entry})))
+
 (defn- counted
   "`(run)`, the answer of counting `query` for a list with `options`. With
    :recent-counts? it may be one of less than `remember-ns` ago, for the same
    query, so the same scopes, and tenant (BOU-1257)."
   [{::keys [counts] :as db-ctx} {:keys [ids recent-counts?]} query size run]
-  (let [k      [db/*tenant-id* db/*tenant-schema* query]
-        now    (System/nanoTime)
-        recent (when recent-counts? (get @counts k))
-        tx     (db/current-transaction db-ctx)]
-    (cond
-      ;; Another transaction than the tenant's may see rows of its own
-      (and tx (not (identical? tx db/*tenant-transaction*))) (run)
-      (and recent (neg? (- now (:until recent))))            (:answer recent)
-      :else
-      (let [answer (run)
-            entry  {:answer answer :until (+ now remember-ns)}]
+  (let [k       [db/*tenant-id* db/*tenant-schema* query]
+        now     (System/nanoTime)
+        tx      (db/current-transaction db-ctx)
+        ;; Another transaction than the tenant's may see rows of its own
+        shared? (or (nil? tx) (identical? tx db/*tenant-transaction*))
+        recent  (when (and shared? recent-counts?) (get @counts k))]
+    (if (and recent (neg? (- now (:until recent))))
+      (:answer recent)
+      (let [answer (run)]
         ;; An exact count too, so a list after a delete doesn't show the old one.
         ;; Not one for `ids`, which can be a very long key.
-        (when-not ids
-          (swap! counts (fn [m]
-                          (cond
-                            (< (size answer) remember-from)                       (dissoc m k)
-                            (some-> (get m k) :until (- (:until entry)) pos?)     m
-                            :else (assoc (if (< (count m) 1000) m {}) k entry)))))
+        (when (and shared? (not ids))
+          (swap! counts with-count k {:answer answer :size (size answer) :until (+ now remember-ns)}))
         answer))))
 
 (defn- has-many-counts

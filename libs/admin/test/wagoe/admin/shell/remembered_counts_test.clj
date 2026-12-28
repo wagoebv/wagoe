@@ -87,6 +87,15 @@
     (add! "T-5" "open" 42)
     (is (= 5 (total)))))
 
+(deftest ^:unit an-older-count-does-not-replace-a-newer-one
+  (let [with-count @#'service/with-count
+        entry      (fn [size until] {:answer size :size size :until until})
+        newer      (entry 20000 9)]
+    (is (= {:k newer} (with-count {:k newer} :k (entry 10000 5))))
+    (is (= {:k newer} (with-count {:k (entry 10000 5)} :k newer)))
+    (is (= {} (with-count {:k newer} :k (entry 3 10))) "a list that got small")
+    (is (= {:k newer} (with-count (zipmap (range 1000) (repeat newer)) :k newer)) "bounded")))
+
 (deftest ^:integration ^:security a-remembered-count-stays-in-its-tenant
   (with-redefs [service/remember-from 4]
     (let [counts-of (fn [schema id] (binding [db/*tenant-schema* schema db/*tenant-id* id] [(total) (states)]))
