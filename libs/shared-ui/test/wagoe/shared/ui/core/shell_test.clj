@@ -39,11 +39,20 @@
 
 (deftest ^:unit a-page-with-its-own-h1-has-one
   ;; BOU-1191: the topbar title steps aside for the page's heading
-  (doseq [content [[:div [:h1 "Order 7"]] [:div (list [:h1.page-title {:id "t"} "Order 7"])]]]
+  (doseq [content [[:div [:h1 "Order 7"]]
+                   [:div (list [:h1.page-title {:id "t"} "Order 7"])]
+                   [:div [:span "First"] nil (for [n [7]] [:section (list [:h1#t "Order " n])])]]]
     (let [page (shell/admin-shell content {:nav nav :page-title "Orders"})]
       (is (= [[:p {:class "admin-topbar-title"} "Orders"]] (tagged page :p)))
       (is (not-any? #(= "admin-topbar-title" (:class (second %))) (tagged page :h1))
           "the page's own h1 is the one"))))
+
+(deftest ^:unit only-an-h1-is-a-heading-of-its-own
+  (doseq [content [[:div [:h2 "h1"]] [:h10 "No heading"] [:div {:data-tag [:h1]} "h1"] "h1" nil]]
+    (is (= [[:h1 {:class "admin-topbar-title"} "Orders"]]
+           (filterv #(= "admin-topbar-title" (:class (second %)))
+                    (tagged (shell/admin-shell content {:nav nav :page-title "Orders"}) :h1)))
+        (pr-str content))))
 
 (def ^:private groups
   [{:id :user :label "Users" :icon :users

@@ -144,11 +144,20 @@
                            :aria-label       [:t :admin/sidebar-resize]
                            :title            [:t :admin/sidebar-resize]}]]))
 
+(defn- h1-tag? [tag]
+  (and (keyword? tag)
+       (let [^String tag (name tag)]
+         (and (str/starts-with? tag "h1")
+              (or (= 2 (.length tag)) (contains? #{\. \#} (.charAt tag 2)))))))
+
 (defn- own-h1?
-  "Whether `content` renders an h1 of its own."
+  "Whether `content` renders an h1 of its own. A plain walk, as this sees every
+   node of every page: `tree-seq` took over 40% of a list's time (BOU-1257)."
   [content]
-  (some #(and (vector? %) (keyword? (first %)) (= "h1" (re-find #"[^.#]+" (name (first %)))))
-        (tree-seq coll? seq content)))
+  (cond
+    (and (vector? content) (h1-tag? (first content))) true
+    (sequential? content) (reduce (fn [_ child] (if (own-h1? child) (reduced true) false)) false content)
+    :else false))
 
 (defn admin-shell
   "`content` in the shell. `opts`: :user, :page-title, :logo-url, and :nav to
