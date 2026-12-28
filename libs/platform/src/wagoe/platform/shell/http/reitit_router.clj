@@ -866,10 +866,10 @@
    written and will save again, keeps its URL."
   #"(<(?:link|script)\b[^>]*?\s(?:href|src)=\")(/(?!/)[^\"?#]+\.(?:css|js|png|svg|ico|webp))\"")
 
-(defn- next-index
-  "The first index of `s` at or after `i`, or the length of `html`."
-  ^long [^String html ^String s ^long i]
-  (let [found (.indexOf html s (int i))]
+(defn- next-tag
+  "The index of the first `<tag` at or after `i`, or the length of `html`."
+  ^long [^String html tag ^long i]
+  (let [found (.indexOf html (str "<" tag) (int i))]
     (if (neg? found) (.length html) found)))
 
 (defn- replace-asset-refs
@@ -880,21 +880,19 @@
   (let [end     (.length html)
         matcher ^Matcher (re-matcher asset-ref html)
         sb      (StringBuilder. (+ end 512))]
-    ;; html up to `copied` is in sb
-    (loop [copied 0
-           link   (next-index html "<link" 0)
-           script (next-index html "<script" 0)]
+    (loop [from   0
+           link   (next-tag html "link" 0)
+           script (next-tag html "script" 0)]
       (let [at (min link script)]
+        (.append sb html (int from) (int at))
         (if (= at end)
-          (.toString (.append sb html (int copied) (int end)))
+          (.toString sb)
           (let [matched? (.lookingAt (.region matcher (int at) (int end)))
                 from     (long (if matched? (.end matcher) (inc at)))]
-            (when matched?
-              (.append sb html (int copied) (int at))
-              (.append sb ^String (f (re-groups matcher))))
-            (recur (if matched? from copied)
-                   (if (< link from) (next-index html "<link" from) link)
-                   (if (< script from) (next-index html "<script" from) script))))))))
+            (.append sb ^String (if matched? (f (re-groups matcher)) "<"))
+            (recur from
+                   (if (< link from) (next-tag html "link" from) link)
+                   (if (< script from) (next-tag html "script" from) script))))))))
 
 (defn- wrap-asset-versions
   "Add `?v=<digest>` to the stylesheets, scripts and icons an HTML page links,
