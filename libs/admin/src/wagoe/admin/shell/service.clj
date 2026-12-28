@@ -1250,6 +1250,45 @@
                                      qc (cond-> [:and [:in (col tpk) ids]]
                                           scopes (conj (scope-where tcfg col scopes)))))))))))
 
+(def ^:private remember-from
+  "Counts of fewer rows are fast, and always exact."
+  10000)
+
+(def ^:private remember-ns
+  "How long a count may lag."
+  (* 5 1000000000))
+
+(defn- with-count
+  "`counts` with `entry` under `k`, unless it is a small count or older than the
+   one there."
+  [counts k {:keys [size until] :as entry}]
+  (let [there (:until (get counts k))]
+    (cond
+      (< size remember-from)             (dissoc counts k)
+      (and there (pos? (- there until))) counts
+      (< (count counts) 1000)            (assoc counts k entry)
+      :else                              {k entry})))
+
+(defn- counted
+  "`(run)`, the answer of counting `query` for a list with `options`. With
+   :recent-counts? it may be one of less than `remember-ns` ago, for the same
+   query, so the same scopes, and tenant (BOU-1257)."
+  [{::keys [counts] :as db-ctx} {:keys [ids recent-counts?]} query size run]
+  (let [k       [db/*tenant-id* db/*tenant-schema* query]
+        now     (System/nanoTime)
+        tx      (db/current-transaction db-ctx)
+        ;; Another transaction than the tenant's may see rows of its own
+        shared? (or (nil? tx) (identical? tx db/*tenant-transaction*))
+        recent  (when (and shared? recent-counts?) (get @counts k))]
+    (if (and recent (neg? (- now (:until recent))))
+      (:answer recent)
+      (let [answer (run)]
+        ;; An exact count too, so a list after a delete doesn't show the old one.
+        ;; Not one for `ids`, which can be a very long key.
+        (when (and shared? (not ids))
+          (swap! counts with-count k {:answer answer :size (size answer) :until (+ now remember-ns)}))
+        answer))))
+
 (defn- has-many-counts
   "{parent-id-string n} for has-many column `column` on this page."
   [db-ctx schema-provider entity-config records column]
@@ -1277,14 +1316,14 @@
   (when-let [facet (:facet entity-config)]
     (let [col   ((column-of qc) facet)
           where (list-where (:adapter db-ctx) entity-config qc
-                            (update options :filters dissoc facet))]
-      ;; `value` is reserved in H2, hence facet-value
+                            (update options :filters dissoc facet))
+          ;; `value` is reserved in H2, hence facet-value
+          query (with-from {:select [[col :facet-value] [:%count.* :n]] :group-by [col]} qc where)]
       (into {}
             (map (fn [{:keys [facet-value n]}]
                    [(some-> facet-value param-value str) n]))
-            (db/execute-query! db-ctx
-                               (-> {:select [[col :facet-value] [:%count.* :n]] :group-by [col]}
-                                   (with-from qc where)))))))
+            (counted db-ctx options query #(transduce (map :n) + %)
+                     #(db/execute-query! db-ctx query))))))
 
 (defn- summary-values
   "Each `:summary` entry's aggregate over the filtered set, narrowed by its
@@ -1571,8 +1610,8 @@
 
               ; Execute queries
              records (db/execute-query! db-ctx list-query)
-             count-result (db/execute-one! db-ctx count-query)
-             total-count (:total count-result 0)
+             total-count (counted db-ctx options count-query identity
+                                  #(:total (db/execute-one! db-ctx count-query) 0))
 
               ; Keys arrive kebab-case from the execution layer builder-fn
              kebab-records (mapv #(typed-record entity-config %) records)
@@ -2154,6 +2193,6 @@
    (create-admin-service db-ctx schema-provider logger error-reporter config event-publisher workflows nil))
   ([db-ctx schema-provider logger error-reporter config event-publisher workflows writers]
    ;; Rows keyed as the schema repository keys columns: `x2y_id` is :x2y-id
-   (let [db-ctx (assoc db-ctx :builder-fn db/as-kebab-maps)]
+   (let [db-ctx (assoc db-ctx :builder-fn db/as-kebab-maps ::counts (atom {}))]
      (cond-> (->AdminService db-ctx schema-provider logger error-reporter config workflows writers)
        event-publisher (->PublishingAdminService db-ctx schema-provider event-publisher)))))

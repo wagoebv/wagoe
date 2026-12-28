@@ -125,7 +125,10 @@
                             ;; A link filter's chip names the record, not its id
                             (as-> c (support/with-link-options admin-service schema-provider config c
                                       #(contains? (:filters options) (:key %))))))
-        result (ports/list-entities admin-service entity-name options)
+        ;; Not in the answer to a write, which shows what it did
+        counting (assoc options :recent-counts? (and (= :get (:request-method request))
+                                                     (get-in config [:pagination :recent-counts?] true)))
+        result (ports/list-entities admin-service entity-name counting)
         records (support/with-workflow-states config entity-config (:records result))]
     {:entity-config entity-config
      :options options
@@ -138,7 +141,7 @@
                           :page-size (:page-size result)
                           :page      (:page-number result)})
      :permissions (permissions/get-entity-permissions user entity-name entity-config)
-     :display (support/display-with-overview admin-service config request entity-name options records)}))
+     :display (support/display-with-overview admin-service config request entity-name counting records)}))
 
 (defn table-fragment-response
   "The table, or with the filter summary when that is the target, plus the
