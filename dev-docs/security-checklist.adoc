@@ -55,7 +55,7 @@ All headers below are set by the `security-headers` interceptor. No application 
 |Status |Item
 
 |icon:check-circle[]
-|**Password hashing** — Buddy hashers (bcrypt) with configurable work factor
+|**Password hashing** — Buddy hashers (bcrypt) at a fixed work factor of 12
 
 |icon:check-circle[]
 |**JWT tokens** — Signed with `JWT_SECRET` env var. Never hardcode secrets.
