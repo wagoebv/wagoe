@@ -1,7 +1,7 @@
 (ns wagoe.i18n.shell.render
   "Hiccup renderer that resolves [:t ...] markers to strings.
 
-   SHELL FUNCTION: calls hiccup2.core/html (I/O boundary for HTML output).
+   SHELL FUNCTION: I/O boundary for HTML output.
 
    Marker syntax:
      [:t :key]                  → (t-fn :key)
@@ -12,7 +12,7 @@
    Dev mode wraps each resolved marker in:
      [:span {:data-i18n (str key)} translated-string]"
   (:require [clojure.tools.logging :as log]
-            [hiccup2.core :as h]))
+            [hiccup.compiler :as compiler]))
 
 ;; =============================================================================
 ;; Marker detection
@@ -172,10 +172,31 @@
 ;; Render
 ;; =============================================================================
 
+(defn- append-html
+  "Append the HTML of `node` to `sb`, the same as `hiccup2.core/html` gives.
+   Hiccup builds a string per element and copies it into its parent's, so a cell
+   is copied once per level above it; this copies it once (BOU-1257). Tags,
+   attributes, escaping and elements without content stay Hiccup's."
+  [^StringBuilder sb node]
+  (cond
+    (string? node) (.append sb ^String (compiler/escape-html node))
+    (seq? node)    (run! #(append-html sb %) node)
+    (vector? node) (let [[^String tag attrs content] (compiler/normalize-element node)]
+                     (if content
+                       (do (doto sb
+                             (.append "<")
+                             (.append tag)
+                             (.append ^String (compiler/render-attr-map attrs))
+                             (.append ">"))
+                           (run! #(append-html sb %) content)
+                           (doto sb (.append "</") (.append tag) (.append ">")))
+                       (.append sb ^String (compiler/render-element node))))
+    :else          (.append sb ^String (compiler/render-html node))))
+
 (defn render
   "Resolve markers in a Hiccup tree and return an HTML string.
 
-   Calls resolve-markers then hiccup2.core/html.
+   The HTML is what hiccup2.core/html gives for the resolved tree.
 
    Args:
      hiccup - Hiccup data structure
@@ -190,9 +211,9 @@
   ([hiccup t-fn opts]
    (if (string? hiccup)
      hiccup
-     (let [resolved  (resolve-markers hiccup t-fn opts)
-           full-page? (and (vector? resolved) (= :html (first resolved)))
-           html-str  (str (h/html resolved))]
-       (if full-page?
-         (str "<!DOCTYPE html>" html-str)
-         html-str)))))
+     (let [resolved (resolve-markers hiccup t-fn opts)
+           sb       (StringBuilder. 16384)]
+       (when (and (vector? resolved) (= :html (first resolved)))
+         (.append sb "<!DOCTYPE html>"))
+       (append-html sb resolved)
+       (.toString sb)))))
