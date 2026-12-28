@@ -177,6 +177,8 @@
    once for every element around it; this copies it once (BOU-1257)."
   [^StringBuilder sb node]
   (cond
+    ;; `:else` would do; this is a fifth faster over a whole page
+    (string? node) (.append sb ^String (compiler/escape-html node))
     (seq? node)    (run! #(append-html sb %) node)
     (vector? node) (let [[^String tag attrs content] (compiler/normalize-element node)]
                      (if content
