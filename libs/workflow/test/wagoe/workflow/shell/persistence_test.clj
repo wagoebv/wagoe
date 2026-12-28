@@ -312,9 +312,10 @@
         (is (= (:id (ports/find-instance-by-entity @test-store :app/invoice id))
                (get-in (admin-ports/entity-workflows port :app/invoice [id]) [id :instance-id])))))
     (testing "an app's own store is read through the port, with the same answer"
-      (let [own (reify ports/IWorkflowStore
-                  (find-instance-by-entity [_ entity-type id]
-                    (ports/find-instance-by-entity @test-store entity-type id)))]
+      (let [own #_{:clj-kondo/ignore [:missing-protocol-method]}
+            (reify ports/IWorkflowStore
+              (find-instance-by-entity [_ entity-type id]
+                (ports/find-instance-by-entity @test-store entity-type id)))]
         (is (= want (admin-ports/entity-workflows (admin-adapter/create-entity-workflows own) :app/invoice ids)))))))
 
 ;; =============================================================================
