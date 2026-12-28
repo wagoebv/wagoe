@@ -252,7 +252,7 @@ Tokens" of `wagoe-admin.css`.
 * Button-wrapper forms (logout, delete, revoke) get no class
 * Page header pattern: `h1` + `p` in a plain `[:div]`, with `.page-actions` as sibling
 * Tables: `[:div.table-wrapper > table.data-table]`
-* A list of 10,000 rows or more remembers its total and tab counts for 5 seconds, per user scope and tenant; the rows are always current
+* A list page may show a total and tab counts of 10,000 or more that are up to 5 seconds old; its rows are always current. Users with the same scopes and tenant share them, so set `:pagination {:recent-counts? false}` when the database itself hides rows per user (row-level security)
 
 == Testing
 

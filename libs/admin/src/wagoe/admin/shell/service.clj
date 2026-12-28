@@ -1258,24 +1258,31 @@
   "How long a count may lag."
   (* 5 1000000000))
 
-(defn- remembered-count
-  "`(run)`, the answer of counting `query`, or what it answered less than
-   `remember-ns` ago when `(size answer)` was `remember-from` or more (BOU-1257).
-   The key is the whole query, so a user's scopes, and the tenant. Not in another
-   transaction than a tenant's: it may see rows or rights of its own."
-  [{::keys [counts] :as db-ctx} query size run]
-  (if (or (nil? counts)
-          (and (nil? db/*tenant-schema*) (db/current-transaction db-ctx)))
-    (run)
-    (let [k                     [db/*tenant-id* db/*tenant-schema* query]
-          {:keys [answer until]} (get @counts k)]
-      (if (and until (neg? (- (System/nanoTime) until)))
-        answer
-        (let [answer (run)]
-          (when (<= remember-from (size answer))
-            (swap! counts #(assoc (if (< (count %) 1000) % {})
-                                  k {:answer answer :until (+ (System/nanoTime) remember-ns)})))
-          answer)))))
+(defn- counted
+  "`(run)`, the answer of counting `query` for a list with `options`. With
+   :recent-counts? it may be one of less than `remember-ns` ago, for the same
+   query, so the same scopes, and tenant (BOU-1257)."
+  [{::keys [counts] :as db-ctx} {:keys [ids recent-counts?]} query size run]
+  (let [k      [db/*tenant-id* db/*tenant-schema* query]
+        now    (System/nanoTime)
+        recent (when recent-counts? (get @counts k))
+        tx     (db/current-transaction db-ctx)]
+    (cond
+      ;; Another transaction than the tenant's may see rows of its own
+      (and tx (not (identical? tx db/*tenant-transaction*))) (run)
+      (and recent (neg? (- now (:until recent))))            (:answer recent)
+      :else
+      (let [answer (run)
+            entry  {:answer answer :until (+ now remember-ns)}]
+        ;; An exact count too, so a list after a delete doesn't show the old one.
+        ;; Not one for `ids`, which can be a very long key.
+        (when-not ids
+          (swap! counts (fn [m]
+                          (cond
+                            (< (size answer) remember-from)                       (dissoc m k)
+                            (some-> (get m k) :until (- (:until entry)) pos?)     m
+                            :else (assoc (if (< (count m) 1000) m {}) k entry)))))
+        answer))))
 
 (defn- has-many-counts
   "{parent-id-string n} for has-many column `column` on this page."
@@ -1310,8 +1317,8 @@
       (into {}
             (map (fn [{:keys [facet-value n]}]
                    [(some-> facet-value param-value str) n]))
-            (remembered-count db-ctx query #(transduce (map :n) + %)
-                              #(db/execute-query! db-ctx query))))))
+            (counted db-ctx options query #(transduce (map :n) + %)
+                     #(db/execute-query! db-ctx query))))))
 
 (defn- summary-values
   "Each `:summary` entry's aggregate over the filtered set, narrowed by its
@@ -1598,8 +1605,8 @@
 
               ; Execute queries
              records (db/execute-query! db-ctx list-query)
-             total-count (remembered-count db-ctx count-query identity
-                                           #(:total (db/execute-one! db-ctx count-query) 0))
+             total-count (counted db-ctx options count-query identity
+                                  #(:total (db/execute-one! db-ctx count-query) 0))
 
               ; Keys arrive kebab-case from the execution layer builder-fn
              kebab-records (mapv #(typed-record entity-config %) records)

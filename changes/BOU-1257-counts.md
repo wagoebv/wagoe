@@ -1,4 +1,4 @@
 ### Changed
 
-- **Admin lists of 10,000 rows or more remember their total and tab counts for 5 seconds** (BOU-1257).
-  The rows are always up to date; smaller lists count every time. For an exact number call `count-entities`.
+- **Admin list pages may show a total and tab counts of 10,000 or more that are up to 5 seconds old** (BOU-1257).
+  With row-level security per user in the database, set `:pagination {:recent-counts? false}`. Otherwise nothing to do.
