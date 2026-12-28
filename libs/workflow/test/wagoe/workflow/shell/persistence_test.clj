@@ -16,6 +16,7 @@
             [wagoe.platform.shell.database.migrations :as mig]
             [clojure.string :as str]
             [migratus.core :as migratus]
+            [next.jdbc :as jdbc]
             [support.test-db :as test-db])
   (:import [java.util UUID]
            [java.time Instant]))
@@ -281,6 +282,41 @@
     (testing "every instance of the entity is removed"
       (is (= 2 (admin-ports/remove-entity-workflows! port nil :invoice entity-id)))
       (is (nil? (ports/find-instance-by-entity @test-store :invoice entity-id))))))
+
+(deftest ^:integration the-admin-reads-a-page-of-workflows-in-one-query
+  (let [ids    (vec (repeatedly 4 #(UUID/randomUUID)))
+        now    (Instant/now)
+        save!  (fn [id state overrides]
+                 (:id (ports/save-instance! @test-store (make-instance (merge {:entity-type :app/invoice :entity-id id
+                                                                               :current-state state} overrides)))))
+        ;; The newest saved first, so the order of the rows can't hide a missing sort
+        newest (save! (ids 0) :paid {:created-at now})
+        _      (save! (ids 0) :old {:created-at (.minusSeconds now 60) :workflow-id :refund-workflow})
+        bare   (save! (ids 1) :queued {:entity-type :invoice})
+        _      (save! (ids 2) :other {:entity-type :parcel})
+        want   {(ids 0) {:instance-id newest :workflow-id :order-workflow :state :paid}
+                (ids 1) {:instance-id bare :workflow-id :order-workflow :state :queued}}
+        reads  (atom 0)
+        counted (fn [f] (fn [& args] (swap! reads inc) (apply f args)))
+        port   (admin-adapter/create-entity-workflows @test-store)]
+    (with-redefs [jdbc/execute! (counted jdbc/execute!)
+                  jdbc/execute-one! (counted jdbc/execute-one!)]
+      (is (= want (admin-ports/entity-workflows port :app/invoice ids)))
+      (is (= 1 @reads))
+      (is (= {} (admin-ports/entity-workflows port :app/invoice [])))
+      (is (= 1 @reads) "no ids, no query"))
+    (testing "one timestamp, three workflows: the one find-instance-by-entity picks"
+      (let [id (UUID/randomUUID)]
+        (doseq [workflow [:a :b :c]]
+          (save! id workflow {:workflow-id workflow :created-at now}))
+        (is (= (:id (ports/find-instance-by-entity @test-store :app/invoice id))
+               (get-in (admin-ports/entity-workflows port :app/invoice [id]) [id :instance-id])))))
+    (testing "an app's own store is read through the port, with the same answer"
+      (let [own #_{:clj-kondo/ignore [:missing-protocol-method]}
+            (reify ports/IWorkflowStore
+              (find-instance-by-entity [_ entity-type id]
+                (ports/find-instance-by-entity @test-store entity-type id)))]
+        (is (= want (admin-ports/entity-workflows (admin-adapter/create-entity-workflows own) :app/invoice ids)))))))
 
 ;; =============================================================================
 ;; A namespaced workflow id (BOU-1156)
