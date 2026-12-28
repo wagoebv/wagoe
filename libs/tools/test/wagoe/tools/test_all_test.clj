@@ -106,3 +106,36 @@
     (is (= #{"user"} (test-all/local-libs ["bb.edn" "libs/user/src/x.clj" "CHANGELOG.md"]))))
   (testing "a hook change runs the tools tests, which test the hooks"
     (is (= #{"tools"} (test-all/local-libs [".githooks/pre-commit"])))))
+
+(deftest ^:unit split-main-runs-every-suite-once
+  (let [suites   (tests-edn-suites)
+        suites-of (fn [groups] (mapcat #(map (fn [s] (subs s 1)) (drop 2 (:cmd %))) groups))]
+    (testing "every suite of tests.edn is in exactly one group"
+      (is (= (sort suites) (sort (suites-of (test-all/split-main suites))))))
+    (testing "a suite nobody put in a group still runs"
+      (is (some #{"brand-new"} (suites-of (test-all/split-main (conj suites "brand-new"))))))
+    (testing "a named suite that is gone is left out, and no group is without suites"
+      ;; kaocha without a suite runs all of them
+      (is (= ["core"] (suites-of (test-all/split-main ["core"]))))
+      (is (= 1 (count (test-all/split-main ["core"])))))))
+
+(deftest ^:unit main-jvms-fit-the-machine
+  (doseq [[cores gb override jvms] [[10 24 nil 4] [64 256 nil 4] [4 16 nil 2] [10 8 nil 2]
+                                    [2 4 nil 1] [1 1 nil 1] [10 nil nil 4] [10 24 "1" 1] [2 4 "3" 3] [10 24 "0" 1]]]
+    (is (= jvms (test-all/main-jvms cores gb override)) (pr-str cores gb override))))
+
+(deftest ^:unit side-by-side-reports-each-group
+  (let [sh      (fn [id script] {:id id :label (name id) :dir "." :cmd ["sh" "-c" script]})
+        results (atom nil)
+        out     (with-out-str
+                  (reset! results (test-all/run-side-by-side
+                                   2 [(sh :green "echo noise; echo '3 tests, 4 assertions, 0 failures.'")
+                                      (sh :red "echo 'FAIL in the-test'; echo to-stderr >&2; exit 2")
+                                      (sh :third "echo '1 tests, 1 assertions, 0 failures.'")])))]
+    (testing "results come back in order, more groups than JVMs too"
+      (is (= [[:green 0] [:red 2] [:third 0]] (map (juxt :id :exit) @results))))
+    (testing "a red group shows all it printed, a green one its counts"
+      (is (str/includes? out "FAIL in the-test"))
+      (is (str/includes? out "to-stderr"))
+      (is (str/includes? out "3 tests, 4 assertions, 0 failures."))
+      (is (not (str/includes? out "noise"))))))

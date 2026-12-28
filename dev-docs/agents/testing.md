@@ -28,6 +28,13 @@ excluded (`e2e`, which needs Chromium installed — run it with `bb e2e`, which
 starts a server on :3100 and tears it down). The merge queue runs e2e on every PR
 (BOU-1026); run `bb e2e` yourself for UI changes.
 
+It splits the main suite over at most four JVMs that run side by side, fewer on
+a small machine: two cores and 4 GB each. `bb test:tools` runs after them. A
+group prints its counts when it is done, and its whole output when it fails.
+`WAGOE_TEST_JVMS=1 bb test:all` runs everything one by one and shows every test.
+A suite added to `tests.edn` joins the last group by itself; `main-groups` in
+`wagoe.tools.test-all` holds the split.
+
 None of the surfaces enumerate namespaces: the standalone libs let kaocha
 discover `test/`, and the rest discover from disk. An earlier `bb test:wagoe-cli`
 hardcoded four requires and had already drifted, silently skipping
