@@ -87,7 +87,7 @@
   "Suites of tests.edn that take about equally long together. `split-main` puts
    every suite not named here in one more group, so a new one always runs.
    Groups share Redis and MySQL: a test that flushes a Redis database needs one
-   no other suite uses (jobs 14, cache 15, realtime 13)."
+   no other suite uses (realtime 12, jobs 13 and 14, cache 15)."
   [["app"]
    ["user" "test" "scaffolder" "ai" "tenant"]
    ["events" "cache" "jobs"]])
@@ -243,7 +243,7 @@
   (let [printer (Object.)
         run     (bound-fn* (fn [surface]
                              (let [{:keys [label exit out duration-ms] :as result}
-                                   (execute surface {:out :string :err :out})]
+                                   (execute surface {:in :inherit :out :string :err :out})]
                                (locking printer
                                  (println)
                                  (println (bold (str "── " label)) (dim (format "%.1fs" (/ duration-ms 1000.0))))

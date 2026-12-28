@@ -27,7 +27,7 @@
 (defn with-mgr [f]
   (if (redis-available?)
     ;; Its own database, as it is flushed: the events suite may be using 0.
-    (let [pool (JedisPool. (JedisPoolConfig.) "localhost" 6379 2000 nil 13)
+    (let [pool (JedisPool. (JedisPoolConfig.) "localhost" 6379 2000 nil 12)
           mgr (rpub/create-redis-pubsub-manager pool {:prefix "rt-test"})]
       (binding [*mgr* mgr *pool* pool]
         (try (f)
