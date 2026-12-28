@@ -26,8 +26,9 @@
   (clean nil)
   (b/copy-dir {:src-dirs   ["src" "resources"]
                :target-dir class-dir})
+  ;; compile-all adds the modules, which load by name when the app starts.
   (b/compile-clj {:basis      (basis)
-                  :ns-compile '[shop.main]
+                  :ns-compile '[shop.main wagoe.platform.shell.compile-all]
                   :class-dir  class-dir})
   (b/uber {:class-dir class-dir
            :uber-file uber-file

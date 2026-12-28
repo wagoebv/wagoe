@@ -209,10 +209,19 @@ cleanup
 # One processor: the build resolves in parallel otherwise (BOU-1231).
 JAVA_OPTS=-XX:ActiveProcessorCount=1 clojure -T:build uber > /tmp/shop-uber.log 2>&1 \
   || { log_excerpt /tmp/shop-uber.log 30; fail "clojure -T:build uber failed"; }
-java -jar target/shop-0.1.0.jar > /tmp/shop-jar.log 2>&1 &
+java -Xlog:class+load:file=/tmp/shop-classes.log -jar target/shop-0.1.0.jar > /tmp/shop-jar.log 2>&1 &
 APP_PID=$!
 wait_for_health /tmp/shop-jar.log
 ok "the uberjar builds and boots on WAG_ENV=test with no external services"
+# A class from the jar names the jar as its source; one that Clojure compiled
+# while starting does not (BOU-1255).
+grep -E '\] (wagoe|shop)\.' /tmp/shop-classes.log > /tmp/shop-own-classes.log \
+  || fail "the class log names no class of the app"
+if grep -v 'shop-0.1.0.jar' /tmp/shop-own-classes.log > /tmp/shop-compiled.log; then
+  log_excerpt /tmp/shop-compiled.log 10
+  fail "the uberjar compiled the namespaces above while starting"
+fi
+ok "the uberjar starts without compiling a namespace of the app or of Wagoe"
 cleanup
 
 # ── examples/stores ─────────────────────────────────────────────────────────
