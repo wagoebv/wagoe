@@ -85,7 +85,9 @@
 
 (def ^:private main-groups
   "Suites of tests.edn that take about equally long together. `split-main` puts
-   every suite not named here in one more group, so a new one always runs."
+   every suite not named here in one more group, so a new one always runs.
+   Groups share Redis and MySQL: a test that flushes a Redis database needs one
+   no other suite uses (jobs 14, cache 15, realtime 13)."
   [["app"]
    ["user" "test" "scaffolder" "ai" "tenant"]
    ["events" "cache" "jobs"]])
@@ -98,8 +100,8 @@
           :let  [ids (filter (set suites) group)]
           :when (seq ids)]
       {:id    (keyword (str "main-" (first ids)))
-       :label (str "main suite: " (str/join " " (take 5 ids))
-                   (when (< 5 (count ids)) (str " and " (- (count ids) 5) " more")))
+       :label (str "main suite: " (str/join " " (take 3 ids))
+                   (when (< 3 (count ids)) (str " and " (- (count ids) 3) " more")))
        :dir   "."
        :cmd   (into ["clojure" main-suite-aliases] (map #(str ":" %)) ids)})))
 
@@ -154,21 +156,54 @@
    \"FAIL main suite\" alone sent me looking for a failing test that was not
    there. It was `1 errors, 0 failures`, which reads as green if you grep for
    failures (BOU-377)."
-  [{:keys [cmd exit]}]
+  [{:keys [cmd exit out]}]
   (when-not (zero? exit)
+    (when out (println out))
     (println (red (format "   %s exited %d — look for `errors` as well as `failures` above"
                           (str/join " " cmd) exit)))))
 
+(def ^:private running
+  "The processes to stop with us; nil once we are stopping."
+  (atom #{}))
+
+(def ^:private stop-children-on-exit
+  (delay (.addShutdownHook (Runtime/getRuntime)
+                           (Thread. (fn []
+                                      (locking running
+                                        (run! process/destroy-tree @running)
+                                        (reset! running nil)))))))
+
+(defn- start
+  "Start `cmd`, or return nil when we are stopping. Shares a lock with the
+   shutdown hook: after Ctrl-C a free thread still takes the next surface, and
+   nothing would stop that one."
+  [cmd opts]
+  @stop-children-on-exit
+  (locking running
+    (when @running
+      (let [child (process/process cmd opts)]
+        (swap! running conj child)
+        child))))
+
 (defn- execute
   "Run one surface with `opts` for the process. Returns it with :exit,
-   :duration-ms and, when `opts` captures it, :out."
+   :duration-ms and, when `opts` captures it, :out. One that can't start is a
+   failed one."
   [{:keys [dir cmd] :as surface} opts]
-  (let [start  (System/currentTimeMillis)
-        result (apply process/shell (merge {:dir dir :extra-env (test-env) :continue true} opts) cmd)]
+  (let [started (System/currentTimeMillis)
+        result  (try
+                  (if-let [child (start cmd (merge {:dir dir :extra-env (test-env)} opts))]
+                    (let [result @child]
+                      (locking running (when @running (swap! running disj child)))
+                      result)
+                    {:exit 130})
+                  (catch Exception e
+                    {:exit 1 :out (ex-message e)}))]
     (assoc surface
            :exit (:exit result)
-           :out (:out result)
-           :duration-ms (- (System/currentTimeMillis) start))))
+           ;; A stream when the output went to the screen.
+           :out (when (string? (:out result)) (:out result))
+           :duration-ms (- (System/currentTimeMillis) started))))
 
 (defn- run-surface
   "Run one surface, streaming its output."
@@ -176,7 +211,7 @@
   (println)
   (println (bold (str "── " label)))
   (println (dim (str "   " (str/join " " cmd) (when-not (= "." dir) (str "   (in " dir ")")))))
-  (doto (execute surface {}) print-failure))
+  (doto (execute surface {:inherit true}) print-failure))
 
 (defn- memory-gb
   "This machine's memory, or nil when it can't be read."
@@ -208,11 +243,12 @@
   (let [printer (Object.)
         run     (bound-fn* (fn [surface]
                              (let [{:keys [label exit out duration-ms] :as result}
-                                   (execute surface {:out :string :err :out :shutdown process/destroy-tree})]
+                                   (execute surface {:out :string :err :out})]
                                (locking printer
                                  (println)
                                  (println (bold (str "── " label)) (dim (format "%.1fs" (/ duration-ms 1000.0))))
-                                 (println (or (when (zero? exit) (last (re-seq #".*\d+ tests, .*" out))) out))
+                                 (when (zero? exit)
+                                   (println (or (last (re-seq #".*\d+ tests, .*" out)) out)))
                                  (print-failure result)
                                  (flush))
                                (dissoc result :out))))
@@ -220,6 +256,15 @@
     (try
       (mapv deref (.invokeAll ^ExecutorService pool (mapv #(fn [] (run %)) surfaces)))
       (finally (.shutdown ^ExecutorService pool)))))
+
+(defn run-all
+  "Run `all`, `n` at once but for those that must run :alone?."
+  [n all]
+  (if (= 1 n)
+    (mapv run-surface all)
+    (into (run-side-by-side n (remove :alone? all))
+          (map run-surface)
+          (filter :alone? all))))
 
 (defn- report [results]
   (println)
@@ -353,15 +398,9 @@
           (println (red (str "surface directory missing for " label ": " dir)))
           (System/exit 2)))
       (let [n       (jvms)
-            all     (surfaces-for n)
-            results (if (= 1 n)
-                      (mapv run-surface all)
-                      (do
-                        ;; Once, not by every JVM at the same time.
-                        (process/shell "clojure" "-P" main-suite-aliases)
-                        (into (run-side-by-side n (remove :alone? all))
-                              (map run-surface)
-                              (filter :alone? all))))
+            ;; Resolve the classpath once, not in every JVM at the same time.
+            _       (process/shell "clojure" "-P" main-suite-aliases)
+            results (run-all n (surfaces-for n))
             failed  (report results)]
         (System/exit (if (pos? failed) 1 0))))))
 
