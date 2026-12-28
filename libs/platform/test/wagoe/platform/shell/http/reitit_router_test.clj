@@ -1061,6 +1061,19 @@
     (testing "only HTML is rewritten"
       (is (= page (:body (handler {:request-method :get :uri "/json" :headers {}})))))))
 
+(deftest ^:unit asset-refs-are-found-as-the-expression-finds-them
+  (let [asset-ref @#'reitit/asset-ref
+        f         (fn [[_ attr path]] (str attr path "?v=1\""))
+        pieces    ["<link href=\"/a.css\">" "<link rel=\"icon\" href=\"/b.svg\" />" "<script defer src=\"/c.js\"></script>"
+                   "<link href=\"//cdn/d.css\">" "<script>let a = '<link';</script>" "<linked href=\"/e.css\">" "<LINK href=\"/f.css\">"
+                   "<link " "<script" "<link <script src=\"/g.js\">" "<link\nhref=\"/h.css\">" "<img src=\"/i.png\">" "<link href=\"/j.css?x\">"
+                   "<link href=\"/$1\\.css\">" "text < é >" ""]]
+    (doseq [a pieces, b pieces, c pieces
+            :let [html (str a b "<p>" c)]]
+      (is (= (str/replace html asset-ref f) (#'reitit/replace-asset-refs html f)) html))
+    (is (= "<link href=\"/a.css?v=1\">x<script src=\"/c.js?v=1\">"
+           (#'reitit/replace-asset-refs "<link href=\"/a.css\">x<script src=\"/c.js\">" f)))))
+
 (deftest ^:contract a-matching-validator-answers-304-without-a-body
   (let [etag (get-in (static-asset-response) [:headers "ETag"])
         resp (static-asset-response {:headers {"if-none-match" etag}})]

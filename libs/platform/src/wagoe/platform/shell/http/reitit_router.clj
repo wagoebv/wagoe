@@ -42,6 +42,7 @@
            [org.apache.commons.fileupload2.core FileUploadException FileUploadSizeException]
            [org.eclipse.jetty.http HttpException]
            [java.security MessageDigest]
+           [java.util.regex Matcher]
            [java.util.zip GZIPOutputStream]))
 
 ;; =============================================================================
@@ -865,6 +866,36 @@
    written and will save again, keeps its URL."
   #"(<(?:link|script)\b[^>]*?\s(?:href|src)=\")(/(?!/)[^\"?#]+\.(?:css|js|png|svg|ico|webp))\"")
 
+(defn- next-index
+  "The first index of `s` at or after `i`, or the length of `html`."
+  ^long [^String html ^String s ^long i]
+  (let [found (.indexOf html s (int i))]
+    (if (neg? found) (.length html) found)))
+
+(defn- replace-asset-refs
+  "`(str/replace html asset-ref f)`, but the expression is tried only where a
+   <link> or <script> starts: over a whole page it cost 8 to 12% of the time of
+   an admin list (BOU-1257)."
+  ^String [^String html f]
+  (let [end     (.length html)
+        matcher ^Matcher (re-matcher asset-ref html)
+        sb      (StringBuilder. (+ end 512))]
+    ;; html up to `copied` is in sb
+    (loop [copied 0
+           link   (next-index html "<link" 0)
+           script (next-index html "<script" 0)]
+      (let [at (min link script)]
+        (if (= at end)
+          (.toString (.append sb html (int copied) (int end)))
+          (let [matched? (.lookingAt (.region matcher (int at) (int end)))
+                from     (long (if matched? (.end matcher) (inc at)))]
+            (when matched?
+              (.append sb html (int copied) (int at))
+              (.append sb ^String (f (re-groups matcher))))
+            (recur (if matched? from copied)
+                   (if (< link from) (next-index html "<link" from) link)
+                   (if (< script from) (next-index html "<script" from) script))))))))
+
 (defn- wrap-asset-versions
   "Add `?v=<digest>` to the stylesheets, scripts and icons an HTML page links,
    so a changed asset is a new URL and `cache-headers` may let the browser
@@ -875,7 +906,7 @@
     (let [response (handler request)]
       (if (and (string? (:body response))
                (some-> (ring-response/get-header response "Content-Type") (str/includes? "text/html")))
-        (update response :body str/replace asset-ref
+        (update response :body replace-asset-refs
                 (fn [[_ attr path]]
                   (str attr path (some->> (asset-version path) (str "?v=")) "\"")))
         response))))
