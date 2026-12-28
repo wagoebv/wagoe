@@ -25,7 +25,8 @@
             [clojure.string :as str]
             [wagoe.tools.ansi :refer [bold green red yellow dim]]
             [wagoe.tools.ci-changes :as ci-changes]
-            [wagoe.tools.test-services :as test-services]))
+            [wagoe.tools.test-services :as test-services])
+  (:import [java.util.concurrent ExecutorService Executors]))
 
 ;; =============================================================================
 ;; Surfaces
@@ -62,6 +63,8 @@
    {:id    :tools
     :label "wagoe-tools unit tests"
     :dir   "."
+    ;; Not known to be safe beside other tests, so it runs after them.
+    :alone? true
     :cmd   ["bb" "test:tools"]}
    {:id    :agents
     :label "AGENTS.md generator tests"
@@ -79,6 +82,41 @@
     :label "wagoe-mcp (standalone lib)"
     :dir   "libs/wagoe-mcp"
     :cmd   ["clojure" "-M:test"]}])
+
+(def ^:private main-groups
+  "Suites of tests.edn that take about equally long together. `split-main` puts
+   every suite not named here in one more group, so a new one always runs.
+   Groups share Redis and MySQL: a test that flushes a Redis database needs one
+   no other suite uses (realtime 12, jobs 13 and 14, cache 15)."
+  [["app"]
+   ["user" "test" "scaffolder" "ai" "tenant"]
+   ["events" "cache" "jobs"]])
+
+(defn split-main
+  "One surface per group of `suites`, the ids in tests.edn, to run side by side."
+  [suites]
+  (let [named (set (flatten main-groups))]
+    (for [group (conj main-groups (vec (remove named suites)))
+          :let  [ids (filter (set suites) group)]
+          :when (seq ids)]
+      {:id    (keyword (str "main-" (first ids)))
+       :label (str "main suite: " (str/join " " (take 3 ids))
+                   (when (< 3 (count ids)) (str " and " (- (count ids) 3) " more")))
+       :dir   "."
+       :cmd   (into ["clojure" main-suite-aliases] (map #(str ":" %)) ids)})))
+
+(defn- tests-edn-suites []
+  (:tests (edn/read-string {:default (fn [_ v] v)} (slurp "tests.edn"))))
+
+(defn- surfaces-for
+  "What `bb test:all` runs with `n` JVMs: `surfaces`, the main suite split when
+   there is more than one."
+  [n]
+  (if (= 1 n)
+    surfaces
+    (into (vec (split-main (map (comp name :id) (tests-edn-suites))))
+          (remove (comp #{:main} :id))
+          surfaces)))
 
 ;; Surfaces deliberately NOT run here, recorded so their absence is a decision
 ;; rather than an oversight — silence about what is skipped is how a runner
@@ -112,26 +150,121 @@
 ;; Running
 ;; =============================================================================
 
+(defn- print-failure
+  "Name what exited non-zero, and with what. A surface can fail without a
+   failing test — an error in a fixture, a namespace that will not load — and
+   \"FAIL main suite\" alone sent me looking for a failing test that was not
+   there. It was `1 errors, 0 failures`, which reads as green if you grep for
+   failures (BOU-377)."
+  [{:keys [cmd exit out]}]
+  (when-not (zero? exit)
+    (when out (println out))
+    (println (red (format "   %s exited %d — look for `errors` as well as `failures` above"
+                          (str/join " " cmd) exit)))))
+
+(def ^:private running
+  "The processes to stop with us; nil once we are stopping."
+  (atom #{}))
+
+(def ^:private stop-children-on-exit
+  (delay (.addShutdownHook (Runtime/getRuntime)
+                           (Thread. (fn []
+                                      (locking running
+                                        (run! process/destroy-tree @running)
+                                        (reset! running nil)))))))
+
+(defn- start
+  "Start `cmd`, or return nil when we are stopping. Shares a lock with the
+   shutdown hook: after Ctrl-C a free thread still takes the next surface, and
+   nothing would stop that one."
+  [cmd opts]
+  @stop-children-on-exit
+  (locking running
+    (when @running
+      (let [child (process/process cmd opts)]
+        (swap! running conj child)
+        child))))
+
+(defn- execute
+  "Run one surface with `opts` for the process. Returns it with :exit,
+   :duration-ms and, when `opts` captures it, :out. One that can't start is a
+   failed one."
+  [{:keys [dir cmd] :as surface} opts]
+  (let [started (System/currentTimeMillis)
+        result  (try
+                  (if-let [child (start cmd (merge {:dir dir :extra-env (test-env)} opts))]
+                    (let [result @child]
+                      (locking running (when @running (swap! running disj child)))
+                      result)
+                    {:exit 130})
+                  (catch Exception e
+                    {:exit 1 :out (ex-message e)}))]
+    (assoc surface
+           :exit (:exit result)
+           ;; A stream when the output went to the screen.
+           :out (when (string? (:out result)) (:out result))
+           :duration-ms (- (System/currentTimeMillis) started))))
+
 (defn- run-surface
-  "Run one surface, streaming its output. Returns the surface with :exit and
-   :duration-ms added."
+  "Run one surface, streaming its output."
   [{:keys [label dir cmd] :as surface}]
   (println)
   (println (bold (str "── " label)))
   (println (dim (str "   " (str/join " " cmd) (when-not (= "." dir) (str "   (in " dir ")")))))
-  (let [start (System/currentTimeMillis)
-        {:keys [exit]} (apply process/shell
-                              {:dir dir :extra-env (test-env) :continue true}
-                              cmd)]
-    ;; Name what exited non-zero, and with what. A surface can fail without a
-    ;; failing test — an error in a fixture, a namespace that will not load — and
-    ;; "FAIL main suite" alone sent me looking for a failing test that was not
-    ;; there. It was `1 errors, 0 failures`, which reads as green if you grep for
-    ;; failures (BOU-377).
-    (when-not (zero? exit)
-      (println (red (format "   %s exited %d — look for `errors` as well as `failures` above"
-                            (str/join " " cmd) exit))))
-    (assoc surface :exit exit :duration-ms (- (System/currentTimeMillis) start))))
+  (doto (execute surface {:inherit true}) print-failure))
+
+(defn- memory-gb
+  "This machine's memory, or nil when it can't be read."
+  []
+  (try
+    (if (fs/exists? "/proc/meminfo")
+      (quot (parse-long (second (re-find #"MemTotal:\s+(\d+)" (slurp "/proc/meminfo")))) 1048576)
+      (quot (parse-long (str/trim (:out (process/shell {:out :string :err :string} "sysctl -n hw.memsize"))))
+            1073741824))
+    (catch Exception _ nil)))
+
+(defn main-jvms
+  "How many JVMs run side by side: two cores and 4 GB each, at most one per
+   group of the main suite. `override` is WAGOE_TEST_JVMS."
+  [cores gb override]
+  (or (some-> override parse-long (max 1))
+      (max 1 (min (inc (count main-groups)) (quot cores 2) (if gb (quot gb 4) cores)))))
+
+(defn- jvms []
+  (main-jvms (.availableProcessors (Runtime/getRuntime)) (memory-gb) (System/getenv "WAGOE_TEST_JVMS")))
+
+(defn run-side-by-side
+  "Run `surfaces`, at most `n` at once. Their output would mix, so each prints
+   when it is done: its counts when green, everything when red."
+  [n surfaces]
+  (println)
+  (println (bold (str "Up to " n " side by side; each prints when it is done")))
+  (println (dim "   WAGOE_TEST_JVMS=1 runs them one by one and shows every test"))
+  (let [printer (Object.)
+        run     (bound-fn* (fn [surface]
+                             (let [{:keys [label exit out duration-ms] :as result}
+                                   (execute surface {:in :inherit :out :string :err :out})]
+                               (locking printer
+                                 (println)
+                                 (println (bold (str "── " label)) (dim (format "%.1fs" (/ duration-ms 1000.0))))
+                                 (when (zero? exit)
+                                   (println (or (last (re-seq #".*\d+ tests, .*" out)) out)))
+                                 (print-failure result)
+                                 (flush))
+                               (dissoc result :out))))
+        pool    (Executors/newFixedThreadPool n)]
+    (try
+      (mapv deref (.invokeAll ^ExecutorService pool (mapv #(fn [] (run %)) surfaces)))
+      (finally (.shutdown ^ExecutorService pool)))))
+
+(defn run-all
+  "Run `all`, `n` at once but for those that must run :alone?."
+  [n all]
+  (if (= 1 n)
+    (mapv run-surface all)
+    (into (run-side-by-side n (remove :alone? all))
+          (map run-surface)
+          (filter :alone? all))))
 
 (defn- report [results]
   (println)
@@ -161,7 +294,7 @@
 
 (defn- print-list []
   (println (bold "Surfaces `bb test:all` runs:"))
-  (doseq [{:keys [label dir cmd]} surfaces]
+  (doseq [{:keys [label dir cmd]} (surfaces-for (jvms))]
     (println (format "  %-52s %s%s" label (str/join " " cmd)
                      (if (= "." dir) "" (str "   (in " dir ")")))))
   (println)
@@ -178,7 +311,7 @@
 (defn- lib-suites
   "{lib suite-id} for each tests.edn suite that tests libs/<lib>/test."
   []
-  (into {} (for [{:keys [id test-paths]} (:tests (edn/read-string {:default (fn [_ v] v)} (slurp "tests.edn")))
+  (into {} (for [{:keys [id test-paths]} (tests-edn-suites)
                  path test-paths
                  :let [lib (second (re-find #"^libs/([^/]+)/test$" path))]
                  :when lib]
@@ -264,7 +397,10 @@
         (when-not (fs/directory? dir)
           (println (red (str "surface directory missing for " label ": " dir)))
           (System/exit 2)))
-      (let [results (mapv run-surface surfaces)
+      (let [n       (jvms)
+            ;; Resolve the classpath once, not in every JVM at the same time.
+            _       (process/shell "clojure" "-P" main-suite-aliases)
+            results (run-all n (surfaces-for n))
             failed  (report results)]
         (System/exit (if (pos? failed) 1 0))))))
 

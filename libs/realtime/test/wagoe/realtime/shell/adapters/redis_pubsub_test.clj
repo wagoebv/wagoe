@@ -5,7 +5,7 @@
   (:require [clojure.test :refer [deftest testing is use-fixtures]]
             [wagoe.realtime.ports :as ports]
             [wagoe.realtime.shell.adapters.redis-pubsub :as rpub])
-  (:import [redis.clients.jedis JedisPool Jedis]))
+  (:import [redis.clients.jedis JedisPool JedisPoolConfig Jedis]))
 
 (defonce ^:private availability (atom nil))
 
@@ -26,7 +26,8 @@
 
 (defn with-mgr [f]
   (if (redis-available?)
-    (let [pool (JedisPool. "localhost" 6379)
+    ;; Its own database, as it is flushed: the events suite may be using 0.
+    (let [pool (JedisPool. (JedisPoolConfig.) "localhost" 6379 2000 nil 12)
           mgr (rpub/create-redis-pubsub-manager pool {:prefix "rt-test"})]
       (binding [*mgr* mgr *pool* pool]
         (try (f)
