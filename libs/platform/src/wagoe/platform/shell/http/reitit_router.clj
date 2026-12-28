@@ -42,6 +42,7 @@
            [org.apache.commons.fileupload2.core FileUploadException FileUploadSizeException]
            [org.eclipse.jetty.http HttpException]
            [java.security MessageDigest]
+           [java.util.regex Matcher]
            [java.util.zip GZIPOutputStream]))
 
 ;; =============================================================================
@@ -865,6 +866,34 @@
    written and will save again, keeps its URL."
   #"(<(?:link|script)\b[^>]*?\s(?:href|src)=\")(/(?!/)[^\"?#]+\.(?:css|js|png|svg|ico|webp))\"")
 
+(defn- next-tag
+  "The index of the first `<tag` at or after `i`, or the length of `html`."
+  ^long [^String html tag ^long i]
+  (let [found (.indexOf html (str "<" tag) (int i))]
+    (if (neg? found) (.length html) found)))
+
+(defn- replace-asset-refs
+  "`(str/replace html asset-ref f)`, but the expression is tried only where a
+   <link> or <script> starts: over a whole page it cost 8 to 12% of the time of
+   an admin list (BOU-1257)."
+  ^String [^String html f]
+  (let [end     (.length html)
+        matcher ^Matcher (re-matcher asset-ref html)
+        sb      (StringBuilder. (+ end 512))]
+    (loop [from   0
+           link   (next-tag html "link" 0)
+           script (next-tag html "script" 0)]
+      (let [at (min link script)]
+        (.append sb html (int from) (int at))
+        (if (= at end)
+          (.toString sb)
+          (let [matched? (.lookingAt (.region matcher (int at) (int end)))
+                from     (long (if matched? (.end matcher) (inc at)))]
+            (.append sb ^String (if matched? (f (re-groups matcher)) "<"))
+            (recur from
+                   (if (< link from) (next-tag html "link" from) link)
+                   (if (< script from) (next-tag html "script" from) script))))))))
+
 (defn- wrap-asset-versions
   "Add `?v=<digest>` to the stylesheets, scripts and icons an HTML page links,
    so a changed asset is a new URL and `cache-headers` may let the browser
@@ -875,7 +904,7 @@
     (let [response (handler request)]
       (if (and (string? (:body response))
                (some-> (ring-response/get-header response "Content-Type") (str/includes? "text/html")))
-        (update response :body str/replace asset-ref
+        (update response :body replace-asset-refs
                 (fn [[_ attr path]]
                   (str attr path (some->> (asset-version path) (str "?v=")) "\"")))
         response))))
