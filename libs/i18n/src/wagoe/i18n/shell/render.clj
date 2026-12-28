@@ -177,7 +177,6 @@
    once for every element around it; this copies it once (BOU-1257)."
   [^StringBuilder sb node]
   (cond
-    (string? node) (.append sb ^String (compiler/escape-html node))
     (seq? node)    (run! #(append-html sb %) node)
     (vector? node) (let [[^String tag attrs content] (compiler/normalize-element node)]
                      (if content
@@ -189,7 +188,8 @@
                            (append-html sb content)
                            (doto sb (.append "</") (.append tag) (.append ">")))
                        (.append sb ^String (compiler/render-element node))))
-    :else          (.append sb ^String (compiler/render-html node))))
+    ;; `str`: an app's own HtmlRenderer may answer with a raw string
+    :else          (.append sb (str (compiler/render-html node)))))
 
 (defn render
   "Resolve markers in a Hiccup tree and return an HTML string.

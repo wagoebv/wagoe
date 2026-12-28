@@ -3,6 +3,7 @@
   (:require [wagoe.i18n.shell.render :as sut]
             [clojure.tools.logging.test :as log-test]
             [clojure.test :refer [deftest is testing]]
+            [hiccup.compiler :as compiler]
             [hiccup.util :as util]
             [hiccup2.core :as h]))
 
@@ -96,7 +97,11 @@
       (is (.contains html "Hello")
           "should contain translated content"))))
 
-(deftest ^:unit render-gives-what-hiccup-gives
+(deftype Price [amount]
+  compiler/HtmlRenderer
+  (render-html [_] (h/html [:b amount " <EUR>"])))
+
+(deftest ^:unit ^:security render-gives-what-hiccup-gives
   (doseq [node [;; content or none, void or not
                 [:div] [:div nil] [:div ""] [:div {}] [:div {} nil] [:div ()]
                 [:br] [:br nil] [:input {:disabled true :value nil :checked false}] [:script {:src "/a.js"}]
@@ -111,13 +116,25 @@
                 [:p "<script>alert('x')</script> & \"q\""] [:p :kw 'sym 1 2.5 1/3 true false nil \< #{"<"}]
                 [:p (util/raw-string "<b>&</b>") (h/html [:i "<"])] [:p "a" {:not "attrs"}]
                 [:ul (for [i (range 3)] [:li i])] [:p (list) (list nil) (map str "ab")] [:p [:b [:i [:u "deep"]]] "tail"]
+                [:p (Price. 5)] [:ul (for [i [1 2]] (Price. i))]
                 ;; not an element
-                nil 1 :kw () (list [:p "a"] "<" [:br]) {:a "<"} (util/raw-string "<b>")]]
+                (Price. 5) nil 1 :kw () (list [:p "a"] "<" [:br]) {:a "<"} (util/raw-string "<b>")]]
     (is (= (str (h/html node)) (sut/render node nil)) (pr-str node)))
+  (testing "a translation is escaped like any text"
+    (let [t (constantly "<b onclick='x'>&")]
+      (is (= "<p title=\"&lt;b onclick=&apos;x&apos;&gt;&amp;\">&lt;b onclick=&apos;x&apos;&gt;&amp;</p>"
+             (sut/render [:p {:title [:t :a/x]} [:t :a/x]] t)))
+      (is (= "<p><span data-i18n=\":a/x\">&lt;b onclick=&apos;x&apos;&gt;&amp;</span></p>"
+             (sut/render [:p [:t :a/x]] t {:dev? true})))))
   (testing "Hiccup's own options still count"
     (binding [util/*html-mode* :html util/*base-url* "/app"]
       (let [node [:p {:hidden true} [:br] [:a {:href (java.net.URI. "/x")} "x"]]]
         (is (= "<p hidden><br><a href=\"/app/x\">x</a></p>" (sut/render node nil))))))
+  (testing "unescaped strings when Hiccup is told so"
+    (binding [util/*escape-strings?* false]
+      (is (= "<p><b></p>" (sut/render [:p "<b>"] nil)))))
+  (testing "a full page gets a doctype"
+    (is (= "<!DOCTYPE html><html><body>x</body></html>" (sut/render [:html [:body "x"]] nil))))
   (testing "a tag that is none is refused"
     (is (thrown? IllegalArgumentException (sut/render [:div [nil "x"]] nil)))))
 
