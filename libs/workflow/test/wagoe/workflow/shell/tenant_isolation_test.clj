@@ -151,6 +151,10 @@
                                 (ports/list-instances store {}))))))
       (is (= :configuration-error
              (:type (refusal #(binding [db/*tenant-id* (random-uuid)]
+                                (persistence/latest-instances (:datasource store) :order [(random-uuid)])))))
+          "the admin's read of a page of rows")
+      (is (= :configuration-error
+             (:type (refusal #(binding [db/*tenant-id* (random-uuid)]
                                 (db/with-transaction* ctx (fn [_] (ports/list-instances store {})))))))
           "on a transaction in public"))
 

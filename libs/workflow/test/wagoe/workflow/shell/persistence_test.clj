@@ -305,6 +305,12 @@
       (is (= 1 @reads))
       (is (= {} (admin-ports/entity-workflows port :app/invoice [])))
       (is (= 1 @reads) "no ids, no query"))
+    (testing "one timestamp, three workflows: the one find-instance-by-entity picks"
+      (let [id (UUID/randomUUID)]
+        (doseq [workflow [:a :b :c]]
+          (save! id workflow {:workflow-id workflow :created-at now}))
+        (is (= (:id (ports/find-instance-by-entity @test-store :app/invoice id))
+               (get-in (admin-ports/entity-workflows port :app/invoice [id]) [id :instance-id])))))
     (testing "an app's own store is read through the port, with the same answer"
       (let [own (reify ports/IWorkflowStore
                   (find-instance-by-entity [_ entity-type id]
