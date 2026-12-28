@@ -19,15 +19,16 @@
   admin-ports/IEntityWorkflows
 
   (entity-workflows [_ entity-type entity-ids]
-    ;; One lookup per id: the store has no batch read, and an admin page is
-    ;; one page of rows.
-    (into {}
-          (keep (fn [id]
-                  (when-let [instance (ports/find-instance-by-entity store entity-type id)]
-                    [id {:instance-id (:id instance)
-                         :workflow-id (:workflow-id instance)
-                         :state       (:current-state instance)}])))
-          entity-ids))
+    (update-vals (if (instance? WorkflowStore store)
+                   (persistence/latest-instances (:datasource store) entity-type entity-ids)
+                   ;; An app's own store: the port has no batch read
+                   (into {}
+                         (keep (fn [id]
+                                 (when-let [instance (ports/find-instance-by-entity store entity-type id)]
+                                   [id instance])))
+                         entity-ids))
+                 (fn [{:keys [id workflow-id current-state]}]
+                   {:instance-id id :workflow-id workflow-id :state current-state})))
 
   (remove-entity-workflows! [_ tx entity-type entity-id]
     (if (in-transaction? store tx)

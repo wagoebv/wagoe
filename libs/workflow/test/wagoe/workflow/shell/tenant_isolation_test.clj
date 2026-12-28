@@ -87,13 +87,16 @@
                           (is (:success? (ports/transition! svc {:instance-id (:id mine)
                                                                  :transition  :paid
                                                                  :actor-roles [:admin]})))
-                          (is (= 1 (count (ports/audit-log svc (:id mine))))))))
+                          (is (= 1 (count (ports/audit-log svc (:id mine)))))
+                          (is (= [(:id mine)] (map :id (vals (persistence/latest-instances
+                                                              (:datasource store) :order [(:entity-id mine)]))))))))
 
       (testing "another tenant finds nothing"
         (in-tenant b #(do (is (nil? (ports/find-instance store (:id mine))))
                           (is (empty? (ports/audit-log svc (:id mine))))
                           (is (empty? (ports/list-instances store {})))
-                          (is (nil? (ports/find-instance-by-entity store :order (:entity-id mine)))))))
+                          (is (nil? (ports/find-instance-by-entity store :order (:entity-id mine))))
+                          (is (= {} (persistence/latest-instances (:datasource store) :order [(:entity-id mine)]))))))
 
       (testing "nor does its admin page list it"
         (let [page (in-tenant b #(http/handle-list-instances-web store reg nil {:user {:role :admin}}))]

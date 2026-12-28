@@ -153,6 +153,26 @@
   [datasource]
   (doto (db/connectable-for datasource) tables/refuse-shared-tables!))
 
+(defn latest-instances
+  "The newest instance of each of `entity-ids` that has one, by entity id, in one
+   query. Without the metadata: a list doesn't show it."
+  [datasource entity-type entity-ids]
+  (if (empty? entity-ids)
+    {}
+    (let [by-text (into {} (map (juxt uuid->str identity)) entity-ids)]
+      (into {}
+            ;; Oldest first, so the newest is the one that stays
+            (map (fn [row] [(by-text (:entity_id row)) (db->instance row)]))
+            (jdbc/execute! (connectable datasource)
+                           (sql/format {:select   [:id :workflow_id :entity_type :entity_id
+                                                   :current_state :created_at :updated_at]
+                                        :from     [:workflow_instances]
+                                        :where    [:and
+                                                   (stored-as :entity_type entity-type)
+                                                   [:in :entity_id (keys by-text)]]
+                                        :order-by [:created_at]})
+                           {:builder-fn rs/as-unqualified-lower-maps})))))
+
 (def ^:private sort-columns
   "What `list-instances` sorts by: its :sort keys and their columns."
   {:workflow-id   :workflow_id
