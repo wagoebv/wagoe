@@ -137,9 +137,9 @@ To change log levels without rebuilding:
 3. Place it in the same directory as the jar
 4. Run with: `java -Dlogback.configurationFile=./logback.xml -jar wagoe.jar`
 
-Or set environment variable:
+Or, with an environment variable that Java reads itself:
 ```bash
-JAVA_OPTS="-Dlogback.configurationFile=/path/to/logback.xml" java -jar wagoe.jar
+JAVA_TOOL_OPTIONS="-Dlogback.configurationFile=/path/to/logback.xml" java -jar wagoe.jar
 ```
 
 ## Performance Tuning

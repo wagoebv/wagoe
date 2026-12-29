@@ -4,6 +4,9 @@ Documentation=https://github.com/wagoebv/wagoe
 After=network-online.target postgresql.service
 Wants=network-online.target
 Requires=postgresql.service
+# Wide enough for an app that fails late in its start, with RestartSec=10
+StartLimitBurst=5
+StartLimitIntervalSec=300
 
 [Service]
 Type=simple
@@ -18,15 +21,14 @@ EnvironmentFile=/etc/wagoe/wagoe.env
 Environment=JAVA_OPTS="-Xms512m -Xmx2g -XX:+UseG1GC -XX:+UseContainerSupport -XX:MaxGCPauseMillis=200 -Djava.security.egd=file:/dev/urandom"
 
 # Run migrations separately before deploying: clojure -M:migrate up
-# -Duser.timezone=UTC precedes ${JAVA_OPTS} so a unit override can still win.
+# -Duser.timezone=UTC precedes $JAVA_OPTS so a unit override can still win.
 # The JDBC drivers send the JVM zone to the database, so this is the
 # database session zone too (BOU-431).
-ExecStart=/usr/bin/java -Duser.timezone=UTC ${JAVA_OPTS} -jar /opt/wagoe/wagoe.jar server
+# No braces: systemd passes ${JAVA_OPTS} as one argument, and java refuses it.
+ExecStart=/usr/bin/java -Duser.timezone=UTC $JAVA_OPTS -jar /opt/wagoe/wagoe.jar server
 
 Restart=on-failure
 RestartSec=10
-StartLimitBurst=5
-StartLimitIntervalSec=60
 
 # Security hardening
 NoNewPrivileges=true
@@ -40,8 +42,10 @@ StandardOutput=journal
 StandardError=journal
 SyslogIdentifier=wagoe
 
-# Graceful shutdown (30s)
-TimeoutStopSec=30
+# Graceful shutdown: longer than HTTP_DRAIN_TIMEOUT_MS (30s). Java exits with
+# 143 when systemd stops it.
+TimeoutStopSec=45
+SuccessExitStatus=143
 KillMode=mixed
 KillSignal=SIGTERM
 
