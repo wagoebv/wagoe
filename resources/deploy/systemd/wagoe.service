@@ -14,7 +14,7 @@ WorkingDirectory=/opt/wagoe
 # Environment file with secrets (chmod 600, owned by root)
 EnvironmentFile=/etc/wagoe/wagoe.env
 
-# JVM tuning for production (adjust heap to ~70% of available RAM)
+# JVM tuning for production (Java itself needs about 250 MB beside the heap)
 Environment=JAVA_OPTS="-Xms512m -Xmx2g -XX:+UseG1GC -XX:+UseContainerSupport -XX:MaxGCPauseMillis=200 -Djava.security.egd=file:/dev/urandom"
 
 # Run migrations separately before deploying: clojure -M:migrate up

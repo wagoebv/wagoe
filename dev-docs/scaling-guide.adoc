@@ -9,7 +9,7 @@ Production tuning recommendations for Wagoe applications.
 
 === Heap Sizing
 
-For a server with 2 GB or more, set the heap to at most 70% of available RAM. The JVM needs about 250 MB beside it for metaspace, compiled code and thread stacks.
+For a server with 2 GB or more, set the heap to at most 75% of available RAM. The JVM needs about 250 MB beside it for metaspace, compiled code and thread stacks.
 
 [cols="1,1,1",options="header"]
 |===
@@ -23,7 +23,7 @@ For a server with 2 GB or more, set the heap to at most 70% of available RAM. Th
 
 === Garbage Collector
 
-Use G1GC (default on JDK 17+):
+Use G1GC, which Java chooses by itself from 2 CPUs and 1792 MB:
 
 [source,bash]
 ----

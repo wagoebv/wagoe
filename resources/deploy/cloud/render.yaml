@@ -14,7 +14,7 @@ services:
     dockerfilePath: ./Dockerfile
     region: frankfurt
     # 1 CPU, 2 GB. The app also fits in 0.5c-512mb, without the JAVA_OPTS below,
-    # but half a CPU makes it start slowly and serve few pages.
+    # but starts and serves slowly on half a CPU.
     plan: 1c-2g
     healthCheckPath: /health/ready
     envVars:

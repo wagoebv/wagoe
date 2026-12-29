@@ -101,7 +101,7 @@ the system and exits 143. Keep `terminationGracePeriodSeconds` above
   that port off the public ingress.
 - **Heap is 40% of the container's limit**, which fits in 512 MB. Raise
   `MaxRAMPercentage` in `JAVA_OPTS` for a larger container: 60 at 1 GB, 75 from
-  2 GB. More than 40 at 512 MB gets the app killed.
+  2 GB. With 50 at 512 MB the app was killed under load.
 
 ## When a deploy fails
 
