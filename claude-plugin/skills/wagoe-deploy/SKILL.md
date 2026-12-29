@@ -99,7 +99,9 @@ the system and exits 143. Keep `terminationGracePeriodSeconds` above
 - **The Prometheus scrape is unauthenticated** and on its own `:port`, loopback
   by default. For a scraper in another container set `:host "0.0.0.0"` and keep
   that port off the public ingress.
-- **Heap is container-aware** (`-XX:MaxRAMPercentage=75`); tune via `JAVA_OPTS`.
+- **Heap is 40% of the container's limit**, which fits in 512 MB. Raise
+  `MaxRAMPercentage` in `JAVA_OPTS` for a larger container: 60 at 1 GB, 75 from
+  2 GB. More than 40 at 512 MB gets the app killed.
 
 ## When a deploy fails
 

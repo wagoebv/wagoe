@@ -47,4 +47,6 @@ primary_region = "ams"
 
 [[vm]]
   size = "shared-cpu-2x"
-  memory = "1gb"
+  # Enough for the image's own JAVA_OPTS. An app that needs more: "1gb" here and
+  # JAVA_OPTS = "-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError" in [env].
+  memory = "512mb"

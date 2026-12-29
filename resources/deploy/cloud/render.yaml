@@ -13,7 +13,9 @@ services:
     # would deploy a container that starts and serves nothing (BOU-439).
     dockerfilePath: ./Dockerfile
     region: frankfurt
-    plan: standard
+    # 1 CPU, 2 GB. The app also fits in 0.5c-512mb, without the JAVA_OPTS below,
+    # but half a CPU makes it start slowly and serve few pages.
+    plan: 1c-2g
     healthCheckPath: /health/ready
     envVars:
       - key: WAG_ENV
@@ -26,6 +28,8 @@ services:
         value: no-op
       - key: HTTP_PORT
         value: "3000"
+      - key: JAVA_OPTS
+        value: "-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
       - key: JWT_SECRET
         generateValue: true
       - key: POSTGRES_HOST

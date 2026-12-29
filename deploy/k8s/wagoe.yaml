@@ -33,6 +33,8 @@ metadata:
 data:
   WAG_ENV: "prod"
   HTTP_PORT: "3000"
+  # Half of the 768Mi limit below; Java itself needs about 250 MB beside it.
+  JAVA_OPTS: "-XX:MaxRAMPercentage=50 -XX:+ExitOnOutOfMemoryError"
   POSTGRES_HOST: "wagoe-postgres"
   POSTGRES_PORT: "5432"
   POSTGRES_DB: "wagoe"

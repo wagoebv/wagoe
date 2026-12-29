@@ -41,8 +41,8 @@ environment variables. Change the value, restart the process. No code.
 | Jetty. `HTTP_PORT` / `HTTP_HOST` env. Jetty manages its own thread pool; `:virtual-threads? true` swaps it for virtual threads (see below).
 
 | JVM heap / GC
-| `JAVA_OPTS` (see `docker-compose.yml`)
-| Default `-Xmx512m -Xms128m -XX:+UseG1GC -XX:+UseContainerSupport`. Raise `-Xmx` for vertical scale.
+| `JAVA_OPTS` (see `Dockerfile`)
+| The production image gives the heap 40% of the container's limit; raise `-XX:MaxRAMPercentage` for vertical scale (xref:guides:deployment.adoc#_memory[Memory]). `docker-compose.yml`, for development, sets `-Xmx512m`.
 
 | Cache (Redis) pool
 | `:wagoe/cache` — `:max-total`, `:max-idle`, `:min-idle`, `:timeout`, `:default-ttl`
