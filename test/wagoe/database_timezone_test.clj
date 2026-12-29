@@ -106,9 +106,13 @@
             ;; Only files that promise something by setting the variable.
             :when (re-find #"(?m)^\s*(ENV|Environment=)\s*JAVA_OPTS" text)]
       (testing path
-        ;; Either spelling: the unit file uses ${JAVA_OPTS}, the images $JAVA_OPTS.
-        (is (re-find #"\$\{?JAVA_OPTS\}?" line)
-            (str "sets JAVA_OPTS but starts the JVM without it: " (str/trim line)))))))
+        ;; A shell splits both spellings; systemd splits only the one without
+        ;; braces, and passes the other as one argument.
+        (is (re-find (if (str/ends-with? path ".service")
+                       #"\s\$JAVA_OPTS\s"
+                       #"\$\{?JAVA_OPTS\}?")
+                     line)
+            (str "sets JAVA_OPTS but starts the JVM without its flags: " (str/trim line)))))))
 
 ;; =============================================================================
 ;; What the flag buys, measured

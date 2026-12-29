@@ -4,6 +4,8 @@ Documentation=https://github.com/wagoebv/wagoe
 After=network-online.target postgresql.service
 Wants=network-online.target
 Requires=postgresql.service
+StartLimitBurst=5
+StartLimitIntervalSec=60
 
 [Service]
 Type=simple
@@ -18,15 +20,14 @@ EnvironmentFile=/etc/wagoe/wagoe.env
 Environment=JAVA_OPTS="-Xms512m -Xmx2g -XX:+UseG1GC -XX:+UseContainerSupport -XX:MaxGCPauseMillis=200 -Djava.security.egd=file:/dev/urandom"
 
 # Run migrations separately before deploying: clojure -M:migrate up
-# -Duser.timezone=UTC precedes ${JAVA_OPTS} so a unit override can still win.
+# -Duser.timezone=UTC precedes $JAVA_OPTS so a unit override can still win.
+# No braces: systemd passes ${JAVA_OPTS} as one argument, and java refuses it.
 # The JDBC drivers send the JVM zone to the database, so this is the
 # database session zone too (BOU-431).
-ExecStart=/usr/bin/java -Duser.timezone=UTC ${JAVA_OPTS} -jar /opt/wagoe/wagoe.jar server
+ExecStart=/usr/bin/java -Duser.timezone=UTC $JAVA_OPTS -jar /opt/wagoe/wagoe.jar server
 
 Restart=on-failure
 RestartSec=10
-StartLimitBurst=5
-StartLimitIntervalSec=60
 
 # Security hardening
 NoNewPrivileges=true
