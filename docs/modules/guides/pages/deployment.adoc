@@ -104,6 +104,9 @@ Choose more than 512 MB when the app:
 * keeps much in memory, such as the in-memory cache or many open live connections;
 * runs in a small virtual machine, whose own system also needs memory.
 
+On an image that is not Alpine, also set `MALLOC_ARENA_MAX=1`. The C library of
+Debian and Ubuntu otherwise reserves memory per thread, about 60 MB in our test.
+
 An app that starts slowly on less than one CPU needs CPU, not memory.
 
 == Configuration per environment
