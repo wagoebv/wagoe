@@ -31,6 +31,20 @@ build: put a script's work in a function. The build names a namespace that does
 not load; that one still loads from source when the app needs it. Without the
 change your app works as before. The jar grows by about 15%.
 
+### 2. The production image gives the heap 40% of the container's limit (BOU-1258)
+
+That fits in 512 MB. What to do depends on your `Dockerfile`:
+
+- **You build this repository's own `Dockerfile`:** it gave 75%, so a container of
+  4 GB goes from a 3 GB heap to 1.6 GB. Set `JAVA_OPTS`, for example
+  `-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError` from 2 GB. Java now chooses
+  the garbage collector; add `-XX:+UseG1GC` to keep G1 on a small container.
+- **`wagoe new` wrote it:** nothing changes, and it ignores `JAVA_OPTS`. To set the
+  heap, copy the `ENV JAVA_OPTS` and `ENTRYPOINT` lines from
+  `examples/shop/Dockerfile`.
+
+The deployment page has the share for each container size, under "Memory".
+
 ## 1.4.1 → 1.4.2
 
 ### 1. `bb check:admin` fails where it warned (BOU-1217)

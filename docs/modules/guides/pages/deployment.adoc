@@ -72,6 +72,44 @@ docker build -t my-wagoe-app .
 docker run -e JWT_SECRET="..." -e WAG_ENV=production -p 3000:3000 my-wagoe-app
 ----
 
+=== Memory
+
+A small app runs in a container of 512 MB. Java itself (classes, compiled code,
+threads) takes about 250 MB; the heap has to fit beside it. The image therefore
+gives the heap 40% of the limit. With 50% at 512 MB, Linux killed the app under
+load.
+
+Give a larger container a larger share:
+
+[cols="1,1",options="header"]
+|===
+| Container limit | `MaxRAMPercentage`
+| 512 MB | 40, the image's own
+| 768 MB | 50
+| 1 GB | 60
+| 2 GB or more | 75
+|===
+
+[source,bash]
+----
+docker run --memory 1g -e JAVA_OPTS="-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError" ...
+----
+
+Your `JAVA_OPTS` replaces the image's, so repeat both flags.
+
+Choose more than 512 MB when the app:
+
+* stops with `OutOfMemoryError`;
+* makes large exports, reports or images, or runs many jobs side by side;
+* keeps much in memory, such as the in-memory cache or many open live connections;
+* runs in a small virtual machine, whose own system also needs memory.
+
+If you change the base image from Alpine to Debian or Ubuntu, also set
+`MALLOC_ARENA_MAX=1`. Their C library otherwise reserves memory per thread, more
+than 60 MB in our test.
+
+An app that starts slowly on less than one CPU needs CPU, not memory.
+
 == Configuration per environment
 
 Aero reads from `+resources/conf/{WAG_ENV}/config.edn+`.

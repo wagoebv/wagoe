@@ -22,6 +22,7 @@ primary_region = "ams"
   # `fly secrets set SENTRY_DSN=…` to turn it on.
   ERROR_REPORTING_PROVIDER = "no-op"
   HTTP_PORT = "3000"
+  JAVA_OPTS = "-XX:MaxRAMPercentage=50 -XX:+ExitOnOutOfMemoryError"
   POSTGRES_HOST = "my-wagoe-app-db.internal"
   POSTGRES_PORT = "5432"
   POSTGRES_DB = "wagoe"
@@ -47,4 +48,5 @@ primary_region = "ams"
 
 [[vm]]
   size = "shared-cpu-2x"
-  memory = "1gb"
+  # Raise it together with the share in JAVA_OPTS (docs: Deployment, "Memory").
+  memory = "768mb"

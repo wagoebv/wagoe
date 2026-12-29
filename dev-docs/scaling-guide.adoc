@@ -9,7 +9,7 @@ Production tuning recommendations for Wagoe applications.
 
 === Heap Sizing
 
-Set heap to approximately 70% of available RAM. The JVM needs headroom for metaspace, thread stacks, and direct buffers.
+For a server with 2 GB or more, set the heap to at most 75% of available RAM. The JVM needs about 250 MB beside it for metaspace, compiled code and thread stacks.
 
 [cols="1,1,1",options="header"]
 |===
@@ -23,7 +23,7 @@ Set heap to approximately 70% of available RAM. The JVM needs headroom for metas
 
 === Garbage Collector
 
-Use G1GC (default on JDK 17+):
+Use G1GC, which Java chooses by itself from 2 CPUs and 1792 MB:
 
 [source,bash]
 ----
@@ -56,10 +56,10 @@ java -XX:+UseZGC -XX:+ZGenerational -Xmx4g -jar wagoe.jar server
 When running in Docker or Kubernetes, always set:
 
 - `-XX:+UseContainerSupport` (enabled by default on JDK 17+)
-- Explicit `-Xmx` matching your container memory limit minus ~25%
+- A heap that leaves about 250 MB of the limit for Java itself; see "Memory" in `docs/modules/guides/pages/deployment.adoc`
 - CPU limits: JDK auto-detects cgroup CPU limits for thread pools
 
-The included `Dockerfile` sets `JAVA_OPTS="-XX:MaxRAMPercentage=75 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError"`, which sizes the heap from the container limit; override `JAVA_OPTS` to tune it.
+The included `Dockerfile` sets `JAVA_OPTS="-XX:MaxRAMPercentage=40 -XX:+ExitOnOutOfMemoryError"`, which fits in 512 MB; raise the share for a larger container. Java chooses the collector: Serial below 2 CPUs or 1792 MB, G1 above.
 
 == Database Connection Pool (HikariCP)
 

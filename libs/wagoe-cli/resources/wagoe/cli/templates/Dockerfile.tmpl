@@ -38,10 +38,16 @@ ENV WAG_ENV=prod
 ENV HTTP_PORT=3000
 EXPOSE 3000
 
+# A heap that fits in 512 MB beside the 250 MB Java itself needs. Give a larger
+# container a larger share: https://wagoe.org/docs/guides/deployment.html
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=40 -XX:+ExitOnOutOfMemoryError"
+
 # JWT_SECRET is deliberately not defaulted. A baked-in secret in an image is
 # worse than a startup failure.
 #
 # The JDBC drivers send the JVM's timezone to the database, so the JVM's zone is
 # the session's zone. UTC keeps CURRENT_DATE and date_trunc off the host's
 # timezone, and keeps a column without one readable by any other process.
-ENTRYPOINT ["java", "-Duser.timezone=UTC", "-jar", "/app/app.jar"]
+#
+# `exec` makes java the main process, so it gets the stop signal.
+ENTRYPOINT ["/bin/sh", "-c", "exec java -Duser.timezone=UTC $JAVA_OPTS -jar /app/app.jar \"$@\"", "--"]

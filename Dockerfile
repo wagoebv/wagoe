@@ -48,8 +48,12 @@ RUN mkdir -p logs && chown -R wagoe:wagoe /app
 
 USER wagoe
 
-# Container-aware heap sizing; override JAVA_OPTS to tune per deployment.
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=75 -XX:+UseG1GC -XX:+ExitOnOutOfMemoryError" \
+# A heap that fits in 512 MB beside the 250 MB Java itself needs. Give a larger
+# container a larger share through JAVA_OPTS (docs: Deployment, "Memory").
+# MALLOC_ARENA_MAX: glibc otherwise reserves memory per thread, and 512 MB is
+# not enough. The Alpine image of a generated app has no glibc.
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=40 -XX:+ExitOnOutOfMemoryError" \
+    MALLOC_ARENA_MAX=1 \
     WAG_ENV=prod \
     HTTP_PORT=3000 \
     HTTP_HOST=0.0.0.0

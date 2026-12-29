@@ -89,7 +89,7 @@ The unit file sets default JVM options. Adjust for your server:
 
 [source,ini]
 ----
-# In wagoe.service — set heap to ~70% of available RAM
+# In wagoe.service — see the table; Java itself needs about 250 MB beside the heap
 Environment=JAVA_OPTS="-Xms512m -Xmx2g -XX:+UseG1GC -XX:MaxGCPauseMillis=200"
 ----
 

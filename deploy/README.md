@@ -66,8 +66,10 @@ kubectl apply -f deploy/k8s/wagoe.yaml
 - **Graceful shutdown** is driven by `SIGTERM`; keep the pod's
   `terminationGracePeriodSeconds` above `HTTP_DRAIN_TIMEOUT_MS` (default 30s) for
   zero-downtime rollouts.
-- **Heap** is container-aware by default (`-XX:MaxRAMPercentage=75`); override
-  `JAVA_OPTS` to tune.
+- **Heap** is 40% of the container's limit, which fits in 512 MB. The k8s
+  example sets 50% of 768 MB. For a larger container raise the share in
+  `JAVA_OPTS`; see "Memory" on the
+  [deployment page](../docs/modules/guides/pages/deployment.adoc).
 - **The Prometheus scrape is unauthenticated** and on its own `:port`, loopback
   by default. For a scraper in another container set `:host "0.0.0.0"` and keep
   that port off your public ingress (e.g. a k8s `NetworkPolicy`).
