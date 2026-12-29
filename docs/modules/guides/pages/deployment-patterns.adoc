@@ -81,7 +81,7 @@ sudo journalctl -u wagoe -f     # Tail logs
 sudo systemctl restart wagoe    # Restart after deploy
 ----
 
-The unit file does not migrate: run `clojure -M:migrate up` before each deploy. On failure it restarts after 10 seconds, with a maximum of 5 retries per minute.
+The unit file does not migrate: run `clojure -M:migrate up` before each deploy. On failure it restarts after 10 seconds, and gives up after 5 starts within 5 minutes.
 
 === JVM Tuning
 
