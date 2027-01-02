@@ -1,0 +1,280 @@
+{:date "2027-01-02",
+ :git-sha "08db8d4388c625ef9cba4417119fa90d787225c9",
+ :provider "ollama",
+ :model "qwen2.5-coder:7b",
+ :label "Ollama",
+ :status :ran,
+ :prompts
+ [{:generated? true,
+   :steps
+   {:generate {:status :pass, :ms 129326},
+    :integrate {:status :pass, :ms 305},
+    :compiles {:status :pass, :ms 10643},
+    :tests {:status :pass, :ms 22934},
+    :check-fcis {:status :pass, :ms 272},
+    :check-deps
+    {:status :skipped,
+     :reason
+     "check:deps is monorepo-only; a generated project has no libs/"},
+    :migrate {:status :pass, :ms 11159},
+    :boot {:status :pass, :ms 21848}},
+   :duration-ms 200640,
+   :module "product",
+   :prompt "product module with name, price, stock",
+   :id :product,
+   :expectations
+   [{:id :no-protocol-interop, :pass? true, :hits []}
+    {:id :no-request-identity, :pass? true, :hits []}
+    {:id :fields, :pass? true, :missing []}],
+   :files
+   ["migrations/20270102114632-create-products.down.sql"
+    "migrations/20270102114632-create-products.up.sql"
+    "resources/conf/dev/admin/products.edn"
+    "resources/conf/dev/config.edn"
+    "resources/conf/test/admin/products.edn"
+    "resources/conf/test/config.edn"
+    "resources/seeds/dev.edn"
+    "src/eval_app/product/core/product.clj"
+    "src/eval_app/product/core/ui.clj"
+    "src/eval_app/product/ports.clj"
+    "src/eval_app/product/schema.clj"
+    "src/eval_app/product/shell/http.clj"
+    "src/eval_app/product/shell/module_wiring.clj"
+    "src/eval_app/product/shell/persistence.clj"
+    "src/eval_app/product/shell/service.clj"
+    "src/eval_app/product/shell/web_handlers.clj"
+    "test/eval_app/product/core/product_test.clj"
+    "test/eval_app/product/shell/product_repository_test.clj"
+    "test/eval_app/product/shell/service_test.clj"],
+   :edits 0,
+   :mergeable? true,
+   :tokens nil}
+  {:generated? true,
+   :steps
+   {:generate {:status :pass, :ms 113382},
+    :integrate {:status :pass, :ms 311},
+    :compiles {:status :pass, :ms 9653},
+    :tests {:status :pass, :ms 22806},
+    :check-fcis {:status :pass, :ms 336},
+    :check-deps
+    {:status :skipped,
+     :reason
+     "check:deps is monorepo-only; a generated project has no libs/"},
+    :migrate {:status :pass, :ms 10746},
+    :boot {:status :pass, :ms 21250}},
+   :duration-ms 178738,
+   :module "invoice",
+   :prompt
+   "invoice module: number, customer, line items, total in cents, due date, status draft→sent→paid",
+   :id :invoice,
+   :expectations
+   [{:id :no-protocol-interop, :pass? true, :hits []}
+    {:id :no-request-identity, :pass? true, :hits []}
+    {:id :fields, :pass? true, :missing []}
+    {:id :line-items, :pass? true}
+    {:id :workflow, :pass? true}],
+   :files
+   ["migrations/20270102114926-create-invoices.down.sql"
+    "migrations/20270102114926-create-invoices.up.sql"
+    "migrations/20270102114932-create-line-items.down.sql"
+    "migrations/20270102114932-create-line-items.up.sql"
+    "resources/conf/dev/admin/invoices.edn"
+    "resources/conf/dev/admin/line-items.edn"
+    "resources/conf/dev/config.edn"
+    "resources/conf/test/admin/invoices.edn"
+    "resources/conf/test/admin/line-items.edn"
+    "resources/conf/test/config.edn"
+    "resources/seeds/dev.edn"
+    "src/eval_app/invoice/core/invoice.clj"
+    "src/eval_app/invoice/core/line_item.clj"
+    "src/eval_app/invoice/core/line_item_ui.clj"
+    "src/eval_app/invoice/core/ui.clj"
+    "src/eval_app/invoice/ports.clj"
+    "src/eval_app/invoice/schema.clj"
+    "src/eval_app/invoice/shell/http.clj"
+    "src/eval_app/invoice/shell/line_item_http.clj"
+    "src/eval_app/invoice/shell/line_item_persistence.clj"
+    "src/eval_app/invoice/shell/line_item_service.clj"
+    "src/eval_app/invoice/shell/line_item_web_handlers.clj"
+    "src/eval_app/invoice/shell/module_wiring.clj"
+    "src/eval_app/invoice/shell/persistence.clj"
+    "src/eval_app/invoice/shell/service.clj"
+    "src/eval_app/invoice/shell/web_handlers.clj"
+    "test/eval_app/invoice/core/invoice_test.clj"
+    "test/eval_app/invoice/core/line_item_test.clj"
+    "test/eval_app/invoice/shell/invoice_repository_test.clj"
+    "test/eval_app/invoice/shell/line_item_repository_test.clj"
+    "test/eval_app/invoice/shell/line_item_service_test.clj"
+    "test/eval_app/invoice/shell/service_test.clj"],
+   :edits 0,
+   :mergeable? true,
+   :tokens nil}
+  {:generated? true,
+   :steps
+   {:generate {:status :pass, :ms 75535},
+    :integrate {:status :pass, :ms 317},
+    :compiles {:status :pass, :ms 10453},
+    :tests {:status :pass, :ms 23406},
+    :check-fcis {:status :pass, :ms 285},
+    :check-deps
+    {:status :skipped,
+     :reason
+     "check:deps is monorepo-only; a generated project has no libs/"},
+    :migrate {:status :pass, :ms 10722},
+    :boot {:status :pass, :ms 21731}},
+   :duration-ms 142695,
+   :module "order",
+   :prompt
+   "order module: an order has a reference and a placed-at time, and has many order lines, at least one; each line has a product name and a quantity",
+   :id :order,
+   :expectations
+   [{:id :no-protocol-interop, :pass? true, :hits []}
+    {:id :no-request-identity, :pass? true, :hits []}
+    {:id :has-many, :pass? true}
+    {:id :min-one, :pass? true}],
+   :files
+   ["migrations/20270102115148-create-orders.down.sql"
+    "migrations/20270102115148-create-orders.up.sql"
+    "migrations/20270102115154-create-order-lines.down.sql"
+    "migrations/20270102115154-create-order-lines.up.sql"
+    "resources/conf/dev/admin/order-lines.edn"
+    "resources/conf/dev/admin/orders.edn"
+    "resources/conf/dev/config.edn"
+    "resources/conf/test/admin/order-lines.edn"
+    "resources/conf/test/admin/orders.edn"
+    "resources/conf/test/config.edn"
+    "resources/seeds/dev.edn"
+    "src/eval_app/order/core/order.clj"
+    "src/eval_app/order/core/order_line.clj"
+    "src/eval_app/order/core/order_line_ui.clj"
+    "src/eval_app/order/core/ui.clj"
+    "src/eval_app/order/ports.clj"
+    "src/eval_app/order/schema.clj"
+    "src/eval_app/order/shell/http.clj"
+    "src/eval_app/order/shell/module_wiring.clj"
+    "src/eval_app/order/shell/order_line_http.clj"
+    "src/eval_app/order/shell/order_line_persistence.clj"
+    "src/eval_app/order/shell/order_line_service.clj"
+    "src/eval_app/order/shell/order_line_web_handlers.clj"
+    "src/eval_app/order/shell/persistence.clj"
+    "src/eval_app/order/shell/service.clj"
+    "src/eval_app/order/shell/web_handlers.clj"
+    "test/eval_app/order/core/order_line_test.clj"
+    "test/eval_app/order/core/order_test.clj"
+    "test/eval_app/order/shell/order_line_repository_test.clj"
+    "test/eval_app/order/shell/order_line_service_test.clj"
+    "test/eval_app/order/shell/order_repository_test.clj"
+    "test/eval_app/order/shell/service_test.clj"],
+   :edits 0,
+   :mergeable? true,
+   :tokens nil}
+  {:failure {:expectation :storage-port, :repair-diff ""},
+   :generated? true,
+   :steps
+   {:generate {:status :pass, :ms 72788},
+    :integrate {:status :pass, :ms 320},
+    :compiles {:status :pass, :ms 10391},
+    :tests {:status :pass, :ms 23090},
+    :check-fcis {:status :pass, :ms 269},
+    :check-deps
+    {:status :skipped,
+     :reason
+     "check:deps is monorepo-only; a generated project has no libs/"},
+    :migrate {:status :pass, :ms 11125},
+    :boot {:status :pass, :ms 21430}},
+   :duration-ms 146595,
+   :module "document",
+   :before-repair
+   {:steps
+    {:compiles {:status :pass, :ms 10391},
+     :tests {:status :pass, :ms 23090},
+     :check-fcis {:status :pass, :ms 269},
+     :check-deps
+     {:status :skipped,
+      :reason
+      "check:deps is monorepo-only; a generated project has no libs/"},
+     :migrate {:status :pass, :ms 11125},
+     :boot {:status :pass, :ms 21430}},
+    :expectations
+    [{:id :no-protocol-interop, :pass? true, :hits []}
+     {:id :no-request-identity, :pass? true, :hits []}
+     {:id :fields, :pass? true, :missing []}
+     {:id :storage-port, :pass? false}]},
+   :prompt
+   "document module with a title, a description and an uploaded attachment file stored with wagoe-storage",
+   :id :document,
+   :expectations
+   [{:id :no-protocol-interop, :pass? true, :hits []}
+    {:id :no-request-identity, :pass? true, :hits []}
+    {:id :fields, :pass? true, :missing []}
+    {:id :storage-port, :pass? false}],
+   :files
+   ["migrations/20270102115414-create-documents.down.sql"
+    "migrations/20270102115414-create-documents.up.sql"
+    "resources/conf/dev/admin/documents.edn"
+    "resources/conf/dev/config.edn"
+    "resources/conf/test/admin/documents.edn"
+    "resources/conf/test/config.edn"
+    "resources/seeds/dev.edn"
+    "src/eval_app/document/core/document.clj"
+    "src/eval_app/document/core/ui.clj"
+    "src/eval_app/document/ports.clj"
+    "src/eval_app/document/schema.clj"
+    "src/eval_app/document/shell/http.clj"
+    "src/eval_app/document/shell/module_wiring.clj"
+    "src/eval_app/document/shell/persistence.clj"
+    "src/eval_app/document/shell/service.clj"
+    "src/eval_app/document/shell/web_handlers.clj"
+    "test/eval_app/document/core/document_test.clj"
+    "test/eval_app/document/shell/document_repository_test.clj"
+    "test/eval_app/document/shell/service_test.clj"],
+   :edits nil,
+   :mergeable? false,
+   :tokens nil}
+  {:generated? true,
+   :steps
+   {:generate {:status :pass, :ms 76642},
+    :integrate {:status :pass, :ms 313},
+    :compiles {:status :pass, :ms 9900},
+    :tests {:status :pass, :ms 22410},
+    :check-fcis {:status :pass, :ms 270},
+    :check-deps
+    {:status :skipped,
+     :reason
+     "check:deps is monorepo-only; a generated project has no libs/"},
+    :migrate {:status :pass, :ms 10719},
+    :boot {:status :pass, :ms 20727}},
+   :duration-ms 141222,
+   :module "klant",
+   :prompt
+   "klantmodule met naam, e-mailadres, telefoonnummer en een vlag of de klant actief is",
+   :id :klant,
+   :expectations
+   [{:id :no-protocol-interop, :pass? true, :hits []}
+    {:id :no-request-identity, :pass? true, :hits []}
+    {:id :email, :pass? true}
+    {:id :phone, :pass? true}],
+   :files
+   ["migrations/20270102115644-create-klants.down.sql"
+    "migrations/20270102115644-create-klants.up.sql"
+    "resources/conf/dev/admin/klants.edn"
+    "resources/conf/dev/config.edn"
+    "resources/conf/test/admin/klants.edn"
+    "resources/conf/test/config.edn"
+    "resources/seeds/dev.edn"
+    "src/eval_app/klant/core/klant.clj"
+    "src/eval_app/klant/core/ui.clj"
+    "src/eval_app/klant/ports.clj"
+    "src/eval_app/klant/schema.clj"
+    "src/eval_app/klant/shell/http.clj"
+    "src/eval_app/klant/shell/module_wiring.clj"
+    "src/eval_app/klant/shell/persistence.clj"
+    "src/eval_app/klant/shell/service.clj"
+    "src/eval_app/klant/shell/web_handlers.clj"
+    "test/eval_app/klant/core/klant_test.clj"
+    "test/eval_app/klant/shell/klant_repository_test.clj"
+    "test/eval_app/klant/shell/service_test.clj"],
+   :edits 0,
+   :mergeable? true,
+   :tokens nil}],
+ :summary {:mergeable 4, :of 5, :median-edits 0.0}}
